@@ -1,61 +1,38 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Monster Lab design</title>
-<meta name="claude:search" content="Draft design for Monster Lab, a Pathfinder second edition monster editor. A working sketch lets you change a soulbound doll's attributes and bonuses and see every number broken into its parts and the level calculated from them, followed by the rules model, two walkthroughs, charts of how many abilities a creature has by level and how strong they are, the engine work and open decisions. Orange band over a stat block sheet.">
+<meta name="claude:search" content="Draft design for Monster Lab, a Pathfinder second edition monster editor. Links to the working sketch, then covers the rules model, two walkthroughs, charts of how many abilities a creature has by level and how strong they are, the engine work and open decisions. Orange band over a stat block sheet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1917);--ink:light-dark(#1d1a17,#efe9e0);--mute:light-dark(#625a50,#b5aa9b);--line:light-dark(#d9d1c5,#443d35);--org:#f79639;--red:light-dark(#5e0000,#ffb08a);--sheet:light-dark(#f6efe2,#26221d);--trait:#5e0000}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.name{font-family:"Roboto Condensed",Roboto,sans-serif;line-height:1.1;margin:0}
+h1,h2,h3{font-family:"Roboto Condensed",Roboto,sans-serif;line-height:1.1;margin:0}
 h1{font-size:clamp(32px,5vw,46px)}h2{font-size:30px;margin-bottom:14px}h3{font-size:20px;margin:22px 0 6px}
 p,li{max-width:70ch}p{margin:0 0 12px}
 .band{padding:clamp(24px,3.5vw,48px) max(4vw,16px)}
 .top{background:var(--org);color:#1d1206;padding-block:22px}.top p{margin:8px 0 0}
-.lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:28px;padding-top:26px}
-.sheet{background:var(--sheet);padding:20px}
-fieldset{border:0;padding:0;margin:0 0 16px}legend{font-weight:700;padding:0;margin-bottom:6px}
-.row{display:flex;flex-wrap:wrap;gap:8px}
-button{font:inherit;color:inherit;background:transparent;border:1px solid var(--mute);min-height:44px;min-width:44px;padding:0 12px;cursor:pointer;border-radius:4px}
-button:focus-visible,summary:focus-visible{outline:3px solid var(--org);outline-offset:2px}
-button[aria-pressed=true]{background:var(--org);border-color:var(--org);color:#1d1206;font-weight:700}
-.ab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.ab div{display:flex;align-items:center;gap:4px}
-.ab b{flex:1;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}.ab button{padding:0;width:44px}
-.name{display:flex;justify-content:space-between;gap:12px;font-size:26px;font-weight:700;border-bottom:2px solid var(--ink);padding-bottom:6px}
-.tr{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}.tr span{background:var(--trait);color:#fff;padding:2px 8px;font-weight:700;font-size:13px}
-.st{display:grid;grid-template-columns:7.2em 5.6em minmax(0,1fr) 7em;gap:4px 12px;padding:7px 0;border-top:1px solid var(--line);align-items:baseline}
-.st b:nth-child(2){font-size:19px;font-variant-numeric:tabular-nums}.st small{font-size:14px;color:var(--mute)}.st i{font-style:normal;font-size:14px;color:var(--red);font-weight:700;text-align:right}
-.st.ch b:nth-child(2){background:var(--org);color:#1d1206;padding:0 6px;justify-self:start}
-.add{border-top:1px solid var(--line);padding:7px 0}
 .note{font-size:14px;color:var(--mute)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 48px}
 ol,ul{padding-left:22px;margin:0 0 12px}li{margin-bottom:6px}
 .alt{background:var(--sheet)}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .scroll{overflow-x:auto}
-@media(max-width:860px){.lab,.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:560px){.st{grid-template-columns:minmax(0,1fr) auto}.st small{grid-column:1/-1;grid-row:2}.st i{grid-column:1/-1;grid-row:3;text-align:left}table{font-size:14px}}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){table{font-size:14px}}
 select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--mute);border-radius:4px;min-height:44px;max-width:100%;padding:0 8px}select:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 #cnt td,#str td,#cnt th,#str th{padding:4px 12px 4px 0;font-variant-numeric:tabular-nums}
+a{color:var(--red);font-weight:700}a:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 </style></head><body>
 <header class="band top"><h1>Monster Lab</h1><p>Draft design, 22 December 2026. Change a creature, every number that depends on it moves, and its level is worked out from the result.</p></header>
 <main>
-<section class="band lab" aria-label="Working sketch">
-<div>
-<h2>Try it: Mister Beak</h2>
-<p>The Abomination Vaults doll: an elite soulbound doll that also flies and casts Vampiric Touch.</p>
-<fieldset><legend>Attributes</legend><div class="ab" id="ab"></div></fieldset>
-<fieldset><legend>Your own bonuses</legend><div class="ab" id="bo"></div></fieldset>
-<fieldset><legend>Adjustment and additions</legend><div class="row" id="tg"></div></fieldset>
-<button id="reset">Back to the published doll</button>
-<p class="note" style="margin-top:14px">A sketch of the maths, not of the final screen. The level formula is a first try. Doll: Monster Core p. 318. By-level tables: GM Core pp. 114–122.</p>
-</div>
-<div class="sheet"><div class="name"><span id="nm"></span><span id="cl"></span></div><div class="tr"><span>Tiny</span><span>Construct</span><span>Soulbound</span></div><div id="sb" aria-live="polite"></div></div>
+<section class="band"><h2>Try the sketch</h2>
+<p><a href="https://claude.ai/artifact/MDv47HE3chcJZSDaXndFmY">Open the Monster Lab sketch</a>. The stat block looks like the book's and is the editor: choose any section or number to see its parts and change it, and the projected level moves as you go.</p>
 </section>
 
 <section class="band alt"><h2>How a number is built</h2><div class="two">
-<div><h3>Every stat has parts</h3><p>A stat is its attribute plus everything else. The attribute is read live, so raising Strength moves the damage of the doll's fist without anyone editing the fist.</p>
+<div><h3>Every stat has parts</h3><p>A stat is its attribute plus everything else. The attribute is read live, so raising Strength moves the damage of a soulbound doll's fist without anyone editing the fist.</p>
 <h3>The tables are ranges</h3><p>GM Core's by-level tables supply a starting number when you build, then tell you where the current number sits, such as "high for level 3". They never overwrite the maths.</p></div>
 <div><h3>Level is an answer</h3><p>Nobody types a level in. Each stat points to the level where it would be typical, and the creature's level is a weighted average of those.</p>
 <h3>Two kinds of change</h3><p>A change either sets a value or adds a bonus, to a number or to a roll. Elite and weak add bonuses. HP includes Con times level, so elite's level increase brings some HP with it, and its flat bonus shrinks to keep the book's total.</p></div>
@@ -64,7 +41,7 @@ select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--mu
 <section class="band"><h2>Calculated level agrees with the books</h2>
 <p>I ran the formula over 3,140 published creatures. It gave the printed level for 71% of them and landed within one level for 97%.</p>
 <div class="two"><div><h3>What it can tell us</h3><p>The creatures it disagrees with are the interesting ones: strong or weak for their level, or wrong in our data. The ancient red dragon (level 19) reads as 21. The gelatinous cube (level 3) reads as about 1, largely because its AC is only 10.</p></div>
-<div><h3>What it can't see yet</h3><p>The sketch above doesn't count special abilities, flight, immunities, resistances, weaknesses or spell choice yet. The next section covers most of those. A creature that is dangerous because of what it does, not its numbers, will read as weak. Published creatures show both levels: the printed one and the calculated one.</p></div></div>
+<div><h3>What it can't see yet</h3><p>The numbers alone don't count special abilities, flight, immunities, resistances, weaknesses or spell choice yet. The next section covers most of those. A creature that is dangerous because of what it does, not its numbers, will read as weak. Published creatures show both levels: the printed one and the calculated one.</p></div></div>
 </section>
 
 <section class="band alt"><h2>Two ways to start</h2><div class="two">
@@ -126,54 +103,9 @@ select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--mu
 </main>
 <script>
 {
-// GM Core reference columns (AC, HP, attack, damage, DC high or second-best; saves and Perception moderate), levels -1 to 9 (saves and Perception share a table); HP is the middle of its range
-const M={ac:[15,16,16,18,19,21,22,24,25,27,28],sv:[5,6,7,8,9,11,12,14,15,16,18],hp:[7.5,15,20,30,45,60,75,95,115,135,155],
-at:[8,8,9,11,12,14,15,17,18,20,21],dm:[3,5,6,9,12,14,16,18,20,22,24],dc:[16,16,17,18,20,21,22,24,25,26,28]};
-const W={ac:15,hp:15,sv:20,per:5,at:20,dm:12,dc:13},PUB=2;
-const BASE={str:-2,dex:4,con:3,int:0,wis:2,cha:0},BON={AC:0,HP:0,Attack:0,Damage:0};
-// name, attribute, base, everything else, prefix
-const S=[['Perception','wis',0,6,'+'],['Acrobatics','dex',0,4,'+'],['Occultism','int',0,4,'+'],['Stealth','dex',0,4,'+'],['AC','dex',10,3,''],['Fortitude','con',0,4,'+'],['Reflex','dex',0,6,'+'],['Will','wis',0,4,'+'],['HP','con',0,17,''],['Fist attack','dex',0,6,'+'],['Fist damage','str',0,4,'d'],['Spell DC','cha',10,8,'']];
-const sg=n=>n<0?'−'+-n:'+'+n,up=s=>s[0].toUpperCase()+s.slice(1);
-const imp=(k,v)=>{const y=M[k],n=y.length;if(v<=y[0])return -1+(v-y[0])/Math.max(y[1]-y[0],1);
- for(let i=1;i<n;i++)if(v<=y[i]&&y[i]>y[i-1])return i-2+(v-y[i-1])/(y[i]-y[i-1]);return n-2+(v-y[n-1])/(y[n-1]-y[n-2])};
-function solve(st){
- const hpL=PUB+(st.elite?1:0),b=st.bo||BON,bk={AC:'AC',HP:'HP','Fist attack':'Attack','Fist damage':'Damage'},V={};
- const rows=S.map(([n,a,base,rest,f])=>{
-  const parts=[];if(base)parts.push([base,'base']);
-  const con=n=='HP'?st.ab.con*PUB:st.ab[a];parts.push([con,n=='HP'?`Con × level ${PUB}`:up(a)]);parts.push([rest,'everything else']);
-  if(st.elite){if(n=='HP'){parts.push([st.ab.con,'elite level'],[15-BASE.con,'elite'])}else parts.push([2,'elite'])}
-  if(bk[n]&&b[bk[n]])parts.push([b[bk[n]],'yours']);
-  const v=parts.reduce((x,p)=>x+p[0],0);V[n]=v;
-  return {n,v,text:f=='d'?'1d6'+(v?sg(v):''):f=='+'?sg(v):''+v,parts}});
- const I={ac:imp('ac',V.AC),hp:imp('hp',V.HP),sv:imp('sv',(V.Fortitude+V.Reflex+V.Will)/3),per:imp('sv',V.Perception),at:imp('at',V['Fist attack']),dm:imp('dm',V['Fist damage']+3.5),dc:imp('dc',V['Spell DC'])};
- const key={AC:'ac',HP:'hp',Perception:'per','Fist attack':'at','Fist damage':'dm','Spell DC':'dc',Fortitude:'sv',Reflex:'sv',Will:'sv'};
- for(const r of rows)r.lv=key[r.n]?(key[r.n]=='sv'?imp('sv',r.v):I[key[r.n]]):null;
- let t=0,w=0;for(const k in W){t+=W[k]*I[k];w+=W[k]}
- return {rows,level:t/w+.32}}
-if(typeof document=='undefined')module.exports={solve,BASE,BON};
-else{
-const $=i=>document.getElementById(i),fresh=()=>({ab:{...BASE},bo:{...BON},elite:false,fly:false,vt:false});
-const pub=solve(fresh()).rows;let st={...fresh(),elite:true,fly:true,vt:true};
-const tg={elite:'Elite',fly:'Fly 20 feet',vt:'Vampiric Touch'},step={HP:5};
-const stp=(g,k)=>`<div><button id="${g}-${k}-d" data-g="${g}" data-k="${k}" data-d="-1" aria-label="Lower ${up(k)}">−</button><b id="${g}-${k}"></b><button id="${g}-${k}-u" data-g="${g}" data-k="${k}" data-d="1" aria-label="Raise ${up(k)}">+</button></div>`;
-$('tg').innerHTML=Object.entries(tg).map(([k,v])=>`<button id="t-${k}" data-t="${k}">${v}</button>`).join('');
-$('ab').innerHTML=Object.keys(BASE).map(k=>stp('ab',k)).join('');$('bo').innerHTML=Object.keys(BON).map(k=>stp('bo',k)).join('');
-const lvt=x=>'level '+(x<0?'−':'')+Math.abs(x).toFixed(1);
-function draw(){
- const {rows,level}=solve(st),edited=st.elite||st.fly||st.vt;
- $('nm').textContent=edited?'Mister Beak':'Soulbound Doll';$('cl').textContent='Creature '+(''+Math.round(level)).replace('-','−');
- for(const b of $('tg').children)b.ariaPressed=st[b.dataset.t];
- for(const g of['ab','bo'])for(const k in st[g])$(g+'-'+k).textContent=up(k)+' '+sg(st[g][k]);
- $('sb').innerHTML=`<p style="margin:4px 0 10px"><b>Calculated ${lvt(level)}</b>, from the numbers below. The published doll is level 2.</p>`+rows.map((r,i)=>`<div class="st${r.text!=pub[i].text?' ch':''}"><b>${r.n}</b><b>${r.text}</b><small>${r.parts.map(([v,s],j)=>(!j&&s=='base'?v:sg(v))+' '+s).join(', ')}</small><i>${r.lv==null?'':lvt(r.lv)}</i></div>`).join('')
- +`<div class="add"><b>Speed</b> 20 feet${st.fly?', <b>fly 20 feet</b> (added)':''}</div><div class="add"><b>Occult innate spells</b> 3rd: levitate${st.vt?', <b>vampiric touch</b> (added)':''}; 2nd: one from the donor soul; cantrips: light, prestidigitation, telekinetic hand</div><p class="note">Orange marks what differs from the published doll. The right-hand column is the level where that number would be typical. Skills aren't counted.</p>`;
-}
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.t)st[d.t]=!st[d.t];else if(d.g){const m=d.g=='ab'?[-5,9]:[-20,40];st[d.g][d.k]=Math.max(m[0],Math.min(m[1],st[d.g][d.k]+d.d*(step[d.k]||1)))}else if(b.id=='reset')st=fresh();draw();
- try{localStorage.setItem('beak2',JSON.stringify(st))}catch{}});
-try{const x=JSON.parse(localStorage.getItem('beak2'));if(x&&x.ab&&x.bo)st=x}catch{}
+const sg=n=>n<0?'−'+-n:'+'+n,$=i=>document.getElementById(i);
 const B=[['Perception','low','+6',1,'Wis'],['AC','moderate','18',1,'Dex, plus base 10'],['Fortitude','high','+12',3,'Con'],['Reflex','low','+6',1,'Dex'],['Will','moderate','+9',1,'Wis'],['HP','high','56',null,''],['Strike attack','high','+12',4,'Str'],['Strike damage','high','1d10+6',4,'Str']];
 $('br').innerHTML=B.map(([n,r,v,a,s])=>{const t=n=='AC'?+v-10:n=='Strike damage'?6:+v;return `<tr><td><b>${n}</b></td><td>${r}</td><td>${v}</td><td>${n=='HP'?'+9 (Con 3 × level 3)':sg(a)+' '+s}</td><td>${n=='HP'?'47':sg(t-a)}</td></tr>`}).join('');
-draw();}
 }
 </script><script>
 {
