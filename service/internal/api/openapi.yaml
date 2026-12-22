@@ -1,0 +1,65 @@
+openapi: 3.1.0
+info:
+  title: Monster Lab API
+  version: "1"
+  description: |
+    Everything the Monster Lab app does, as an API (521 public-api.md). Alpha.
+
+    **Auth.** Send an access JWT from the 521 issuer in `X-Access-Token`
+    (CloudFront overwrites `Authorization` in front of this API). Two kinds:
+    - the app's own sign-in token (aud = the SPA client id): the user's full rights;
+    - a token minted from a personal API token (aud = `monster-lab-<env>-api`):
+      `ml.read` for GET, `ml.write` for anything else (it implies read).
+servers:
+  - url: https://monsterlab.521studios.com
+  - url: https://monsterlab.staging.521studios.com
+security:
+  - accessToken: []
+
+paths:
+  /api/ml/healthz:
+    get:
+      summary: Liveness
+      security: []
+      responses:
+        "200": { description: OK }
+  /api/ml/openapi.yaml:
+    get:
+      summary: This document
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document
+          content: { application/yaml: {} }
+  /api/ml/me:
+    get:
+      summary: Who you are
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sub]
+                properties:
+                  sub: { type: string }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+
+components:
+  securitySchemes:
+    accessToken: { type: apiKey, in: header, name: X-Access-Token }
+  responses:
+    AuthError:
+      description: "`invalid_token` (401) or `insufficient_scope` (403, with the `scope` needed)"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, error_description]
+            properties:
+              error: { type: string }
+              error_description: { type: string }
+              scope: { type: string }

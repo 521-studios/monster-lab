@@ -1,0 +1,165 @@
+terraform {
+  required_version = ">= 1.6"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+  }
+  backend "s3" {
+    # bucket + key are passed via -backend-config at init (see deploy.yml)
+    region = "us-east-2"
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+data "aws_caller_identity" "current" {}
+
+locals {
+  name = "monster-lab-${var.env}"
+  # 521-infra's runtime boundary (lambda-app-deploy-policy): the deploy role may only
+  # create or change runtime roles with it attached, and it caps what they can do.
+  runtime_boundary_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:policy/${local.name}-runtime-boundary"
+  tags = {
+    Project     = "monster-lab"
+    Environment = var.env
+    ManagedBy   = "terraform"
+  }
+}
+
+# ─── DynamoDB: one table (521-architect docs/architecture/monster-lab.md §5) ──
+# The durable store for people's creatures: destroying it is data loss, which is
+# why the deploy refuses a plan that destroys anything.
+resource "aws_dynamodb_table" "lab" {
+  name         = local.name
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "pk"
+  range_key    = "sk"
+
+  attribute {
+    name = "pk"
+    type = "S"
+  }
+  attribute {
+    name = "sk"
+    type = "S"
+  }
+
+  point_in_time_recovery {
+    enabled = var.env == "production"
+  }
+
+  tags = local.tags
+}
+
+# ─── Lambda ──────────────────────────────────────────────────────────────────
+data "aws_iam_policy_document" "lambda_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "lambda" {
+  name                 = local.name
+  permissions_boundary = local.runtime_boundary_arn
+  assume_role_policy   = data.aws_iam_policy_document.lambda_assume.json
+  tags                 = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "basic" {
+  role       = aws_iam_role.lambda.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+data "aws_iam_policy_document" "dynamo" {
+  statement {
+    actions = [
+      "dynamodb:GetItem",
+      "dynamodb:PutItem",
+      "dynamodb:UpdateItem",
+      "dynamodb:DeleteItem",
+      "dynamodb:Query",
+    ]
+    resources = [aws_dynamodb_table.lab.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "dynamo" {
+  name   = "${local.name}-dynamo"
+  role   = aws_iam_role.lambda.id
+  policy = data.aws_iam_policy_document.dynamo.json
+}
+
+resource "aws_cloudwatch_log_group" "api" {
+  name              = "/aws/lambda/${local.name}"
+  retention_in_days = 14
+  tags              = local.tags
+}
+
+resource "aws_lambda_function" "api" {
+  function_name    = local.name
+  role             = aws_iam_role.lambda.arn
+  filename         = var.lambda_zip_path
+  source_code_hash = filebase64sha256(var.lambda_zip_path)
+  handler          = "bootstrap"
+  runtime          = "provided.al2023"
+  architectures    = ["arm64"]
+  memory_size      = 512
+  timeout          = 30
+
+  environment {
+    variables = {
+      ENV           = var.env
+      LAB_TABLE     = aws_dynamodb_table.lab.name
+      OIDC_ISSUER   = var.oidc_issuer
+      OIDC_AUDIENCE = var.oidc_audience
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.api]
+  tags       = local.tags
+}
+
+# IAM-auth'd and reached only through CloudFront (OAC + SigV4); the Go code checks
+# the user's JWT. infra-frontend owns the distribution and grants it the invoke.
+resource "aws_lambda_function_url" "api" {
+  function_name      = aws_lambda_function.api.function_name
+  authorization_type = "AWS_IAM"
+}
+
+# ─── S3: the web app, served from /current by CloudFront ─────────────────────
+resource "aws_s3_bucket" "site" {
+  bucket = "521studios-${var.env}-monster-lab-spa"
+  tags   = local.tags
+}
+
+resource "aws_s3_bucket_versioning" "site" {
+  bucket = aws_s3_bucket.site.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "site" {
+  bucket                  = aws_s3_bucket.site.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "site" {
+  bucket = aws_s3_bucket.site.id
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}

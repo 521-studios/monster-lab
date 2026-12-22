@@ -1,0 +1,98 @@
+name: Deploy
+
+# Merging to main deploys staging. There is no production deploy yet. It refuses
+# to apply a plan that deletes or replaces a resource (the table holds people's
+# creatures) unless dispatched with confirm_destroy=true.
+#
+# Needs 521-infra's github-actions-monster-lab-role and runtime boundary first.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      confirm_destroy:
+        description: "Allow the apply to DESTROY/REPLACE resources (review the plan first)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC
+
+env:
+  GO_VERSION: "1.24"
+  TF_VERSION: "1.9.0"
+  AWS_REGION: "us-east-2"
+
+jobs:
+  deploy-staging:
+    name: Deploy — staging
+    runs-on: ubuntu-latest
+    environment: staging
+    if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      TF_STATE_BUCKET: 521studios-infra-tfstate-242288027927
+      OIDC_ISSUER: https://auth.staging.521studios.com
+      OIDC_AUDIENCE: monster-lab-web-staging
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: service/go.sum
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::242288027927:role/github-actions-monster-lab-role
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: monster-lab-deploy-staging
+      - name: Build Lambda bootstrap
+        working-directory: service
+        run: |
+          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bootstrap ./cmd/lambda
+          zip ../function.zip bootstrap
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: ${{ env.TF_VERSION }}
+          tofu_wrapper: false
+      - name: Terraform Init
+        working-directory: terraform
+        run: |
+          tofu init -input=false \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="key=monster-lab/staging/terraform.tfstate"
+      - name: Terraform Plan
+        working-directory: terraform
+        run: |
+          set -o pipefail
+          tofu plan -input=false -no-color -out=tfplan \
+            -var="env=staging" -var="oidc_issuer=${OIDC_ISSUER}" -var="oidc_audience=${OIDC_AUDIENCE}"
+      - name: Guard against unreviewed destroys
+        working-directory: terraform
+        run: |
+          set -euo pipefail
+          tofu show -json tfplan > tfplan.json
+          if ! destroys="$(jq '[.resource_changes[]? | select(.change.actions | index("delete"))] | length' tfplan.json)"; then
+            echo "::error::could not parse the plan — refusing to apply"; exit 1
+          fi
+          case "$destroys" in
+            '' | *[!0-9]*) echo "::error::unexpected destroy count '$destroys' — refusing to apply"; exit 1 ;;
+          esac
+          echo "Resources this plan would destroy or replace: $destroys"
+          if [ "$destroys" -gt 0 ] && [ "${{ github.event.inputs.confirm_destroy }}" != "true" ]; then
+            echo "::error::Plan destroys/replaces $destroys resource(s) — refusing to auto-apply. Review the plan, then re-dispatch with confirm_destroy=true if intended:"
+            jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | "  \(.change.actions | join("+")): \(.address)"' tfplan.json
+            exit 1
+          fi
+      - name: Terraform Apply
+        working-directory: terraform
+        run: tofu apply -input=false tfplan
+      # The apply above already ships new Lambda code (source_code_hash).
+      - name: Upload web app
+        run: ./scripts/upload-site.sh 521studios-staging-monster-lab-spa "${{ github.sha }}"
+      - name: Clear the CloudFront cache
+        run: ./scripts/invalidate.sh monsterlab.staging.521studios.com
