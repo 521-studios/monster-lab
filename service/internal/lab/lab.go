@@ -23,7 +23,6 @@ type Base struct {
 	Version string `json:"version"`
 }
 
-// Creature is one person's creature.
 type Creature struct {
 	ID      string    `json:"id"`
 	Owner   string    `json:"owner"`
@@ -33,7 +32,6 @@ type Creature struct {
 	Updated time.Time `json:"updated"`
 }
 
-// Summary is a creature's row in its owner's list.
 type Summary struct {
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
@@ -57,7 +55,10 @@ type Step struct {
 // StepVersion is the only params version so far.
 const StepVersion = 1
 
-const maxText = 200
+const (
+	maxText  = 200
+	maxDepth = 100
+)
 
 // ErrStepNotFound and ErrStepExists are the failures that aren't bad input.
 var (
@@ -72,7 +73,6 @@ func (e InvalidError) Error() string { return string(e) }
 
 func invalid(format string, a ...any) error { return InvalidError(fmt.Sprintf(format, a...)) }
 
-// New makes a creature with no steps.
 func New(owner, name string, base *Base) (Creature, error) {
 	c := Creature{ID: ulid.New(), Owner: owner, Base: base, Steps: []Step{}}
 	if base != nil && (!shortText(base.GameID) || !shortText(base.Version)) {
@@ -81,7 +81,6 @@ func New(owner, name string, base *Base) (Creature, error) {
 	return c, c.Rename(name)
 }
 
-// Rename sets the name.
 func (c *Creature) Rename(name string) error {
 	name = strings.TrimSpace(name)
 	if !shortText(name) {
@@ -91,13 +90,12 @@ func (c *Creature) Rename(name string) error {
 	return nil
 }
 
-// Summary is the creature's list row.
 func (c *Creature) Summary() Summary {
 	return Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated}
 }
 
-// Append adds a step at the end of the stack.
-func (c *Creature) Append(s Step) error {
+// Add puts a step at index, or at the end if index is nil.
+func (c *Creature) Add(s Step, index *int) error {
 	if !ulid.Valid(s.ID) {
 		return invalid("id must be a ULID")
 	}
@@ -107,7 +105,13 @@ func (c *Creature) Append(s Step) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	c.Steps = append(c.Steps, s)
+	at := len(c.Steps)
+	if index != nil {
+		if at = *index; at < 0 || at > len(c.Steps) {
+			return invalid("index must be 0 to %d", len(c.Steps))
+		}
+	}
+	c.Steps = slices.Insert(c.Steps, at, s)
 	return c.checkRoadmap()
 }
 
@@ -119,7 +123,6 @@ type StepEdit struct {
 	Index  *int            `json:"index"`
 }
 
-// Edit applies e to the step with this id.
 func (c *Creature) Edit(id string, e StepEdit) error {
 	i := c.find(id)
 	if i < 0 {
@@ -148,7 +151,6 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	return c.checkRoadmap()
 }
 
-// Remove deletes the step with this id.
 func (c *Creature) Remove(id string) error {
 	i := c.find(id)
 	if i < 0 {
@@ -189,51 +191,35 @@ func (s *Step) validate() error {
 	if len(s.TemplateGameID) > maxText || utf8.RuneCountInString(s.TemplateName) > maxText {
 		return invalid("template_game_id and template_name can be at most %d characters", maxText)
 	}
-	if !bytes.HasPrefix(bytes.TrimSpace(s.Params), []byte("{")) {
+	// Without a limit, params near encoding/json's own nesting limit could be
+	// stored but never read back.
+	if tooDeep(s.Params) {
+		return invalid("params can be nested at most %d deep", maxDepth)
+	}
+	var p params
+	if err := json.Unmarshal(s.Params, &p); err != nil || p == nil || !utf8.Valid(s.Params) {
 		return invalid("params must be an object")
-	}
-	var p struct {
-		TemplateVersion string            `json:"template_version"`
-		Selections      []json.RawMessage `json:"selections"`
-		Target          string            `json:"target"`
-		Amount          *float64          `json:"amount"`
-		On              string            `json:"on"`
-		Note            string            `json:"note"`
-		Value           json.RawMessage   `json:"value"`
-		Section         string            `json:"section"`
-		Item            json.RawMessage   `json:"item"`
-		Skill           string            `json:"skill"`
-		Rank            string            `json:"rank"`
-		By              int               `json:"by"`
-		Mode            string            `json:"mode"`
-		RoadMap         string            `json:"road_map"`
-		Toughness       string            `json:"toughness"`
-		Level           *int              `json:"level"`
-	}
-	if err := json.Unmarshal(s.Params, &p); err != nil {
-		var te *json.UnmarshalTypeError
-		if errors.As(err, &te) {
-			return invalid("params.%s has the wrong type", te.Field)
-		}
-		return invalid("params isn't valid JSON")
 	}
 	ok, need := false, ""
 	switch s.Kind {
 	case "template":
-		ok, need = p.TemplateVersion != "", "template_version"
+		ok = filled[string](p, "template_version") && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
+		need = "template_version, and selections (if sent) as an array"
 	case "bonus":
-		ok, need = p.Target != "" && p.Amount != nil && (p.On == "value" || p.On == "roll"), "target, amount, and on (value or roll)"
+		ok = filled[string](p, "target") && is[float64](p, "amount") && filled(p, "on", "value", "roll") && (p["note"] == nil || is[string](p, "note"))
+		need = "target, amount (a number), on (value or roll), and note (if sent) as text"
 	case "set":
-		ok, need = p.Target != "" && p.Value != nil, "target and value"
+		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
 	case "add", "remove":
-		ok, need = p.Section != "" && p.Item != nil, "section and item"
+		ok, need = filled[string](p, "section") && p["item"] != nil, "section and item"
 	case "training":
-		ranks := []string{"untrained", "trained", "expert", "master", "legendary"}
-		ok, need = p.Skill != "" && slices.Contains(ranks, p.Rank), "skill (or perception) and rank ("+strings.Join(ranks, ", ")+")"
+		ok = filled[string](p, "skill") && filled(p, "rank", "untrained", "trained", "expert", "master", "legendary")
+		need = "skill (or perception) and rank (untrained, trained, expert, master or legendary)"
 	case "level":
-		ok, need = p.By != 0 && (p.Mode == "keep" || p.Mode == "move"), "by (not 0) and mode (keep or move)"
+		ok, need = filled[int](p, "by") && filled(p, "mode", "keep", "move"), "by (a whole number, not 0) and mode (keep or move)"
 	case "roadmap":
-		ok, need = p.RoadMap != "" && p.Toughness != "" && p.Level != nil, "road_map, toughness and level"
+		ok = filled[string](p, "road_map") && filled[string](p, "toughness") && is[int](p, "level")
+		need = "road_map, toughness and level (a whole number)"
 	default:
 		return invalid("unknown kind %q", s.Kind)
 	}
@@ -241,6 +227,42 @@ func (s *Step) validate() error {
 		return invalid("a %s step's params need %s", s.Kind, need)
 	}
 	return nil
+}
+
+// params is read by exact key: a struct would match "Mode" for "mode", and would
+// check the type of keys that belong to other kinds.
+type params map[string]json.RawMessage
+
+// is reports whether key holds a T.
+func is[T any](p params, key string) bool {
+	var v *T
+	return p[key] != nil && json.Unmarshal(p[key], &v) == nil && v != nil
+}
+
+// filled reports whether key holds a T that isn't zero, and is one of allowed if
+// any are given.
+func filled[T comparable](p params, key string, allowed ...T) bool {
+	var v, zero T
+	return p[key] != nil && json.Unmarshal(p[key], &v) == nil && v != zero &&
+		(len(allowed) == 0 || slices.Contains(allowed, v))
+}
+
+func tooDeep(raw []byte) bool {
+	depth := 0
+	for dec := json.NewDecoder(bytes.NewReader(raw)); ; {
+		t, err := dec.Token()
+		if err != nil {
+			return false // the end, or bad JSON, which Unmarshal reports
+		}
+		switch t {
+		case json.Delim('{'), json.Delim('['):
+			if depth++; depth > maxDepth {
+				return true
+			}
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
+	}
 }
 
 func shortText(s string) bool { return s != "" && utf8.RuneCountInString(s) <= maxText }

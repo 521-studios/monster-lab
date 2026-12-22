@@ -24,7 +24,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/creatures/{id}", h.get)
 	r.Patch("/api/ml/creatures/{id}", h.rename)
 	r.Delete("/api/ml/creatures/{id}", h.delete)
-	r.Post("/api/ml/creatures/{id}/steps", h.appendStep)
+	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 }
@@ -71,10 +71,13 @@ func (h creatures) delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h creatures) appendStep(w http.ResponseWriter, r *http.Request) {
-	in := lab.Step{ID: ulid.New(), On: true, V: lab.StepVersion}
+func (h creatures) addStep(w http.ResponseWriter, r *http.Request) {
+	in := struct {
+		lab.Step
+		Index *int `json:"index"`
+	}{Step: lab.Step{ID: ulid.New(), On: true, V: lab.StepVersion}}
 	if readJSON(w, r, &in) {
-		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.Append(in) })
+		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.Add(in.Step, in.Index) })
 	}
 }
 
@@ -104,7 +107,9 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		if _, err = dec.Token(); errors.Is(err, io.EOF) {
 			return true
 		}
-		err = errors.New("more than one JSON value")
+		if err == nil {
+			err = errors.New("more than one JSON value")
+		}
 	}
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {

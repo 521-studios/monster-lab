@@ -124,7 +124,7 @@ paths:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
     post:
-      summary: Add a step to the end of the stack
+      summary: Add a step
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -249,7 +249,7 @@ components:
       enum: [template, bonus, set, add, remove, training, level, roadmap]
     StepParams:
       description: |
-        What each kind needs. Other keys are kept.
+        What each kind needs. Other keys are kept. Nested at most 100 deep.
         - `template`: `template_version` (string); `selections` (array, optional)
         - `bonus`: `target` (string), `amount` (number), `on` (`value` or `roll`); `note` (optional)
         - `set`: `target` (string), `value` (anything)
@@ -270,6 +270,7 @@ components:
         template_game_id: { type: string, maxLength: 200, description: Required on a `template` step and only allowed there }
         template_name: { type: string, maxLength: 200, description: Only on a `template` step }
         params: { $ref: "#/components/schemas/StepParams" }
+        index: { type: integer, minimum: 0, description: "Where to put the step, counted from 0. Leave it out to add it at the end." }
     Step:
       type: object
       required: [kind, id, on, v, params]

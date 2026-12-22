@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/ulid"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -43,13 +44,11 @@ type DynamoAPI interface {
 	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
 }
 
-// Store reads and writes creatures.
 type Store struct {
 	db    DynamoAPI
 	table string
 }
 
-// New wraps a DynamoDB client.
 func New(db DynamoAPI, table string) *Store { return &Store{db: db, table: table} }
 
 type row = map[string]types.AttributeValue
@@ -66,12 +65,11 @@ func listKey(sub, id string) row {
 	return row{"pk": str("LAB#" + sub), "sk": str(creaturePrefix + id)}
 }
 
-// Create stores a new creature and returns it as stored.
 func (s *Store) Create(ctx context.Context, c lab.Creature) (lab.Creature, error) {
-	return c, s.put(ctx, &c, 0)
+	err := s.put(ctx, &c, 0)
+	return c, err
 }
 
-// Get returns the owner's creature.
 func (s *Store) Get(ctx context.Context, owner, id string) (lab.Creature, error) {
 	c, _, err := s.get(ctx, owner, id)
 	return c, err
@@ -94,7 +92,7 @@ func (s *Store) List(ctx context.Context, owner string) ([]lab.Summary, error) {
 		for _, it := range page.Items {
 			var sum lab.Summary
 			if err := decode(it, &sum); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("list row %s: %w", it["sk"].(*types.AttributeValueMemberS).Value, err)
 			}
 			list = append(list, sum)
 		}
@@ -121,7 +119,6 @@ func (s *Store) Update(ctx context.Context, owner, id string, change func(*lab.C
 	return c, err
 }
 
-// Delete removes the owner's creature.
 func (s *Store) Delete(ctx context.Context, owner, id string) error {
 	return retry(ctx, func() error {
 		if _, _, err := s.get(ctx, owner, id); err != nil {
@@ -137,6 +134,9 @@ func (s *Store) Delete(ctx context.Context, owner, id string) error {
 }
 
 func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev int, err error) {
+	if !ulid.Valid(id) { // DynamoDB refuses a very long key
+		return c, 0, ErrNotFound
+	}
 	out, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{TableName: &s.table, Key: creatureKey(id), ConsistentRead: aws.Bool(true)})
 	if err != nil {
 		return c, 0, err

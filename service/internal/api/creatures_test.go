@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/store"
@@ -19,10 +20,12 @@ import (
 
 // fakeDynamo holds rows by "pk|sk" and knows the three conditions the store
 // sends. beforeWrite, when set, runs once ahead of the next write: another
-// request landing in between.
+// request landing in between. The next conflicts writes are canceled because
+// another transaction is running.
 type fakeDynamo struct {
 	rows        map[string]map[string]types.AttributeValue
 	beforeWrite func()
+	conflicts   int
 }
 
 func text(v types.AttributeValue) string { return v.(*types.AttributeValueMemberS).Value }
@@ -59,6 +62,10 @@ func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.Transact
 	if hook := f.beforeWrite; hook != nil {
 		f.beforeWrite = nil
 		hook()
+	}
+	if f.conflicts > 0 {
+		f.conflicts--
+		return nil, &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("None")}, {Code: aws.String("TransactionConflict")}}}
 	}
 	holds := func(k, cond map[string]types.AttributeValue, expr *string) bool {
 		cur := f.rows[rowKey(k)]
@@ -100,6 +107,9 @@ type creatureJSON struct {
 		On       bool
 		V        int
 		Params   json.RawMessage
+
+		TemplateGameID string `json:"template_game_id"`
+		TemplateName   string `json:"template_name"`
 	}
 	Error string
 }
@@ -155,7 +165,7 @@ func (c creatureJSON) kinds() string {
 
 const (
 	bonus    = `{"kind":"bonus","params":{"target":"skills.stealth","amount":5,"on":"value"}}`
-	setSize  = `{"kind":"set","params":{"target":"size","value":"large","extra":1}}`
+	setSize  = `{"kind":"set","params":{"target":"size","value":"large","level":"x"}}`
 	template = `{"kind":"template","template_game_id":"abc","template_name":"Elite","params":{"template_version":"1.4"}}`
 	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":3}}`
 	fromBook = `{"name":" Boss goblin ","base":{"game_id":"g1","version":"1.4"}}`
@@ -173,15 +183,13 @@ func TestCreatureLifecycle(t *testing.T) {
 	if blank := c.do("POST", "", `{}`, 201); blank.Name != "New creature" || blank.Base != nil {
 		t.Errorf("from scratch %+v", blank)
 	}
+	time.Sleep(2 * time.Millisecond) // updated is kept to the millisecond
 	c.do("PATCH", "/"+made.ID, `{"name":"Goblin king"}`, 200)
+	c.do("PATCH", "/"+made.ID, `{"name":" "}`, 400)
 
 	var list struct{ Creatures []creatureJSON }
 	_ = json.Unmarshal(c.as("ann", "GET", "", "", 200), &list)
-	names := map[string]bool{}
-	for _, x := range list.Creatures {
-		names[x.Name] = true
-	}
-	if len(list.Creatures) != 2 || !names["Goblin king"] || !names["New creature"] {
+	if l := list.Creatures; len(l) != 2 || l[0].Name != "Goblin king" || l[1].Name != "New creature" {
 		t.Errorf("list = %+v", list)
 	}
 
@@ -202,7 +210,7 @@ func TestSteps(t *testing.T) {
 	if got.kinds() != "bonus set template" || !got.Steps[0].On || got.Steps[0].V != 1 {
 		t.Fatalf("appended %+v", got)
 	}
-	if string(got.Steps[1].Params) != `{"target":"size","value":"large","extra":1}` {
+	if string(got.Steps[1].Params) != `{"target":"size","value":"large","level":"x"}` {
 		t.Errorf("params changed: %s", got.Steps[1].Params)
 	}
 	first, last := p+"/"+got.Steps[0].ID, p+"/"+got.Steps[2].ID
@@ -217,12 +225,22 @@ func TestSteps(t *testing.T) {
 	if !strings.Contains(string(got.Steps[0].Params), `7`) || !got.Steps[0].On {
 		t.Errorf("edited: %+v", got.Steps[0])
 	}
+	if got = c.do("PATCH", last, `{"on":true}`, 200); !got.Steps[2].On {
+		t.Error("the step didn't turn back on")
+	}
+	if tpl := got.Steps[2]; tpl.TemplateGameID != "abc" || tpl.TemplateName != "Elite" {
+		t.Errorf("template step = %+v", tpl)
+	}
 	for _, bad := range []string{`{}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
 		c.do("PATCH", first, bad, 400)
 	}
 	if got = c.do("DELETE", first, "", 200); got.kinds() != "set template" {
 		t.Errorf("deleted: %s", got.kinds())
 	}
+	if got = c.do("POST", p, `{"index":1,"on":false,`+bonus[1:], 201); got.kinds() != "set bonus template" || got.Steps[1].On {
+		t.Errorf("added in the middle, off: %+v", got)
+	}
+	c.do("POST", p, `{"index":4,`+bonus[1:], 400)
 	c.do("DELETE", first, "", 404)
 	c.do("PATCH", first, `{"on":true}`, 404)
 }
@@ -260,10 +278,17 @@ func TestBadInput(t *testing.T) {
 		`{"kind":"training","params":{"skill":"stealth","rank":"godly"}}`,
 		`{"kind":"add","params":{"section":"strikes"}}`,
 		`{"v":2,` + bonus[1:],
+		`{"template_name":"x",` + bonus[1:],
+		`{"kind":"level","params":{"by":1,"mode":"bogus","Mode":"keep"}}`,
+		`{"kind":"set","params":null}`,
+		`{"kind":"set","params":{"target":"size","value":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}}`,
+		"{\"kind\":\"set\",\"params\":{\"target\":\"size\",\"value\":\"\xff\"}}",
 		roadmap, // this creature has a base
 	} {
 		c.do("POST", p, b, 400)
 	}
+	c.do("POST", "", "{}"+strings.Repeat(" ", maxBody), 413)
+	c.do("GET", "/"+strings.Repeat("x", 3000), "", 404)
 	c.do("POST", p, `{"kind":"set","params":{"target":"size","value":"`+strings.Repeat("x", maxBody)+`"}}`, 413)
 	if got := c.do("GET", strings.TrimSuffix(p, "/steps"), "", 200); len(got.Steps) != 0 {
 		t.Errorf("a refused step was stored: %+v", got.Steps)
@@ -286,6 +311,8 @@ func TestEveryKindIsAccepted(t *testing.T) {
 	c.do("POST", p, roadmap, 400) // only one, and only first
 	c.do("PATCH", p+"/"+got.Steps[0].ID, `{"index":1}`, 400)
 	c.do("PATCH", p+"/"+got.Steps[1].ID, `{"index":0}`, 400)
+	c.do("DELETE", p+"/"+got.Steps[0].ID, "", 200)
+	c.do("POST", p, `{"index":0,`+roadmap[1:], 201) // undoing that delete
 }
 
 func TestSomeoneElsesCreatureIsNotFound(t *testing.T) {
@@ -313,6 +340,13 @@ func TestWritesThatOverlap(t *testing.T) {
 	if got := c.do("POST", "/"+id+"/steps", bonus, 201); got.kinds() != "set bonus" {
 		t.Errorf("kept %q, want both steps", got.kinds())
 	}
+	c.db.conflicts = 1
+	c.do("POST", "/"+id+"/steps", template, 201)
+	c.db.conflicts = 100
+	if got := c.do("PATCH", "/"+id, `{"name":"never"}`, 409); got.Error != "busy" {
+		t.Errorf("error = %s", got.Error)
+	}
+	c.db.conflicts = 0
 	// A change that loses to a delete must not bring the creature back.
 	c.db.beforeWrite = func() { c.do("DELETE", "/"+id, "", 204) }
 	c.do("PATCH", "/"+id, `{"name":"ghost"}`, 404)
