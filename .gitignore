@@ -1,1 +1,6 @@
 __pycache__/
+function.zip
+bootstrap
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/tfplan*

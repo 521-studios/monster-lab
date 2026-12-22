@@ -1,0 +1,89 @@
+// Package api builds the HTTP surface shared by the Lambda and local
+// entrypoints. Routes live under /api/ml/* (the path CloudFront sends to this
+// service). Health and the contract are public; everything else needs a
+// verified bearer token.
+package api
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+// Verifier reads the sign-in settings from the environment. OIDC_AUDIENCE may
+// be empty (accept any app's sign-in) only when ENV is "local".
+func Verifier(ctx context.Context) (*auth.Verifier, error) {
+	env, aud := os.Getenv("ENV"), os.Getenv("OIDC_AUDIENCE")
+	if env == "" {
+		return nil, errors.New("ENV is required")
+	}
+	if aud == "" && env != "local" {
+		return nil, errors.New("OIDC_AUDIENCE is required")
+	}
+	v, err := auth.NewVerifier(ctx, auth.Config{
+		Issuer:      os.Getenv("OIDC_ISSUER"),
+		Audience:    aud,
+		APIAudience: "monster-lab-" + env + "-api",
+		APIScope:    "ml",
+	})
+	if err != nil {
+		return nil, fmt.Errorf("auth init: %w", err)
+	}
+	return v, nil
+}
+
+// NewRouter wires the routes, served by both cmd/lambda and cmd/local.
+func NewRouter(v *auth.Verifier) *chi.Mux {
+	r := chi.NewRouter()
+	r.Use(requestLogger)
+
+	r.Get("/api/ml/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	r.Get("/api/ml/openapi.yaml", serveOpenAPI)
+
+	r.Group(func(r chi.Router) {
+		r.Use(v.Middleware)
+		r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
+		})
+	})
+	return r
+}
+
+func requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(sw, r)
+		slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", sw.Status(),
+			"bytes", sw.BytesWritten(), "dur_ms", time.Since(start).Milliseconds())
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// openAPISpec is the API contract, also at the repo root as a symlink.
+//
+//go:embed openapi.yaml
+var openAPISpec []byte
+
+func serveOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/yaml")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(openAPISpec)
+}
