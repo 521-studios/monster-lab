@@ -49,7 +49,7 @@ def creature(p):
         if "spells" in a:
             x=a["spells"]; c["sp"].append({"n":x["name"],"dc":x.get("saving_throw",{}).get("dc"),"atk":x.get("spell_attack"),"l":[[("Cantrips " if l.get("cantrips") else "")+l.get("level_text",""),q["name"]+(f" (×{q['count']})" if q.get("count",1)>1 else "")] for l in x.get("spell_list",[]) for q in l["spells"]]})
     return c
-C=[creature(B+f"monster_core/{n}.json") for n in("soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon","hydra")]
+C=[creature(B+f"monster_core/{n}.json") for n in("soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon","hydra")]+[creature(B+"../npcs/npc_core/globetrotting_scholar.json")]
 # catalog: spread over levels, one entry per name, real text; well-known names first
 FIRST=["Reactive Strike","Frightful Presence","Regeneration","Breath Weapon","Constrict","Swallow Whole","Trample","Sneak Attack","Pack Attack","Ferocity","Stench","Shield Block","Change Shape","Paralysis"]
 seen,K={},[]

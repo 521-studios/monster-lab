@@ -3,7 +3,7 @@ import glob,json,os,re,sys,tempfile
 sys.argv,DIRS=[sys.argv[0],os.path.expanduser("~/.cache/monster-lab/charts.json")],sys.argv[1:]
 from sketch_data import C,creature,B
 H=os.path.expanduser("~/521Studios/pfsrd2-data/")
-FILES=["soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon","hydra"]
+FILES=["soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon","hydra","globetrotting_scholar"]
 # the data API session listed these as only partly encoded (2026-12-22)
 PART={"mutant_cryptids","primeval_cryptid","rumored_cryptid","mythic_ambusher","mythic_brute","mythic_caster","mythic_striker","zombie","ghost","phantom","herexen","twinned","ghoul","mummy","shadow","skeleton","undead","vampire","wight"}
 pool=[]
