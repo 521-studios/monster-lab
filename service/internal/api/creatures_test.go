@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,9 @@ func text(v types.AttributeValue) string { return v.(*types.AttributeValueMember
 func rowKey(k map[string]types.AttributeValue) string { return text(k["pk"]) + "|" + text(k["sk"]) }
 
 func (f *fakeDynamo) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+	if len(text(in.Key["pk"])) > 2048 {
+		return nil, errors.New("ValidationException: key too long")
+	}
 	return &dynamodb.GetItemOutput{Item: f.rows[rowKey(in.Key)]}, nil
 }
 
@@ -108,10 +112,13 @@ type creatureJSON struct {
 		V        int
 		Params   json.RawMessage
 
-		TemplateGameID string `json:"template_game_id"`
-		TemplateName   string `json:"template_name"`
+		TemplateGameID  string `json:"template_game_id"`
+		TemplateName    string `json:"template_name"`
+		TemplateVersion string `json:"template_version"`
+		Selections      json.RawMessage
 	}
-	Error string
+	Error   string
+	Updated time.Time
 }
 
 type client struct {
@@ -166,8 +173,8 @@ func (c creatureJSON) kinds() string {
 const (
 	bonus    = `{"kind":"bonus","params":{"target":"skills.stealth","amount":5,"on":"value"}}`
 	setSize  = `{"kind":"set","params":{"target":"size","value":"large","level":"x"}}`
-	template = `{"kind":"template","template_game_id":"abc","template_name":"Elite","params":{"template_version":"1.4"}}`
-	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":3}}`
+	template = `{"kind":"template","template_game_id":"abc","template_name":"Elite","template_version":"1.4","selections":[{"id":"x"}]}`
+	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":0}}`
 	fromBook = `{"name":" Boss goblin ","base":{"game_id":"g1","version":"1.4"}}`
 )
 
@@ -177,7 +184,7 @@ func TestCreatureLifecycle(t *testing.T) {
 		t.Errorf("empty list = %s", got)
 	}
 	made := c.do("POST", "", fromBook, 201)
-	if made.Name != "Boss goblin" || made.Owner != "ann" || made.Base.Version != "1.4" || made.Steps == nil {
+	if made.Name != "Boss goblin" || made.Owner != "ann" || made.Base.Version != "1.4" || made.Steps == nil || made.Updated.IsZero() {
 		t.Errorf("created %+v", made)
 	}
 	if blank := c.do("POST", "", `{}`, 201); blank.Name != "New creature" || blank.Base != nil {
@@ -228,10 +235,17 @@ func TestSteps(t *testing.T) {
 	if got = c.do("PATCH", last, `{"on":true}`, 200); !got.Steps[2].On {
 		t.Error("the step didn't turn back on")
 	}
-	if tpl := got.Steps[2]; tpl.TemplateGameID != "abc" || tpl.TemplateName != "Elite" {
+	if tpl := got.Steps[2]; tpl.TemplateGameID != "abc" || tpl.TemplateName != "Elite" ||
+		tpl.TemplateVersion != "1.4" || string(tpl.Selections) != `[{"id":"x"}]` || tpl.Params != nil {
 		t.Errorf("template step = %+v", tpl)
 	}
-	for _, bad := range []string{`{}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
+	got = c.do("PATCH", last, `{"template_version":"1.5","selections":[]}`, 200)
+	if tpl := got.Steps[2]; tpl.TemplateVersion != "1.5" || string(tpl.Selections) != `[]` {
+		t.Errorf("edited template step = %+v", tpl)
+	}
+	c.do("PATCH", last, `{"params":{}}`, 400)
+	c.do("PATCH", last, `{"selections":{}}`, 400)
+	for _, bad := range []string{`{}`, `{"selections":[]}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
 		c.do("PATCH", first, bad, 400)
 	}
 	if got = c.do("DELETE", first, "", 200); got.kinds() != "set template" {
@@ -241,6 +255,10 @@ func TestSteps(t *testing.T) {
 		t.Errorf("added in the middle, off: %+v", got)
 	}
 	c.do("POST", p, `{"index":4,`+bonus[1:], 400)
+	c.do("POST", p, `{"index":-1,`+bonus[1:], 400)
+	if got = c.do("POST", p, `{"index":3,`+setSize[1:], 201); got.kinds() != "set bonus template set" {
+		t.Errorf("added at the end by index: %s", got.kinds())
+	}
 	c.do("DELETE", first, "", 404)
 	c.do("PATCH", first, `{"on":true}`, 404)
 }
@@ -267,13 +285,17 @@ func TestBadInput(t *testing.T) {
 		c.do("POST", "", b, 400)
 	}
 	p := "/" + c.do("POST", "", fromBook, 201).ID + "/steps"
+	deep := strings.Repeat("[", 101) + strings.Repeat("]", 101)
 	for _, b := range []string{
 		`{"kind":"nope","params":{}}`, `{"kind":"set"}`, `{"kind":"set","params":[]}`,
 		`{"kind":"set","params":{"target":"size"}}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":"5","on":"value"}}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"both"}}`,
-		`{"kind":"template","params":{"template_version":"1.4"}}`,
-		`{"kind":"template","template_game_id":"abc","params":{}}`,
+		`{"kind":"template","template_version":"1.4"}`,
+		`{"kind":"template","template_game_id":"abc"}`,
+		`{"kind":"template","template_game_id":"abc","template_version":"1.4","selections":` + deep + `}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":null,"on":"value"}}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"value","note":{}}}`,
 		`{"kind":"level","params":{"by":0,"mode":"keep"}}`,
 		`{"kind":"training","params":{"skill":"stealth","rank":"godly"}}`,
 		`{"kind":"add","params":{"section":"strikes"}}`,
@@ -281,7 +303,8 @@ func TestBadInput(t *testing.T) {
 		`{"template_name":"x",` + bonus[1:],
 		`{"kind":"level","params":{"by":1,"mode":"bogus","Mode":"keep"}}`,
 		`{"kind":"set","params":null}`,
-		`{"kind":"set","params":{"target":"size","value":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}}`,
+		`{"kind":"set","params":{"target":"size","value":` + deep + `}}`,
+		`{"kind":"set","params":{"target":"size","n":1e999,"value":` + deep + `}}`,
 		"{\"kind\":\"set\",\"params\":{\"target\":\"size\",\"value\":\"\xff\"}}",
 		roadmap, // this creature has a base
 	} {
@@ -301,6 +324,7 @@ func TestEveryKindIsAccepted(t *testing.T) {
 	steps := []string{roadmap, bonus, setSize, template,
 		`{"kind":"add","params":{"section":"strikes","item":{"name":"jaws"}}}`,
 		`{"kind":"remove","params":{"section":"strikes","item":"x1"}}`,
+		`{"kind":"set","params":{"target":"notes","value":[` + strings.Repeat("[],", 200) + `[]]}}`, // many lists, not deep
 		`{"kind":"training","params":{"skill":"perception","rank":"expert"}}`,
 		`{"kind":"level","params":{"by":-1,"mode":"move"}}`,
 	}
@@ -342,7 +366,7 @@ func TestWritesThatOverlap(t *testing.T) {
 	}
 	c.db.conflicts = 1
 	c.do("POST", "/"+id+"/steps", template, 201)
-	c.db.conflicts = 100
+	c.db.conflicts = 10
 	if got := c.do("PATCH", "/"+id, `{"name":"never"}`, 409); got.Error != "busy" {
 		t.Errorf("error = %s", got.Error)
 	}

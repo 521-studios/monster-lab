@@ -20,7 +20,7 @@ info:
 
     **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
     the body: CloudFront signs requests to this API. Unknown fields are refused,
-    except inside a step's `params`, where they are kept.
+    except inside a step's `params` or `selections`, where they are kept.
 servers:
   - url: https://monsterlab.521studios.com
   - url: https://monsterlab.staging.521studios.com
@@ -247,10 +247,14 @@ components:
     StepKind:
       type: string
       enum: [template, bonus, set, add, remove, training, level, roadmap]
+    Selections:
+      description: The choices made inside a template, as pfsrd2's `/templates/apply` takes them. Only on a `template` step; optional.
+      type: array
+      items: {}
     StepParams:
       description: |
-        What each kind needs. Other keys are kept. Nested at most 100 deep.
-        - `template`: `template_version` (string); `selections` (array, optional)
+        Required on every kind but `template`, which has none. What each kind
+        needs is below. Other keys are kept. Nested at most 100 deep.
         - `bonus`: `target` (string), `amount` (number), `on` (`value` or `roll`); `note` (optional)
         - `set`: `target` (string), `value` (anything)
         - `add`, `remove`: `section` (string), `item` (anything)
@@ -261,19 +265,21 @@ components:
     NewStep:
       type: object
       additionalProperties: false
-      required: [kind, params]
+      required: [kind]
       properties:
         id: { type: string, description: "A ULID. Leave it out to get one. Sending your own makes a retry safe: the second try answers 409 `step_exists`." }
         kind: { $ref: "#/components/schemas/StepKind" }
         on: { type: boolean, default: true, description: An off step stays in the stack but isn't applied }
-        v: { type: integer, enum: [1], default: 1, description: Version of the params }
+        v: { type: integer, enum: [1], default: 1, description: "Version of the step's shape" }
         template_game_id: { type: string, maxLength: 200, description: Required on a `template` step and only allowed there }
         template_name: { type: string, maxLength: 200, description: Only on a `template` step }
+        template_version: { type: string, maxLength: 200, description: "The template's pfsrd2 schema version. Required on a `template` step and only allowed there.", examples: ["1.4"] }
+        selections: { $ref: "#/components/schemas/Selections" }
         params: { $ref: "#/components/schemas/StepParams" }
         index: { type: integer, minimum: 0, description: "Where to put the step, counted from 0. Leave it out to add it at the end." }
     Step:
       type: object
-      required: [kind, id, on, v, params]
+      required: [kind, id, on, v]
       properties:
         id: { type: string }
         kind: { $ref: "#/components/schemas/StepKind" }
@@ -281,6 +287,8 @@ components:
         v: { type: integer }
         template_game_id: { type: string }
         template_name: { type: string }
+        template_version: { type: string }
+        selections: { $ref: "#/components/schemas/Selections" }
         params: { $ref: "#/components/schemas/StepParams" }
     StepEdit:
       description: Send at least one. What you leave out stays as it is.
@@ -289,5 +297,7 @@ components:
       minProperties: 1
       properties:
         on: { type: boolean }
+        template_version: { type: string, maxLength: 200, description: Only on a `template` step }
+        selections: { $ref: "#/components/schemas/Selections", description: Replaces all the selections }
         params: { $ref: "#/components/schemas/StepParams", description: Replaces all the params }
         index: { type: integer, minimum: 0, description: "The step's new place in the stack, counted from 0" }
