@@ -31,6 +31,7 @@ if __name__=="__main__":
             k=j+skip
             if all or lo[k]*hi[k]>0: print(f"  {lab[j]:30s} n={int((A[:,k]!=0).sum()):4d} {w[k]:+.2f} [{lo[k]:+.2f},{hi[k]:+.2f}]")
     B=np.c_[one,s]; print("creatures",n); print("numbers only       ",cv(B)); print("+ defences         ",cv(np.c_[B,D])); print("+ defences, spells ",cv(np.c_[B,D,sp])); F=np.c_[B,D,sp,S]; print("+ ability DCs      ",cv(F)); print("+ ability count    ",cv(np.c_[F,cnt]))
+    w=np.linalg.lstsq(F,L,rcond=None)[0]; print("formula: const %.3f scale %.4f immunity %.3f resistance %.3f weakness %.3f spells %.3f strong DC %.3f in line %.3f weak DC %.3f"%tuple(w))
     show(np.c_[F,cnt],["each immunity","each resistance","each weakness","has spells","ability DC 1.5+ levels above","ability DC in line","ability DC 3+ levels below","one more ability"],2)
     print("single defences on 60+ creatures with a clear effect"); T=defaultdict(set)
     for i,r in enumerate(U):
