@@ -47,8 +47,8 @@ if __name__=="__main__":
     for t,l in(("once every 1d4 rounds",1),("When it dies, it bursts",1),("DC 20",0)): assert bool(LIMIT.search(t))==bool(l),t
     db=sys.argv[1] if len(sys.argv)>1 else os.path.expanduser("~/.pfsrd2/enrichment.db")
     c=sqlite3.connect(f"file:{db}?mode=ro",uri=True); AB=defaultdict(dict)
-    for g,s,n,e in c.execute("select creature_game_id,slot,name,enriched_json from ability_usage_enrichment where stale=0"):
-        AB[g][s]=(n,read(e) if e else (None,None))
+    for g,s,n,e in c.execute("select creature_game_id,slot,name,coalesce(enriched_json,raw_json) from ability_usage_enrichment where stale=0"):
+        AB[g][s]=(n,read(e))
     with ProcessPoolExecutor(4) as ex: R=[r for r in ex.map(job,glob.glob(os.path.expanduser("~/521Studios/pfsrd2-data/monsters/*/*.json")),chunksize=100) if r]
     U=[r for r in {(r["name"],r["L"],r["ac"],r["hp"]):r for r in R}.values() if r["gid"] in AB]
     y=np.array([r["L"] for r in U],float); rng=np.random.default_rng(1); ix=rng.permutation(len(U)); tr,te=np.split(ix,[len(U)*7//10])
