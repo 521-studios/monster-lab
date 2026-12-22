@@ -13,7 +13,7 @@ def job(p):
     r["f"]=[sum(a.get("offensive_action_type")=="ability" for a in oa),len(D.get("automatic_abilities",[]))+len(h.get("automatic_abilities",[])),len(D.get("reactive_abilities",[])),
         len(s.get("interaction_abilities",[])),len(s["senses"].get("special_senses",[])),sum(m.get("movement_type")!="walk" for m in O.get("speed",{}).get("movement",[])),
         int(any("spells" in a for a in oa)),len(h.get("immunities",[])),len(h.get("resistances",[])),len(h.get("weaknesses",[])),val("resistances"),val("weaknesses")]
-    r["x"]={k:imp(k,r[k]) for k in W if r[k] is not None}; r["s"]=sum(W[k]*x for k,x in r["x"].items())/sum(W[k] for k in r["x"]); return r
+    r["gid"]=json.load(open(p))["game-id"]; r["x"]={k:imp(k,r[k]) for k in W if r[k] is not None}; r["s"]=sum(W[k]*x for k,x in r["x"].items())/sum(W[k] for k in r["x"]); return r
 if __name__=="__main__":
     with ProcessPoolExecutor(4) as e: R=[r for r in e.map(job,glob.glob(os.path.expanduser("~/521Studios/pfsrd2-data/monsters/*/*.json")),chunksize=100) if r]
     U=[r for r in {(r["name"],r["L"],r["ac"],r["hp"]):r for r in R}.values() if abs(r["L"]-r["s"])<4]

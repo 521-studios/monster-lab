@@ -30,17 +30,21 @@ if __name__=="__main__":
     for k,sl in kinds.items(): out["count "+k]=chart(L,[sum(r["f"][sl]) for r in U]).round(1).tolist()
     print("creatures",len(U)); print("level  abilities E/H/M/L   n"); [print(f"{a:4d}  ",out["count all"][i],sum(x==a for x in L)) for i,a in enumerate(LV)]
     # strength: every ability with a DC or damage; one entry per name and creature
-    D={}
+    D={}; ids={r["gid"]:r["name"] for r in U}; seen=set()
     for n,g,l,e in c.execute("select e.name,e.creature_game_id,u.level,coalesce(e.enriched_json,e.raw_json) from ability_usage_enrichment e join (select creature_game_id,max(level) level from ability_usage group by 1) u using(creature_game_id) where e.stale=0"):
-        if l is None or not -1<=l<=24: continue
+        if g not in ids or n.lower().startswith("change shape"): continue   # reprints are out of U; Change Shape lists another form's Strikes
         j=json.loads(e); dc=[x for x in find(j,"dc",[]) if isinstance(x,int) and 5<x<60]
         f=[avg(d["formula"]) for q in find(j,"damage",[]) for d in(q if isinstance(q,list) else [q]) if isinstance(d,dict) and isinstance(d.get("formula"),str) and "d" in d["formula"] and not d.get("persistent")]
         lim=bool(LIMIT.search(" ".join(str(j.get(k,"")) for k in("frequency","text","effect","trigger")))); area=bool(j.get("area"))
         txt=" ".join(str(j.get(k,"")) for k in("text","effect"))
         if re.search(r"flat check",txt) and not j.get("saving_throw"): dc=[]   # a flat check's DC says nothing about strength
         if n.lower().startswith("steady spellcasting"): dc=[]
-        add=bool(f) and not dc and not area and (not j.get("action_type") or bool(re.search(r"\b(extra|additional|bonus)\b.{0,40}damage",txt)))  # rides on a Strike
-        if dc or f: D[(re.sub(r"\s*\(.*|\s+\d+.*","",n).strip().lower(),g)]=(l,max(dc) if dc else None,max(f) if f else None,"added" if add else "limited" if lim else "turn",area)
+        add=False
+        if f and not dc and not area:   # no save and no area: either extra damage on a Strike, or something the chart shouldn't hold (a vulnerability, a link, thorns)
+            add=bool(re.search(r"\b(extra|additional|bonus)\b",txt)) or n.lower().startswith(("sneak attack","pack attack"))
+            if re.search(r"vulnerab|aversion|link|dependen|susceptib",n,re.I) or (not add and not j.get("action_type")): f=[]
+        key=(re.sub(r"\s*\(.*|\s+\d+.*","",n).strip().lower(),ids[g],l)   # legacy and remastered copies of a creature count once
+        if (dc or f) and key not in seen: seen.add(key); D[(re.sub(r"\s*\(.*|\s+\d+.*","",n).strip().lower(),g)]=(l,max(dc) if dc else None,max(f) if f else None,"added" if add else "limited" if lim else "turn",area)
     print("rateable uses",len(D),"with DC",sum(v[1] is not None for v in D.values()),"with damage",sum(v[2] is not None for v in D.values()))
     P={"dc":lambda v:v[1],"damage, limited use":lambda v:v[2] if v[3]=="limited" else None,"damage, every turn":lambda v:v[2] if v[3]=="turn" else None,"damage added to a Strike":lambda v:v[2] if v[3]=="added" else None}
     ch={k:chart(*zip(*[(v[0],f(v)) for v in D.values() if f(v) is not None])) for k,f in P.items()}
