@@ -43,4 +43,8 @@ D.c.forEach((x,b)=>{const m=ch=>({n:'x',b,ch}),z=at(m([]),[]);
  TP.t.forEach((t,k)=>{const o=t.by[b];if(!o)return;const r=at(m([{t:'tpl',k}]),[{t:'tpl',k}]);assert(isFinite(r.lv));for(const n in z.N)if(r.N[n])assert.equal(r.N[n].v-z.N[n].v,(o.n||{})[n]||0,[x.n,t.n,n].join(' '))})});
 // training in skills follows the level, and a rank you set stays put
 const dw=1,sk='sk:'+D.c[dw].sk[0][0],lv=ch=>at({n:'x',b:dw,ch},ch).N[sk];assert.equal(lv([]).rk,1);assert.equal(lv([{t:'keep',d:2}]).rk,2);assert.equal(lv([{t:'rank',k:sk,v:3},{t:'keep',d:2}]).rk,3);assert.equal(lv([{t:'rank',k:sk,v:3}]).v,lv([]).v);
+// templates change the level by what their rules say, and switching one off takes that back
+const gh=TP.t.findIndex(t=>t.n=='Ghost'&&t.s=='Monster Core'),lev=ch=>at(mk(ch),ch).lev;assert.equal(lev([{t:'tpl',k:gh}]),4);assert.equal(lev([{t:'tpl',k:gh},elite]),5);assert.equal(lev([{t:'tpl',k:gh,off:1},elite]),3);assert.equal(lev([{t:'tpl',k:gh},{t:'keep',d:1},elite]),6);
+assert.equal(sc([{t:'adj',v:-1}]).lev,-1);assert.equal(sc([{t:'lvl',d:-1},{t:'adj',v:1}]).lev,2);assert.equal(sc([{t:'lvl',d:1},{t:'adj',v:-1}]).lev,1);
+D.c.forEach((x,b)=>TP.t.forEach((t,k)=>{const ch=[{t:'tpl',k}],c=at({n:'x',b,ch},ch);assert.equal(c.lev,x.L+((t.by[b]||{}).L||0));assert.equal(c.lp.reduce((s,p)=>s+p[0],0),c.lev)}));
 console.log('ok');
