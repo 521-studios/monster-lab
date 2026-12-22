@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Monster Lab design</title>
-<meta name="claude:search" content="Draft design for Monster Lab, a Pathfinder second edition monster editor. Links to the working sketch, then covers the rules model, two walkthroughs, charts of how many abilities a creature has by level and how strong they are, the engine work and open decisions. Orange band over a stat block sheet.">
+<meta name="claude:search" content="Draft design for Monster Lab, a Pathfinder second edition monster editor. Links to the working sketch, then covers how the stat block works as the editor and how much of a creature it covers, the rules model, two walkthroughs, charts of how many abilities a creature has by level and how strong they are, the engine work and open decisions. Orange band over a stat block sheet.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b1917);--ink:light-dark(#1d1a17,#efe9e0);--mute:light-dark(#625a50,#b5aa9b);--line:light-dark(#d9d1c5,#443d35);--org:#f79639;--red:light-dark(#5e0000,#ffb08a);--sheet:light-dark(#f6efe2,#26221d);--trait:#5e0000}
@@ -28,23 +28,48 @@ a{color:var(--red);font-weight:700}a:focus-visible{outline:3px solid var(--org);
 <header class="band top"><h1>Monster Lab</h1><p>Draft design, 22 December 2026. Change a creature, every number that depends on it moves, and its level is worked out from the result.</p></header>
 <main>
 <section class="band"><h2>Try the sketch</h2>
-<p><a href="https://claude.ai/artifact/MDv47HE3chcJZSDaXndFmY">Open the Monster Lab sketch</a>. The stat block looks like the book's and is the editor: choose any section or number to see its parts and change it, and the projected level moves as you go.</p>
+<p><a href="https://claude.ai/artifact/MDv47HE3chcJZSDaXndFmY">Open the Monster Lab sketch</a>. The stat block is the editor. Choose any name, number or trait to change or remove it, and use the plus signs to add more.</p>
 </section>
 
 <section class="band alt"><h2>How a number is built</h2><div class="two">
 <div><h3>Every stat has parts</h3><p>A stat is its attribute plus everything else. The attribute is read live, so raising Strength moves the damage of a soulbound doll's fist without anyone editing the fist.</p>
 <h3>The tables are ranges</h3><p>GM Core's by-level tables supply a starting number when you build, then tell you where the current number sits, such as "high for level 3". They never overwrite the maths.</p></div>
-<div><h3>Level is an answer</h3><p>Nobody types a level in. Each stat points to the level where it would be typical, and the creature's level is a weighted average of those.</p>
+<div><h3>Level is an answer</h3><p>Each stat points to the level where it would be typical, and a weighted average of those says what level the creature reads as. When that drifts away from the level on the stat block, the GM can accept the new one.</p>
 <h3>Two kinds of change</h3><p>A change either sets a value or adds a bonus, to a number or to a roll. Elite and weak add bonuses. HP includes Con times level, so elite's level increase brings some HP with it, and its flat bonus shrinks to keep the book's total.</p></div>
 </div></section>
 
-<section class="band"><h2>Calculated level agrees with the books</h2>
+<section class="band"><h2>The stat block is the editor</h2><div class="two">
+<div><h3>Every item opens its own dialog</h3><p>Choose one skill and you get that skill: type a value, see its parts, change its training, add a note or remove it. Strikes, spells, Speeds, traits and abilities work the same way.</p>
+<h3>Adding happens in place</h3><p>Each list ends in a small plus. Each major section ends in a plus bar, which offers the parts that section doesn't have yet, such as Weaknesses, and abilities that belong there.</p>
+<h3>Templates</h3><p>The data API's engine applies any of 55 templates and 43 monster families to a creature, edited or not, and returns what changed. Each one is a single step. Some are only partly encoded, and the picker says which.</p></div>
+<div><h3>Every change is a step on a stack</h3><p>The stack stays hidden until you open it. Choose a step to see each value before and after and to mark those items on the stat block. Switch a step off and everything after it recalculates. A step that depended on it waits, and says what it needs.</p>
+<h3>Two ways to change level</h3><p><b>Keep the numbers.</b> The level changes and the numbers stay. Their parts are explained again, so some bonus becomes level, and training can change with it.</p><p><b>Move the numbers too.</b> Each number moves by the difference between the two levels in the by-level tables, as NPC Core p. 228 describes.</p>
+<h3>Training</h3><p>Skills and Perception start at the rank Monster Core p. 7 calls usual for the level: skills reach expert around 5th, master around 9th and legendary around 17th. The GM can set a rank, because some uses of a skill need one.</p></div></div>
+<h3>How much of a creature it covers</h3><p>The creature schema is the checklist. Counts are how many of 4,563 published monsters and NPCs use each part.</p>
+<div class="scroll"><table><thead><tr><th>Part</th><th>Used by</th><th>In the sketch</th></tr></thead><tbody>
+<tr><td>Name, level, size, rarity, traits, attributes, Perception, AC, saves, HP</td><td>All</td><td>Yes</td></tr>
+<tr><td>Skills, Speeds, Strikes with their traits, dice and damage types</td><td>Nearly all</td><td>Yes. A Strike's extra damage can be added or removed, not stepped</td></tr>
+<tr><td>Special senses; languages; items</td><td>3,868; 3,573; 1,854</td><td>Yes</td></tr>
+<tr><td>Immunities; weaknesses; resistances</td><td>2,117; 1,562; 1,384</td><td>Yes, with amounts</td></tr>
+<tr><td>Notes after a value, such as “+1 vs. magic”</td><td>860 on saves, 744 on skills, 261 on AC</td><td>Yes, as text. The app should also let them feed the maths</td></tr>
+<tr><td>Hardness; extra HP pools with their own defences</td><td>48; 11</td><td>Yes. Only the first pool counts toward the level</td></tr>
+<tr><td>Spell lists, with DC, ranks, cantrips and constant spells</td><td>1,971</td><td>Yes. Focus Points (223) are a note for now, and slots aren't counted</td></tr>
+<tr><td>Abilities</td><td>Nearly all</td><td>Wording, actions and DC. Triggers, areas, frequency, damage and ability traits are text only</td></tr>
+<tr><td>Telepathy and other communication abilities</td><td>825</td><td>As a language</td></tr>
+<tr><td>Recall Knowledge skills and DC</td><td>4,511</td><td>Not yet. The app can work it out from level, rarity and traits</td></tr>
+<tr><td>Family; picture; alignment (older books)</td><td>2,620; 2,788; 2,734</td><td>Not yet</td></tr>
+<tr><td>HP thresholds and segments, mostly troops</td><td>108</td><td>Left out of the first version with troops</td></tr>
+<tr><td>Mythic abilities</td><td>25</td><td>Left out of the first version</td></tr>
+<tr><td>Choices inside a template, such as which skill or spell</td><td>Some templates</td><td>Shown, not offered. The engine already accepts them</td></tr>
+</tbody></table></div></section>
+
+<section class="band alt"><h2>Calculated level agrees with the books</h2>
 <p>I ran the formula over 3,140 published creatures. It gave the printed level for 71% of them and landed within one level for 97%.</p>
 <div class="two"><div><h3>What it can tell us</h3><p>The creatures it disagrees with are the interesting ones: strong or weak for their level, or wrong in our data. The ancient red dragon (level 19) reads as 21. The gelatinous cube (level 3) reads as about 1, largely because its AC is only 10.</p></div>
 <div><h3>What it can't see yet</h3><p>The numbers alone don't count special abilities, flight, immunities, resistances, weaknesses or spell choice yet. The next section covers most of those. A creature that is dangerous because of what it does, not its numbers, will read as weak. Published creatures show both levels: the printed one and the calculated one.</p></div></div>
 </section>
 
-<section class="band alt"><h2>Two ways to start</h2><div class="two">
+<section class="band"><h2>Two ways to start</h2><div class="two">
 <div><h3>Alter a creature</h3><ol><li>Search the catalog and open the soulbound doll. The Lab makes your copy straight away.</li><li>Rename it Mister Beak and apply Elite. The calculated level goes up.</li><li>Add a fly Speed of 20 feet.</li><li>Add Vampiric Touch from the spell catalog. It uses the doll's own spell DC.</li><li>Click any number to see its parts, or add your own bonus on top.</li></ol></div>
 <div><h3>Build from scratch</h3><ol><li>Pick a road map, such as brute, and roughly how tough it should be.</li><li>That fills in starting numbers like the ones below. From then on, level is calculated.</li><li>Change any rating or number. The Lab shows where it lands and never blocks you.</li><li>Add Strikes, spells and abilities, from the catalog or written by hand.</li><li>Traits offer their usual extras, such as a construct's immunities. You choose which to take.</li></ol></div></div>
 <h3>A brute aimed at level 3, before you touch it</h3>
@@ -52,7 +77,7 @@ a{color:var(--red);font-weight:700}a:focus-visible{outline:3px solid var(--org);
 <p class="note" style="margin-top:10px">Str is high (+4), Con moderate (+3), Dex and Wis low (+1). HP is the middle of the book's high range, 53 to 59.</p>
 </section>
 
-<section class="band"><h2>What an ability is worth</h2>
+<section class="band alt"><h2>What an ability is worth</h2>
 <p>Higher-level creatures have more abilities, and how strong an ability is matters more than how many there are. These charts are built from about 3,130 published creatures, in the style of the GM Core tables.</p>
 <div class="two"><div><h3>How many abilities by level</h3>
 <div class="scroll"><table id="cnt"><thead><tr><th>Level</th><th>Extreme</th><th>High</th><th>Moderate</th><th>Low</th></tr></thead><tbody></tbody></table></div>
@@ -83,19 +108,19 @@ a{color:var(--red);font-weight:700}a:focus-visible{outline:3px solid var(--org);
 <h3>What these figures can't tell us</h3><p>They describe published monsters; they don't prove cause. An ability's DC works like any other number on the stat block: one that stands above the rest suggests a higher level. Some fitted figures are misleading, such as breath weapon and immunity to fire coming out negative, so the Lab won't use those. Ability damage isn't used yet either, because adding it made the match worse.</p></div></div>
 </section>
 
-<section class="band alt"><h2>Where it fits</h2><div class="two">
+<section class="band"><h2>Where it fits</h2><div class="two">
 <div><h3>A standalone app</h3><p>Useful to a GM who uses no other 521 app. It has a full-width layout with the editor beside the live stat block, the shared orange band, and changes that save as you make them. Its API is written in Go, sign-in comes from auth-service, and everything the screen does is also available through the API.</p>
 <h3>Your library, and everyone's</h3><p>Creatures live in your personal library and work in any campaign. You can make one public, which puts it in a community library and gives anyone its JSON.</p>
 <h3>Handing creatures over</h3><p>An altered creature goes to Encounter Builder as the base creature, your changes and the finished stat block. That package is already agreed, but the way each kind of change is recorded inside it still has to be defined. A creature built from scratch has no base, so it goes over as a finished block, and the Lab keeps the recipe so you can reopen it.</p></div>
-<div><h3>Left out of the first version</h3><ul><li>Treasure Lab, hazards and vehicles</li><li>Troops and mythic creatures</li><li>Templates other than elite and weak</li><li>Conditions and spells active during play, which stay in Let's Roll</li></ul></div></div></section>
+<div><h3>Left out of the first version</h3><ul><li>Treasure Lab, hazards and vehicles</li><li>Troops and mythic creatures</li><li>Conditions and spells active during play, which stay in Let's Roll</li></ul></div></div></section>
 
-<section class="band"><h2>What has to be built first</h2>
+<section class="band alt"><h2>What has to be built first</h2>
 <p>The PM has scheduled the engine work in this order, alongside the current milestones. The Lab's editor needs all of it, because Strikes depend on the last step.</p>
 <ol><li><b>Core engine.</b> Two open pull requests, waiting for review.</li><li><b>Damage design.</b> The engine only handles plain numbers today, so Strength can't yet reach 1d6+2.</li><li><b>Object registry.</b> Looks up rules and creatures by id.</li><li><b>Creature converter.</b> Splits published stat blocks into parts, and must reproduce every published number exactly.</li><li><b>Damage.</b> Built from the design in step 2.</li></ol>
 </section>
 
-<section class="band alt"><h2>Decided and still open</h2><div class="two">
-<div><h3>Decided: which level sets the encounter budget</h3><p>Unchanged book creatures keep their printed level, plus elite or weak. Anything altered or built in the Lab uses its calculated level. HP from Con always uses the printed or starting level plus elite's increase, so the calculation can't loop.</p>
+<section class="band"><h2>Decided and still open</h2><div class="two">
+<div><h3>Decided: which level sets the encounter budget</h3><p>Unchanged book creatures keep their printed level, plus elite or weak. Anything altered or built in the Lab uses its calculated level. Still to settle: now that the GM accepts a level, an encounter could use the accepted one instead. HP from Con always uses the printed or starting level plus elite's increase, so the calculation can't loop.</p>
 <h3>Licensing public creatures</h3><p>An altered catalog creature carries the base creature's licence and credits, so those must travel with its JSON. We should check what each licence allows before opening the community library.</p></div>
 <div><h3>Running a community library</h3><p>Public creatures need rules for reporting and removal, and for what happens to copies when the author edits or withdraws one.</p>
 <h3>Weights in the level formula</h3><p>Weights fitted purely to published creatures are more accurate (78% exact), but they almost ignore damage. The sketch gives damage a real share, so extreme edits show up.</p>

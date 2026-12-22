@@ -18,15 +18,27 @@ def ability(a,k):
     return {"n":a["name"],"k":k,"a":ACT.get((a.get("action_type") or {}).get("name"),""),"t":t,**({"dc":dc} if dc else {})}
 def abilities(s):
     D,O=s["defense"],s["offense"]; out=[ability(a,"int") for a in s.get("interaction_abilities",[])]
-    out+=[ability(a,"auto") for a in D.get("automatic_abilities",[])+D["hitpoints"][0].get("automatic_abilities",[])]+[ability(a,"react") for a in D.get("reactive_abilities",[])]
-    return out+[ability(a["ability"],"off") for a in O.get("offensive_actions",[]) if a.get("offensive_action_type")=="ability"]
+    out+=[ability(a,"auto") for a in D.get("automatic_abilities",[])+[a for p in D["hitpoints"] for a in p.get("automatic_abilities",[])]]+[ability(a,"react") for a in D.get("reactive_abilities",[])]
+    out+=[ability(a["ability"],"off") for a in O.get("offensive_actions",[]) if a.get("offensive_action_type")=="ability"]
+    return [a for a in out if a["t"] or not any(b["t"] and b["n"].lower()==a["n"].lower() for b in out)]   # an HP pool can list just the name of an ability described elsewhere
 def creature(p):
     j=json.load(open(p)); s=j["stat_block"]; D,O,st,ct=s["defense"],s["offense"],s["statistics"],s["creature_type"]; h=D["hitpoints"][0]
-    pr=lambda k:[[x["name"],x.get("value")] for x in h.get(k,[])]
+    pr=lambda k,h=h:[[x["name"],x.get("value")] for x in h.get(k,[])]
+    # what the book prints in brackets after a value, by the key the sketch uses for that value
+    N={}; mods=lambda k,o:N.update({k:", ".join(m["name"].strip("()") for m in o["modifiers"])}) if o.get("modifiers") else None
+    mods("per",s["senses"]["perception"]); mods("ac",D["ac"]); mods("saves",D["saves"]); mods("spds",O["speed"]); mods("langs",st.get("languages") or {})
+    for x in("fort","ref","will"): mods(x,D["saves"][x])
+    for g,l in(("sk",st.get("skills",[])),("sen",s["senses"].get("special_senses",[])),("spd",O["speed"]["movement"]),("lang",(st.get("languages") or {}).get("languages",[])),("imm",h.get("immunities",[])),("res",h.get("resistances",[])),("weak",h.get("weaknesses",[]))):
+        for x in l:
+            mods(f"{g}:{x['name']}",x)
+            if g=="sen" and x.get("range"): N["sen:"+x["name"]]=", ".join(filter(None,[N.get("sen:"+x["name"]),x["range"].get("text","").strip("() ")]))
+    if h.get("name"): N["hp"]=h["name"]
+    more={"notes":N,"hard":h.get("hardness"),"gear":[g["name"]+(" ("+", ".join(m["name"].strip("()") for m in g["modifiers"])+")" if g.get("modifiers") else "") for g in s.get("gear",[])],
+     "pool":[{"n":p.get("name") or f"part {i+2}","hp":p["hp"],"imm":pr("immunities",p),"res":pr("resistances",p),"weak":pr("weaknesses",p)} for i,p in enumerate(D["hitpoints"][1:])]}
     c={"n":j["name"],"L":ct["level"],"src":(j["sources"][0].get("name") or "Monster Core"),"tr":[[t["name"],"size" if "size" in t.get("classes",[]) else "rar" if t["name"] in("Uncommon","Rare","Unique") else ""] for t in ct.get("traits",[])],
      "at":{k:st[k] for k in("str","dex","con","int","wis","cha")},"per":s["senses"]["perception"]["value"],"sen":[x["name"] for x in s["senses"].get("special_senses",[])],
      "lang":[l["name"] for l in (st.get("languages") or {}).get("languages",[])],"sk":[[x["name"],x["value"]] for x in st.get("skills",[]) if "value" in x],"ac":D["ac"]["value"],
-     "fort":D["saves"]["fort"]["value"],"ref":D["saves"]["ref"]["value"],"will":D["saves"]["will"]["value"],"hp":h["hp"],"imm":pr("immunities"),"res":pr("resistances"),"weak":pr("weaknesses"),"spd":[m["name"] for m in O["speed"]["movement"]],"st":[],"sp":[],"ab":abilities(s)}
+     "fort":D["saves"]["fort"]["value"],"ref":D["saves"]["ref"]["value"],"will":D["saves"]["will"]["value"],"hp":h["hp"],"imm":pr("immunities"),"res":pr("resistances"),"weak":pr("weaknesses"),"spd":[m["name"] for m in O["speed"]["movement"]],"st":[],"sp":[],"ab":abilities(s),**{k:v for k,v in more.items() if v}}
     for a in O.get("offensive_actions",[]):
         if "attack" in a and a["attack"].get("bonus"):
             x=a["attack"]; ds=[d for d in x.get("damage",[]) if d.get("formula")]; m=re.fullmatch(r"(\d+d\d+)(?:([+-])(\d+))?",ds[0]["formula"].replace("–","-").replace("−","-")) if ds else None
@@ -35,9 +47,9 @@ def creature(p):
             c["st"].append({"n":x.get("weapon") or "strike","r":x.get("attack_type")=="ranged" or x["name"]=="Ranged","b":x["bonus"]["bonuses"][0],"tr":tr,"d":m[1],"m":int((m[2] or "+")+(m[3] or "0")),"ty":ds[0].get("damage_type",""),
              "ex":[(d.get("formula","")+" "+("persistent " if d.get("persistent") else "")+d.get("damage_type","")+d.get("effect","")).strip() for d in x.get("damage",[]) if d is not ds[0]],"xa":sum(avg(d["formula"]) for d in ds[1:] if not d.get("persistent"))})
         if "spells" in a:
-            x=a["spells"]; c["sp"].append({"n":x["name"],"dc":x.get("saving_throw",{}).get("dc"),"atk":x.get("spell_attack"),"l":[[("Cantrips " if l.get("cantrips") else "")+l.get("level_text",""),", ".join(q["name"]+(f" (×{q['count']})" if q.get("count",1)>1 else "") for q in l["spells"])] for l in x.get("spell_list",[])]})
+            x=a["spells"]; c["sp"].append({"n":x["name"],"dc":x.get("saving_throw",{}).get("dc"),"atk":x.get("spell_attack"),"l":[[("Cantrips " if l.get("cantrips") else "")+l.get("level_text",""),q["name"]+(f" (×{q['count']})" if q.get("count",1)>1 else "")] for l in x.get("spell_list",[]) for q in l["spells"]]})
     return c
-C=[creature(B+f"monster_core/{n}.json") for n in("soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon")]
+C=[creature(B+f"monster_core/{n}.json") for n in("soulbound_doll","dire_wolf","ogre_warrior","forest_troll","vordine","manticore","chimera","young_horned_dragon","hydra")]
 # catalog: spread over levels, one entry per name, real text; well-known names first
 FIRST=["Reactive Strike","Frightful Presence","Regeneration","Breath Weapon","Constrict","Swallow Whole","Trample","Sneak Attack","Pack Attack","Ferocity","Stench","Shield Block","Change Shape","Paralysis"]
 seen,K={},[]
