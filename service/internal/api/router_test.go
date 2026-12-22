@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -18,7 +19,7 @@ func testRouter(t *testing.T) *chi.Mux {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewRouter(v)
+	return NewRouter(v, store.New(nil, ""))
 }
 
 func TestPublicAndPrivateRoutes(t *testing.T) {
@@ -26,6 +27,7 @@ func TestPublicAndPrivateRoutes(t *testing.T) {
 		"/api/ml/healthz":      http.StatusOK,
 		"/api/ml/openapi.yaml": http.StatusOK,
 		"/api/ml/me":           http.StatusUnauthorized,
+		"/api/ml/creatures":    http.StatusUnauthorized,
 	} {
 		rec := httptest.NewRecorder()
 		testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

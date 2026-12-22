@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/store"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -42,8 +45,21 @@ func Verifier(ctx context.Context) (*auth.Verifier, error) {
 	return v, nil
 }
 
+// Store opens the creature table named by LAB_TABLE.
+func Store(ctx context.Context) (*store.Store, error) {
+	table := os.Getenv("LAB_TABLE")
+	if table == "" {
+		return nil, errors.New("LAB_TABLE is required")
+	}
+	cfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("aws config: %w", err)
+	}
+	return store.New(dynamodb.NewFromConfig(cfg), table), nil
+}
+
 // NewRouter wires the routes, served by both cmd/lambda and cmd/local.
-func NewRouter(v *auth.Verifier) *chi.Mux {
+func NewRouter(v *auth.Verifier, st *store.Store) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(requestLogger)
 
@@ -57,6 +73,7 @@ func NewRouter(v *auth.Verifier) *chi.Mux {
 		r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
 		})
+		creatures{st}.routes(r)
 	})
 	return r
 }

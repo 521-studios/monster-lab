@@ -14,7 +14,15 @@ import (
 )
 
 func main() {
-	for k, def := range map[string]string{"ENV": "local", "OIDC_ISSUER": "http://localhost:8091"} {
+	for k, def := range map[string]string{
+		"ENV":                       "local",
+		"OIDC_ISSUER":               "http://localhost:8091",
+		"LAB_TABLE":                 "monster-lab-local",
+		"AWS_ENDPOINT_URL_DYNAMODB": "http://localhost:8000", // DynamoDB Local; see the README
+		"AWS_REGION":                "us-east-2",
+		"AWS_ACCESS_KEY_ID":         "local",
+		"AWS_SECRET_ACCESS_KEY":     "local",
+	} {
 		if os.Getenv(k) == "" {
 			_ = os.Setenv(k, def)
 		}
@@ -25,6 +33,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("startup: %v", err)
 	}
+	st, err := api.Store(ctx)
+	if err != nil {
+		log.Fatalf("startup: %v", err)
+	}
 	log.Print("monster-lab listening on http://localhost:8094")
-	log.Fatal(http.ListenAndServe("localhost:8094", api.NewRouter(v)))
+	log.Fatal(http.ListenAndServe("localhost:8094", api.NewRouter(v, st)))
 }

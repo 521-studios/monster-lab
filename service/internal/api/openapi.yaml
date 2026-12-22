@@ -10,6 +10,17 @@ info:
     - the app's own sign-in token (aud = the SPA client id): the user's full rights;
     - a token minted from a personal API token (aud = `monster-lab-<env>-api`):
       `ml.read` for GET, `ml.write` for anything else (it implies read).
+
+    **Creatures.** A creature is a base (a catalog creature, or none when built
+    from scratch) plus an ordered stack of steps. Every write saves at once and
+    returns the whole creature. You only ever see your own; anyone else's is a 404.
+
+    **Not here yet:** the finished stat block and its level, which come from
+    applying the steps. Until then the API stores steps but doesn't apply them.
+
+    **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
+    the body: CloudFront signs requests to this API. Unknown fields are refused,
+    except inside a step's `params`, where they are kept.
 servers:
   - url: https://monsterlab.521studios.com
   - url: https://monsterlab.staging.521studios.com
@@ -47,6 +58,118 @@ paths:
                   sub: { type: string }
         "401": { $ref: "#/components/responses/AuthError" }
         "403": { $ref: "#/components/responses/AuthError" }
+  /api/ml/creatures:
+    get:
+      summary: Your creatures, last changed first
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CreatureList" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+    post:
+      summary: Create a creature
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NewCreature" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "413": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: One creature
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      summary: Rename a creature
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CreatureEdit" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a creature for good
+      x-scopes: [ml.write]
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/steps:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Add a step to the end of the stack
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NewStep" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/steps/{step}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: step, in: path, required: true, schema: { type: string } }
+    patch:
+      summary: Switch, edit or move a step
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/StepEdit" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a step
+      x-scopes: [ml.write]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
 
 components:
   securitySchemes:
@@ -63,3 +186,107 @@ components:
               error: { type: string }
               error_description: { type: string }
               scope: { type: string }
+    Error:
+      description: |
+        `invalid_request` (400), `not_found` (404), `step_exists` or `busy` (409; on
+        `busy`, try again), or `too_big` (413: a request over 64 KB, or a creature
+        over 380 KB)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, error_description]
+            properties:
+              error: { type: string }
+              error_description: { type: string }
+  schemas:
+    Name: { type: string, minLength: 1, maxLength: 200 }
+    Base:
+      description: A catalog creature, pinned to a pfsrd2 schema version. Null means built from scratch.
+      type: [object, "null"]
+      additionalProperties: false
+      required: [game_id, version]
+      properties:
+        game_id: { type: string, minLength: 1, maxLength: 200 }
+        version: { type: string, minLength: 1, maxLength: 200, examples: ["1.4"] }
+    NewCreature:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { $ref: "#/components/schemas/Name", default: New creature }
+        base: { $ref: "#/components/schemas/Base" }
+    CreatureEdit:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: "#/components/schemas/Name" }
+    CreatureSummary:
+      type: object
+      required: [id, name, base, updated]
+      properties:
+        id: { type: string }
+        name: { $ref: "#/components/schemas/Name" }
+        base: { $ref: "#/components/schemas/Base" }
+        updated: { type: string, format: date-time }
+    CreatureList:
+      type: object
+      required: [creatures]
+      properties:
+        creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
+    Creature:
+      type: object
+      required: [id, owner, name, base, steps, updated]
+      properties:
+        id: { type: string }
+        owner: { type: string, description: The owner's `sub` }
+        name: { $ref: "#/components/schemas/Name" }
+        base: { $ref: "#/components/schemas/Base" }
+        steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
+        updated: { type: string, format: date-time }
+    StepKind:
+      type: string
+      enum: [template, bonus, set, add, remove, training, level, roadmap]
+    StepParams:
+      description: |
+        What each kind needs. Other keys are kept.
+        - `template`: `template_version` (string); `selections` (array, optional)
+        - `bonus`: `target` (string), `amount` (number), `on` (`value` or `roll`); `note` (optional)
+        - `set`: `target` (string), `value` (anything)
+        - `add`, `remove`: `section` (string), `item` (anything)
+        - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`)
+        - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)
+        - `roadmap`: `road_map` (string), `toughness` (string), `level` (whole number). Only as the first step of a creature built from scratch.
+      type: object
+    NewStep:
+      type: object
+      additionalProperties: false
+      required: [kind, params]
+      properties:
+        id: { type: string, description: "A ULID. Leave it out to get one. Sending your own makes a retry safe: the second try answers 409 `step_exists`." }
+        kind: { $ref: "#/components/schemas/StepKind" }
+        on: { type: boolean, default: true, description: An off step stays in the stack but isn't applied }
+        v: { type: integer, enum: [1], default: 1, description: Version of the params }
+        template_game_id: { type: string, maxLength: 200, description: Required on a `template` step and only allowed there }
+        template_name: { type: string, maxLength: 200, description: Only on a `template` step }
+        params: { $ref: "#/components/schemas/StepParams" }
+    Step:
+      type: object
+      required: [kind, id, on, v, params]
+      properties:
+        id: { type: string }
+        kind: { $ref: "#/components/schemas/StepKind" }
+        on: { type: boolean }
+        v: { type: integer }
+        template_game_id: { type: string }
+        template_name: { type: string }
+        params: { $ref: "#/components/schemas/StepParams" }
+    StepEdit:
+      description: Send at least one. What you leave out stays as it is.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        on: { type: boolean }
+        params: { $ref: "#/components/schemas/StepParams", description: Replaces all the params }
+        index: { type: integer, minimum: 0, description: "The step's new place in the stack, counted from 0" }
