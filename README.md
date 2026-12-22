@@ -9,7 +9,15 @@ A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or bui
 
 ## App
 
-- `service/`: Go API on Lambda, under `/api/ml/*`. `cd service && go test ./...`; `go run ./cmd/local` serves it on localhost:8094, checking sign-ins against a local auth-service.
+- `service/`: Go API on Lambda, under `/api/ml/*`. `cd service && go test ./...`; `go run ./cmd/local` serves it on localhost:8094, checking sign-ins against a local auth-service. It keeps creatures in DynamoDB Local, which loses them when it stops:
+
+  ```bash
+  docker run -d --rm -p 127.0.0.1:8000:8000 amazon/dynamodb-local
+  AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local aws dynamodb create-table --endpoint-url http://localhost:8000 --region us-east-2 \
+    --table-name monster-lab-local --billing-mode PAY_PER_REQUEST \
+    --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+    --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE
+  ```
 - `web/`: placeholder page. The web app will use dev port 5175.
 - `terraform/`: Lambda, table and web bucket. The address (`monsterlab.staging.521studios.com`) lives in infra-frontend, the deploy role in infra.
 - Merging to `main` deploys staging. Production isn't set up yet.

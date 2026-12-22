@@ -1,0 +1,224 @@
+// Package store keeps creatures in one DynamoDB table (521-architect
+// docs/architecture/monster-lab.md §5). Each creature is two rows, always
+// written together:
+//
+//	LABCREATURE#<id> / CREATURE          the creature
+//	LAB#<sub>        / LABCREATURE#<id>  its row in the owner's list
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/ulid"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+)
+
+var (
+	// ErrNotFound: no such creature, or it is someone else's.
+	ErrNotFound = errors.New("creature not found")
+	// ErrBusy: other writes to the creature kept winning.
+	ErrBusy = errors.New("creature is being changed by another request")
+	// ErrTooBig: the creature would pass DynamoDB's 400 KB item limit.
+	ErrTooBig = errors.New("creature is too big")
+)
+
+const (
+	maxPayload = 380_000
+	attempts   = 5
+)
+
+// DynamoAPI is the part of the DynamoDB client the store uses, so tests can
+// inject a fake.
+type DynamoAPI interface {
+	GetItem(context.Context, *dynamodb.GetItemInput, ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+	Query(context.Context, *dynamodb.QueryInput, ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
+	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+}
+
+type Store struct {
+	db    DynamoAPI
+	table string
+}
+
+func New(db DynamoAPI, table string) *Store { return &Store{db: db, table: table} }
+
+type row = map[string]types.AttributeValue
+
+func str(s string) types.AttributeValue { return &types.AttributeValueMemberS{Value: s} }
+func num(n int) types.AttributeValue {
+	return &types.AttributeValueMemberN{Value: strconv.Itoa(n)}
+}
+
+const creaturePrefix = "LABCREATURE#"
+
+func creatureKey(id string) row { return row{"pk": str(creaturePrefix + id), "sk": str("CREATURE")} }
+func listKey(sub, id string) row {
+	return row{"pk": str("LAB#" + sub), "sk": str(creaturePrefix + id)}
+}
+
+func (s *Store) Create(ctx context.Context, c lab.Creature) (lab.Creature, error) {
+	err := s.put(ctx, &c, 0)
+	return c, err
+}
+
+func (s *Store) Get(ctx context.Context, owner, id string) (lab.Creature, error) {
+	c, _, err := s.get(ctx, owner, id)
+	return c, err
+}
+
+// List returns the owner's creatures, last changed first.
+func (s *Store) List(ctx context.Context, owner string) ([]lab.Summary, error) {
+	list := []lab.Summary{}
+	pages := dynamodb.NewQueryPaginator(s.db, &dynamodb.QueryInput{
+		TableName:                 &s.table,
+		ConsistentRead:            aws.Bool(true),
+		KeyConditionExpression:    aws.String("pk = :pk AND begins_with(sk, :sk)"),
+		ExpressionAttributeValues: row{":pk": str("LAB#" + owner), ":sk": str(creaturePrefix)},
+	})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range page.Items {
+			var sum lab.Summary
+			if err := decode(it, &sum); err != nil {
+				return nil, fmt.Errorf("list row %s: %w", it["sk"].(*types.AttributeValueMemberS).Value, err)
+			}
+			list = append(list, sum)
+		}
+	}
+	slices.SortFunc(list, func(a, b lab.Summary) int { return b.Updated.Compare(a.Updated) })
+	return list, nil
+}
+
+// Update applies change to the stored creature and saves it. If another write
+// lands in between, change runs again on the newer creature, so neither is lost.
+// An error from change is returned as it is, with nothing written.
+func (s *Store) Update(ctx context.Context, owner, id string, change func(*lab.Creature) error) (lab.Creature, error) {
+	var c lab.Creature
+	err := retry(ctx, func() (err error) {
+		var rev int
+		if c, rev, err = s.get(ctx, owner, id); err != nil {
+			return err
+		}
+		if err := change(&c); err != nil {
+			return err
+		}
+		return s.put(ctx, &c, rev)
+	})
+	return c, err
+}
+
+func (s *Store) Delete(ctx context.Context, owner, id string) error {
+	return retry(ctx, func() error {
+		if _, _, err := s.get(ctx, owner, id); err != nil {
+			return err
+		}
+		return s.write(ctx,
+			types.TransactWriteItem{Delete: &types.Delete{
+				TableName: &s.table, Key: creatureKey(id), ConditionExpression: aws.String("attribute_exists(pk)"),
+			}},
+			types.TransactWriteItem{Delete: &types.Delete{TableName: &s.table, Key: listKey(owner, id)}},
+		)
+	})
+}
+
+func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev int, err error) {
+	if !ulid.Valid(id) { // DynamoDB refuses a very long key
+		return c, 0, ErrNotFound
+	}
+	out, err := s.db.GetItem(ctx, &dynamodb.GetItemInput{TableName: &s.table, Key: creatureKey(id), ConsistentRead: aws.Bool(true)})
+	if err != nil {
+		return c, 0, err
+	}
+	if out.Item == nil {
+		return c, 0, ErrNotFound
+	}
+	if err := decode(out.Item, &c); err != nil {
+		return c, 0, err
+	}
+	if c.Owner != owner {
+		return lab.Creature{}, 0, ErrNotFound
+	}
+	n, ok := out.Item["rev"].(*types.AttributeValueMemberN)
+	if !ok {
+		return c, 0, errors.New("store: row has no rev")
+	}
+	rev, err = strconv.Atoi(n.Value)
+	return c, rev, err
+}
+
+// put writes both rows if the creature is still at rev (0 = it doesn't exist).
+func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
+	c.Updated = time.Now().UTC().Truncate(time.Millisecond)
+	full, err := json.Marshal(c)
+	if err != nil {
+		return fmt.Errorf("store: encode: %w", err)
+	}
+	if len(full) > maxPayload {
+		return ErrTooBig
+	}
+	sum, err := json.Marshal(c.Summary())
+	if err != nil {
+		return fmt.Errorf("store: encode: %w", err)
+	}
+	creature := &types.Put{TableName: &s.table, Item: creatureKey(c.ID), ConditionExpression: aws.String("attribute_not_exists(pk)")}
+	creature.Item["payload"], creature.Item["rev"] = str(string(full)), num(rev+1)
+	if rev > 0 {
+		creature.ConditionExpression = aws.String("rev = :rev")
+		creature.ExpressionAttributeValues = row{":rev": num(rev)}
+	}
+	listing := &types.Put{TableName: &s.table, Item: listKey(c.Owner, c.ID)}
+	listing.Item["payload"] = str(string(sum))
+	return s.write(ctx, types.TransactWriteItem{Put: creature}, types.TransactWriteItem{Put: listing})
+}
+
+// write runs one transaction, returning ErrBusy if it lost to another write.
+func (s *Store) write(ctx context.Context, items ...types.TransactWriteItem) error {
+	_, err := s.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: items})
+	var canceled *types.TransactionCanceledException
+	if errors.As(err, &canceled) {
+		for _, r := range canceled.CancellationReasons {
+			if code := aws.ToString(r.Code); code == "ConditionalCheckFailed" || code == "TransactionConflict" {
+				return ErrBusy
+			}
+		}
+	}
+	return err
+}
+
+// retry runs f again while it returns ErrBusy, a few times.
+func retry(ctx context.Context, f func() error) error {
+	for i := 1; ; i++ {
+		err := f()
+		if !errors.Is(err, ErrBusy) || i == attempts {
+			return err
+		}
+		select {
+		case <-time.After(time.Duration(i) * 20 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func decode(item row, v any) error {
+	p, ok := item["payload"].(*types.AttributeValueMemberS)
+	if !ok {
+		return errors.New("store: row has no payload")
+	}
+	if err := json.Unmarshal([]byte(p.Value), v); err != nil {
+		return fmt.Errorf("store: decode: %w", err)
+	}
+	return nil
+}

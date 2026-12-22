@@ -21,5 +21,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("startup: %v", err)
 	}
-	lambda.Start(chiproxy.NewV2(api.NewRouter(v)).ProxyWithContextV2)
+	st, err := api.Store(ctx)
+	if err != nil {
+		log.Fatalf("startup: %v", err)
+	}
+	lambda.Start(chiproxy.NewV2(api.NewRouter(v, st)).ProxyWithContextV2)
 }

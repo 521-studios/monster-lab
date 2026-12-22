@@ -1,0 +1,390 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/store"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/go-chi/chi/v5"
+)
+
+// fakeDynamo holds rows by "pk|sk" and knows the three conditions the store
+// sends. beforeWrite, when set, runs once ahead of the next write: another
+// request landing in between. The next conflicts writes are canceled because
+// another transaction is running.
+type fakeDynamo struct {
+	rows        map[string]map[string]types.AttributeValue
+	beforeWrite func()
+	conflicts   int
+}
+
+func text(v types.AttributeValue) string { return v.(*types.AttributeValueMemberS).Value }
+
+func rowKey(k map[string]types.AttributeValue) string { return text(k["pk"]) + "|" + text(k["sk"]) }
+
+func (f *fakeDynamo) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+	if len(text(in.Key["pk"])) > 2048 {
+		return nil, errors.New("ValidationException: key too long")
+	}
+	return &dynamodb.GetItemOutput{Item: f.rows[rowKey(in.Key)]}, nil
+}
+
+// Query returns one row a page, so a list that ignores paging fails.
+func (f *fakeDynamo) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+	prefix, after := text(in.ExpressionAttributeValues[":pk"])+"|"+text(in.ExpressionAttributeValues[":sk"]), ""
+	if in.ExclusiveStartKey != nil {
+		after = rowKey(in.ExclusiveStartKey)
+	}
+	next := ""
+	for k := range f.rows {
+		if strings.HasPrefix(k, prefix) && k > after && (next == "" || k < next) {
+			next = k
+		}
+	}
+	if next == "" {
+		return &dynamodb.QueryOutput{}, nil
+	}
+	it := f.rows[next]
+	return &dynamodb.QueryOutput{
+		Items:            []map[string]types.AttributeValue{it},
+		LastEvaluatedKey: map[string]types.AttributeValue{"pk": it["pk"], "sk": it["sk"]},
+	}, nil
+}
+
+func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.TransactWriteItemsInput, _ ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error) {
+	if hook := f.beforeWrite; hook != nil {
+		f.beforeWrite = nil
+		hook()
+	}
+	if f.conflicts > 0 {
+		f.conflicts--
+		return nil, &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("None")}, {Code: aws.String("TransactionConflict")}}}
+	}
+	holds := func(k, cond map[string]types.AttributeValue, expr *string) bool {
+		cur := f.rows[rowKey(k)]
+		switch aws.ToString(expr) {
+		case "":
+			return true
+		case "attribute_not_exists(pk)":
+			return cur == nil
+		case "attribute_exists(pk)":
+			return cur != nil
+		case "rev = :rev":
+			return cur != nil && cur["rev"].(*types.AttributeValueMemberN).Value == cond[":rev"].(*types.AttributeValueMemberN).Value
+		}
+		panic("unknown condition " + *expr)
+	}
+	for _, it := range in.TransactItems {
+		if (it.Put != nil && !holds(it.Put.Item, it.Put.ExpressionAttributeValues, it.Put.ConditionExpression)) ||
+			(it.Delete != nil && !holds(it.Delete.Key, nil, it.Delete.ConditionExpression)) {
+			return nil, &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("ConditionalCheckFailed")}}}
+		}
+	}
+	for _, it := range in.TransactItems {
+		if it.Put != nil {
+			f.rows[rowKey(it.Put.Item)] = it.Put.Item
+		} else {
+			delete(f.rows, rowKey(it.Delete.Key))
+		}
+	}
+	return &dynamodb.TransactWriteItemsOutput{}, nil
+}
+
+type creatureJSON struct {
+	ID    string
+	Owner string
+	Name  string
+	Base  *struct{ Version string }
+	Steps []struct {
+		ID, Kind string
+		On       bool
+		V        int
+		Params   json.RawMessage
+
+		TemplateGameID  string `json:"template_game_id"`
+		TemplateName    string `json:"template_name"`
+		TemplateVersion string `json:"template_version"`
+		Selections      json.RawMessage
+	}
+	Error   string
+	Updated time.Time
+}
+
+type client struct {
+	t  *testing.T
+	db *fakeDynamo
+	h  http.Handler
+}
+
+func newClient(t *testing.T) client {
+	db := &fakeDynamo{rows: map[string]map[string]types.AttributeValue{}}
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.WithSubject(r.Context(), r.Header.Get("Test-Sub"))))
+		})
+	})
+	creatures{store.New(db, "lab")}.routes(r)
+	return client{t, db, r}
+}
+
+// as sends a request as sub, checks the status and returns the raw body.
+func (c client) as(sub, method, path, body string, want int) []byte {
+	c.t.Helper()
+	req := httptest.NewRequest(method, "/api/ml/creatures"+path, strings.NewReader(body))
+	req.Header.Set("Test-Sub", sub)
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != want {
+		c.t.Fatalf("%s %s %s = %d, want %d: %s", method, path, body, rec.Code, want, rec.Body)
+	}
+	return rec.Body.Bytes()
+}
+
+func (c client) do(method, path, body string, want int) (out creatureJSON) {
+	c.t.Helper()
+	if b := c.as("ann", method, path, body, want); len(b) > 0 {
+		if err := json.Unmarshal(b, &out); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+	return out
+}
+
+func (c creatureJSON) kinds() string {
+	var k []string
+	for _, s := range c.Steps {
+		k = append(k, s.Kind)
+	}
+	return strings.Join(k, " ")
+}
+
+const (
+	bonus    = `{"kind":"bonus","params":{"target":"skills.stealth","amount":5,"on":"value"}}`
+	setSize  = `{"kind":"set","params":{"target":"size","value":"large","level":"x"}}`
+	template = `{"kind":"template","template_game_id":"abc","template_name":"Elite","template_version":"1.4","selections":[{"id":"x"}]}`
+	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":0}}`
+	fromBook = `{"name":" Boss goblin ","base":{"game_id":"g1","version":"1.4"}}`
+)
+
+func TestCreatureLifecycle(t *testing.T) {
+	c := newClient(t)
+	if got := string(c.as("ann", "GET", "", "", 200)); got != "{\"creatures\":[]}\n" {
+		t.Errorf("empty list = %s", got)
+	}
+	made := c.do("POST", "", fromBook, 201)
+	if made.Name != "Boss goblin" || made.Owner != "ann" || made.Base.Version != "1.4" || made.Steps == nil || made.Updated.IsZero() {
+		t.Errorf("created %+v", made)
+	}
+	if blank := c.do("POST", "", `{}`, 201); blank.Name != "New creature" || blank.Base != nil {
+		t.Errorf("from scratch %+v", blank)
+	}
+	time.Sleep(2 * time.Millisecond) // updated is kept to the millisecond
+	c.do("PATCH", "/"+made.ID, `{"name":"Goblin king"}`, 200)
+	c.do("PATCH", "/"+made.ID, `{"name":" "}`, 400)
+
+	var list struct{ Creatures []creatureJSON }
+	_ = json.Unmarshal(c.as("ann", "GET", "", "", 200), &list)
+	if l := list.Creatures; len(l) != 2 || l[0].Name != "Goblin king" || l[1].Name != "New creature" {
+		t.Errorf("list = %+v", list)
+	}
+
+	c.do("DELETE", "/"+made.ID, "", 204)
+	c.do("DELETE", "/"+made.ID, "", 404)
+	c.do("GET", "/"+made.ID, "", 404)
+	if len(c.db.rows) != 2 {
+		t.Errorf("%d rows left, want the other creature's 2", len(c.db.rows))
+	}
+}
+
+func TestSteps(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID + "/steps"
+	c.do("POST", p, bonus, 201)
+	c.do("POST", p, setSize, 201)
+	got := c.do("POST", p, template, 201)
+	if got.kinds() != "bonus set template" || !got.Steps[0].On || got.Steps[0].V != 1 {
+		t.Fatalf("appended %+v", got)
+	}
+	if string(got.Steps[1].Params) != `{"target":"size","value":"large","level":"x"}` {
+		t.Errorf("params changed: %s", got.Steps[1].Params)
+	}
+	first, last := p+"/"+got.Steps[0].ID, p+"/"+got.Steps[2].ID
+
+	if got = c.do("PATCH", last, `{"index":0}`, 200); got.kinds() != "template bonus set" {
+		t.Errorf("moved to the front: %s", got.kinds())
+	}
+	if got = c.do("PATCH", last, `{"index":2,"on":false}`, 200); got.kinds() != "bonus set template" || got.Steps[2].On {
+		t.Errorf("moved to the end and off: %+v", got)
+	}
+	got = c.do("PATCH", first, `{"params":{"target":"skills.stealth","amount":7,"on":"value"}}`, 200)
+	if !strings.Contains(string(got.Steps[0].Params), `7`) || !got.Steps[0].On {
+		t.Errorf("edited: %+v", got.Steps[0])
+	}
+	if got = c.do("PATCH", last, `{"on":true}`, 200); !got.Steps[2].On {
+		t.Error("the step didn't turn back on")
+	}
+	if tpl := got.Steps[2]; tpl.TemplateGameID != "abc" || tpl.TemplateName != "Elite" ||
+		tpl.TemplateVersion != "1.4" || string(tpl.Selections) != `[{"id":"x"}]` || tpl.Params != nil {
+		t.Errorf("template step = %+v", tpl)
+	}
+	got = c.do("PATCH", last, `{"template_version":"1.5","selections":[]}`, 200)
+	if tpl := got.Steps[2]; tpl.TemplateVersion != "1.5" || string(tpl.Selections) != `[]` {
+		t.Errorf("edited template step = %+v", tpl)
+	}
+	c.do("PATCH", last, `{"params":{}}`, 400)
+	c.do("PATCH", last, `{"selections":{}}`, 400)
+	for _, bad := range []string{`{}`, `{"selections":[]}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
+		c.do("PATCH", first, bad, 400)
+	}
+	if got = c.do("DELETE", first, "", 200); got.kinds() != "set template" {
+		t.Errorf("deleted: %s", got.kinds())
+	}
+	if got = c.do("POST", p, `{"index":1,"on":false,`+bonus[1:], 201); got.kinds() != "set bonus template" || got.Steps[1].On {
+		t.Errorf("added in the middle, off: %+v", got)
+	}
+	c.do("POST", p, `{"index":4,`+bonus[1:], 400)
+	c.do("POST", p, `{"index":-1,`+bonus[1:], 400)
+	if got = c.do("POST", p, `{"index":3,`+setSize[1:], 201); got.kinds() != "set bonus template set" {
+		t.Errorf("added at the end by index: %s", got.kinds())
+	}
+	c.do("DELETE", first, "", 404)
+	c.do("PATCH", first, `{"on":true}`, 404)
+}
+
+func TestStepID(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID + "/steps"
+	body := `{"id":"01JFQ0000000000000000000AB",` + bonus[1:]
+	if got := c.do("POST", p, body, 201); got.Steps[0].ID != "01JFQ0000000000000000000AB" {
+		t.Errorf("id = %s", got.Steps[0].ID)
+	}
+	if got := c.do("POST", p, body, 409); got.Error != "step_exists" {
+		t.Errorf("error = %s", got.Error)
+	}
+	c.do("POST", p, `{"id":"nope",`+bonus[1:], 400)
+}
+
+func TestBadInput(t *testing.T) {
+	c := newClient(t)
+	for _, b := range []string{
+		``, `[]`, `{} {}`, `{"nmae":"x"}`, `{"name":" "}`, `{"name":"` + strings.Repeat("x", 201) + `"}`,
+		`{"base":{"game_id":"g1"}}`, `{"base":{"game_id":"g1","version":"1.4","json":{}}}`,
+	} {
+		c.do("POST", "", b, 400)
+	}
+	p := "/" + c.do("POST", "", fromBook, 201).ID + "/steps"
+	deep := strings.Repeat("[", 101) + strings.Repeat("]", 101)
+	for _, b := range []string{
+		`{"kind":"nope","params":{}}`, `{"kind":"set"}`, `{"kind":"set","params":[]}`,
+		`{"kind":"set","params":{"target":"size"}}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":"5","on":"value"}}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"both"}}`,
+		`{"kind":"template","template_version":"1.4"}`,
+		`{"kind":"template","template_game_id":"abc"}`,
+		`{"kind":"template","template_game_id":"abc","template_version":"1.4","selections":` + deep + `}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":null,"on":"value"}}`,
+		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"value","note":{}}}`,
+		`{"kind":"level","params":{"by":0,"mode":"keep"}}`,
+		`{"kind":"training","params":{"skill":"stealth","rank":"godly"}}`,
+		`{"kind":"add","params":{"section":"strikes"}}`,
+		`{"v":2,` + bonus[1:],
+		`{"template_name":"x",` + bonus[1:],
+		`{"kind":"level","params":{"by":1,"mode":"bogus","Mode":"keep"}}`,
+		`{"kind":"set","params":null}`,
+		`{"kind":"set","params":{"target":"size","value":` + deep + `}}`,
+		`{"kind":"set","params":{"target":"size","n":1e999,"value":` + deep + `}}`,
+		"{\"kind\":\"set\",\"params\":{\"target\":\"size\",\"value\":\"\xff\"}}",
+		roadmap, // this creature has a base
+	} {
+		c.do("POST", p, b, 400)
+	}
+	c.do("POST", "", "{}"+strings.Repeat(" ", maxBody), 413)
+	c.do("GET", "/"+strings.Repeat("x", 3000), "", 404)
+	c.do("POST", p, `{"kind":"set","params":{"target":"size","value":"`+strings.Repeat("x", maxBody)+`"}}`, 413)
+	if got := c.do("GET", strings.TrimSuffix(p, "/steps"), "", 200); len(got.Steps) != 0 {
+		t.Errorf("a refused step was stored: %+v", got.Steps)
+	}
+}
+
+func TestEveryKindIsAccepted(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{}`, 201).ID + "/steps"
+	steps := []string{roadmap, bonus, setSize, template,
+		`{"kind":"add","params":{"section":"strikes","item":{"name":"jaws"}}}`,
+		`{"kind":"remove","params":{"section":"strikes","item":"x1"}}`,
+		`{"kind":"set","params":{"target":"notes","value":[` + strings.Repeat("[],", 200) + `[]]}}`, // many lists, not deep
+		`{"kind":"training","params":{"skill":"perception","rank":"expert"}}`,
+		`{"kind":"level","params":{"by":-1,"mode":"move"}}`,
+	}
+	var got creatureJSON
+	for _, s := range steps {
+		got = c.do("POST", p, s, 201)
+	}
+	c.do("POST", p, roadmap, 400) // only one, and only first
+	c.do("PATCH", p+"/"+got.Steps[0].ID, `{"index":1}`, 400)
+	c.do("PATCH", p+"/"+got.Steps[1].ID, `{"index":0}`, 400)
+	c.do("DELETE", p+"/"+got.Steps[0].ID, "", 200)
+	c.do("POST", p, `{"index":0,`+roadmap[1:], 201) // undoing that delete
+}
+
+func TestSomeoneElsesCreatureIsNotFound(t *testing.T) {
+	c := newClient(t)
+	made := c.do("POST", "", fromBook, 201)
+	step := c.do("POST", "/"+made.ID+"/steps", bonus, 201).Steps[0].ID
+	for _, rq := range [][3]string{
+		{"GET", "", ""}, {"PATCH", "", `{"name":"mine"}`}, {"DELETE", "", ""},
+		{"POST", "/steps", bonus}, {"PATCH", "/steps/" + step, `{"on":false}`}, {"DELETE", "/steps/" + step, ""},
+	} {
+		c.as("bob", rq[0], "/"+made.ID+rq[1], rq[2], 404)
+	}
+	if got := string(c.as("bob", "GET", "", "", 200)); strings.Contains(got, made.ID) {
+		t.Errorf("bob's list has ann's creature: %s", got)
+	}
+	if got := c.do("GET", "/"+made.ID, "", 200); got.Name != "Boss goblin" || !got.Steps[0].On {
+		t.Errorf("changed by bob: %+v", got)
+	}
+}
+
+func TestWritesThatOverlap(t *testing.T) {
+	c := newClient(t)
+	id := c.do("POST", "", fromBook, 201).ID
+	c.db.beforeWrite = func() { c.do("POST", "/"+id+"/steps", setSize, 201) }
+	if got := c.do("POST", "/"+id+"/steps", bonus, 201); got.kinds() != "set bonus" {
+		t.Errorf("kept %q, want both steps", got.kinds())
+	}
+	c.db.conflicts = 1
+	c.do("POST", "/"+id+"/steps", template, 201)
+	c.db.conflicts = 10
+	if got := c.do("PATCH", "/"+id, `{"name":"never"}`, 409); got.Error != "busy" {
+		t.Errorf("error = %s", got.Error)
+	}
+	c.db.conflicts = 0
+	// A change that loses to a delete must not bring the creature back.
+	c.db.beforeWrite = func() { c.do("DELETE", "/"+id, "", 204) }
+	c.do("PATCH", "/"+id, `{"name":"ghost"}`, 404)
+	if len(c.db.rows) != 0 {
+		t.Errorf("rows left: %v", c.db.rows)
+	}
+}
+
+func TestCreatureTooBig(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID + "/steps"
+	big := fmt.Sprintf(`{"kind":"set","params":{"target":"notes","value":"%s"}}`, strings.Repeat("x", 60_000))
+	for range 6 {
+		c.do("POST", p, big, 201)
+	}
+	c.do("POST", p, big, 413)
+}
