@@ -549,3 +549,20 @@ func TestVerify_RejectsNoExpiry(t *testing.T) {
 		t.Fatal("accepted a token with no exp")
 	}
 }
+
+// A provider that hangs (rather than refusing) must not hold startup past ctx.
+func TestNewVerifier_NonFatalWhenDiscoveryHangs(t *testing.T) {
+	tp := newTestProvider(t)
+	tp.stall = make(chan struct{})
+	defer tp.close()
+	defer close(tp.stall)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := NewVerifier(ctx, Config{Issuer: tp.issuer, Audience: tp.audience}); err != nil {
+		t.Fatalf("startup failed: %v", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("startup took %v", d)
+	}
+}

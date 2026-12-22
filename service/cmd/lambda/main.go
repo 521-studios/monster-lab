@@ -13,7 +13,9 @@ import (
 )
 
 func main() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	// Lambda allows 10s for init. If auth-service hangs, start anyway: the first
+	// signed-in request looks its keys up again.
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	v, err := api.Verifier(ctx)
 	if err != nil {
