@@ -87,9 +87,9 @@ test('a change is named by its number, or by its target if the API made it', () 
   assert.equal(stepLabel({ kind: 'set', params: { target: '/name', value: 'x' } }), 'Name set')
 })
 
-test('refuses what the Lab API refuses: no stat block, or a level that is not whole', async () => {
+test('refuses what the Lab API refuses: no stat block, no level, or one that is not whole', async () => {
   const set = (target, value) => ({ id: '01S', kind: 'set', v: 1, on: true, params: { target, value } })
-  const { rows, creature } = await replay({ ...wolf, stat_block: { ...wolf.stat_block, creature_type: { level: 1 } } }, [set('/stat_block', null), set('/stat_block/creature_type/level', 1.5), set('/stat_block/creature_type', 'x'), set('/stat_block/creature_type/level', 2)], null, new Map())
-  assert.deepEqual(rows.map((r) => r.error?.message), ['it would leave no stat block', 'the level must be a whole number', 'the level must be a whole number', undefined])
+  const { rows, creature } = await replay({ ...wolf, stat_block: { ...wolf.stat_block, creature_type: { level: 1 } } }, [set('/stat_block', null), set('/stat_block/creature_type/level', 1.5), set('/stat_block/creature_type', 'x'), set('/stat_block/creature_type', null), set('/stat_block/creature_type/level', 2)], null, new Map())
+  assert.deepEqual(rows.map((r) => r.error?.message), ['it would leave no stat block', 'the level must be a whole number', 'the level must be a whole number', 'it would leave the creature without a level', undefined])
   assert.equal(creature.stat_block.creature_type.level, 2)
 })
