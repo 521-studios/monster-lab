@@ -25,6 +25,12 @@ variable "oidc_issuer" {
   type        = string
 }
 
+variable "oidc_read_audiences" {
+  description = "Client ids of the other apps whose users may read their creatures (GET /search and /ref), comma-separated"
+  type        = string
+  default     = ""
+}
+
 variable "oidc_audience" {
   description = "Required JWT audience (the web app's client id); the Lambda refuses to start without it"
   type        = string

@@ -11,6 +11,8 @@ info:
     - a token minted from a personal API token (aud = `monster-lab-<env>-api`):
       `ml.read` for GET, `ml.write` for anything else (it implies read).
 
+    Other 521 apps' sign-in tokens work on `GET /search` and `GET /creatures/{id}/ref` only.
+
     **Creatures.** A creature is a base (a catalog creature, or none when built
     from scratch) plus an ordered stack of steps. Every write saves at once and
     returns the whole creature. You only ever see your own; anyone else's is a 404.
@@ -148,6 +150,27 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/ml/search:
+    get:
+      summary: Find creatures to show in another app
+      description: |
+        Your creatures that have a finished stat block, last changed first. Get the
+        block itself from `GET /creatures/{id}/ref`.
+      x-scopes: [ml.read]
+      parameters:
+        - { name: q, in: query, description: Words that are all in the name, schema: { type: string } }
+        - { name: scope, in: query, description: Whose creatures, schema: { type: string, enum: [mine], default: mine } }
+        - { name: level_min, in: query, schema: { type: integer } }
+        - { name: level_max, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, description: How many to skip, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/SearchResult" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
   /api/ml/creatures/{id}/ref:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -272,12 +295,21 @@ components:
         name: { $ref: "#/components/schemas/Name" }
     CreatureSummary:
       type: object
-      required: [id, name, base, updated]
+      required: [id, name, base, updated, level, traits, size]
       properties:
         id: { type: string }
         name: { $ref: "#/components/schemas/Name" }
         base: { $ref: "#/components/schemas/Base" }
         updated: { type: string, format: date-time }
+        level: { type: [integer, "null"], description: "The finished block's level. Null if there is no block. Creatures last saved before 2026-12-23 may also have null here until they're saved or searched for." }
+        traits: { type: array, items: { type: string } }
+        size: { type: string, description: "Such as `Large`, or empty" }
+    SearchResult:
+      type: object
+      required: [creatures, total]
+      properties:
+        creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
+        total: { type: integer, description: How many there are on every page together }
     CreatureList:
       type: object
       required: [creatures]

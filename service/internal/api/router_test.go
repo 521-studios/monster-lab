@@ -24,10 +24,12 @@ func testRouter(t *testing.T) *chi.Mux {
 
 func TestPublicAndPrivateRoutes(t *testing.T) {
 	for path, want := range map[string]int{
-		"/api/ml/healthz":      http.StatusOK,
-		"/api/ml/openapi.yaml": http.StatusOK,
-		"/api/ml/me":           http.StatusUnauthorized,
-		"/api/ml/creatures":    http.StatusUnauthorized,
+		"/api/ml/healthz":         http.StatusOK,
+		"/api/ml/openapi.yaml":    http.StatusOK,
+		"/api/ml/me":              http.StatusUnauthorized,
+		"/api/ml/creatures":       http.StatusUnauthorized,
+		"/api/ml/search":          http.StatusUnauthorized,
+		"/api/ml/creatures/x/ref": http.StatusUnauthorized,
 	} {
 		rec := httptest.NewRecorder()
 		testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

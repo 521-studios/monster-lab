@@ -242,6 +242,37 @@ func TestMiddleware_RejectsInvalidToken(t *testing.T) {
 	}
 }
 
+// Another app's sign-in works on the routes that only read, and nowhere else.
+func TestReadMiddleware(t *testing.T) {
+	tp := newTestProvider(t)
+	defer tp.close()
+	v, err := NewVerifier(context.Background(), Config{
+		Issuer: tp.issuer, Audience: tp.audience, ReadAudiences: []string{"reader-web", "other-web"},
+		APIAudience: "lab-api", APIScope: "ml",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(Subject(r.Context()))) })
+	for aud, want := range map[string][2]int{ // on ReadMiddleware, on Middleware
+		tp.audience:  {200, 200},
+		"reader-web": {200, 401},
+		"other-web":  {200, 401},
+		"evil":       {401, 401},
+		"lab-api":    {403, 403}, // no scope
+	} {
+		token := tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Audience([]string{aud}) })
+		for i, h := range []http.Handler{v.ReadMiddleware(ok), v.Middleware(ok)} {
+			rec, req := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("X-Access-Token", token)
+			h.ServeHTTP(rec, req)
+			if rec.Code != want[i] || (rec.Code == 200 && rec.Body.String() != "42") {
+				t.Errorf("%s, handler %d: %d %s, want %d", aud, i, rec.Code, rec.Body, want[i])
+			}
+		}
+	}
+}
+
 // TestVerify_RejectsAlgNone covers the classic alg=none JWT bypass vector.
 func TestVerify_RejectsAlgNone(t *testing.T) {
 	tp := newTestProvider(t)

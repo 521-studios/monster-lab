@@ -104,6 +104,11 @@ func (h creatures) routes(r chi.Router) {
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
+}
+
+// sharedRoutes are the ones other apps call with their own sign-in. They only read.
+func (h creatures) sharedRoutes(r chi.Router) {
+	r.Get("/api/ml/search", h.search)
 	r.Get("/api/ml/creatures/{id}/ref", h.ref)
 }
 

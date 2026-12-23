@@ -120,6 +120,8 @@ resource "aws_lambda_function" "api" {
       LAB_TABLE     = aws_dynamodb_table.lab.name
       OIDC_ISSUER   = var.oidc_issuer
       OIDC_AUDIENCE = var.oidc_audience
+      # Other apps' sign-ins, for the routes that let them show creatures.
+      OIDC_READ_AUDIENCES = var.oidc_read_audiences
       # The rules API, through this app's own CloudFront: public, no IAM needed.
       PFSRD2_API_URL = "https://monsterlab.${var.env == "production" ? "" : "${var.env}."}521studios.com/api/pfsrd2"
     }

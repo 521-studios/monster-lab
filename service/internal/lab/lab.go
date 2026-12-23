@@ -40,6 +40,13 @@ type Summary struct {
 	Name    string    `json:"name"`
 	Base    *Base     `json:"base"`
 	Updated time.Time `json:"updated"`
+
+	// From the finished block. Level is nil if there is none.
+	Level  *int     `json:"level"`
+	Traits []string `json:"traits"`
+	Size   string   `json:"size"`
+
+	Behind bool `json:"-"` // stored before it had what's above
 }
 
 // Step is one change: a ContentRef Mod plus the On switch.
@@ -90,7 +97,26 @@ func (c *Creature) Rename(name string) error {
 }
 
 func (c *Creature) Summary() Summary {
-	return Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated}
+	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}}
+	// Read loosely: a set step can put anything here, and what it breaks is left out.
+	var doc struct {
+		StatBlock struct {
+			Type map[string]json.RawMessage `json:"creature_type"`
+		} `json:"stat_block"`
+	}
+	_ = json.Unmarshal(c.Finished.JSON, &doc)
+	_ = json.Unmarshal(doc.StatBlock.Type["size"], &s.Size)
+	var traits []json.RawMessage
+	_ = json.Unmarshal(doc.StatBlock.Type["traits"], &traits)
+	for _, raw := range traits {
+		var t struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(raw, &t) == nil && t.Name != "" {
+			s.Traits = append(s.Traits, t.Name)
+		}
+	}
+	return s
 }
 
 // Add puts a step at index, or at the end if index is nil.
