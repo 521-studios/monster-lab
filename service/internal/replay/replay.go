@@ -130,7 +130,12 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
-		f.Key, f.JSON, f.Level, f.Reads = Key(c), doc, level(doc), readLevel(ctx, c.ID, doc)
+		f.Key, f.JSON, f.Level = Key(c), doc, level(doc)
+		var err error
+		if f.Reads, err = readLevel(ctx, doc); err != nil {
+			slog.Error("replay: read level", "creature", c.ID, "err", err)
+			f.Retry = true
+		}
 	}
 	return f, last, done
 }
@@ -170,19 +175,15 @@ func level(doc json.RawMessage) *int {
 }
 
 // readLevel is the level the block's numbers read as (§3). It's advice, so a block
-// it can't be worked out for is still good.
-func readLevel(ctx context.Context, id string, doc json.RawMessage) *int {
+// it can't be worked out for is still good, and it's tried again on the next read.
+func readLevel(ctx context.Context, doc json.RawMessage) (*int, error) {
 	if doc == nil {
-		return nil
+		return nil, nil
 	}
 	// Its own time: the rules service may have used up the request's.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	n, err := engine.ReadLevel(ctx, doc)
-	if err != nil {
-		slog.Error("replay: read level", "creature", id, "err", err)
-	}
-	return n
+	return engine.ReadLevel(ctx, doc)
 }
 
 func hash(parts ...string) string {
