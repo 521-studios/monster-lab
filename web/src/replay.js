@@ -16,7 +16,7 @@ export async function replay(base, steps, apply, cache) {
       rows.push({ skipped: true })
       continue
     }
-    const next = `${key}|${s.template_game_id}@${s.template_version} ${JSON.stringify(s.selections ?? null)}`
+    const next = `${key}|${JSON.stringify(s.params)}`
     if (!cache.has(next)) cache.set(next, apply(creature, s))
     try {
       const { creature: after, patches } = await cache.get(next)
@@ -32,13 +32,13 @@ export async function replay(base, steps, apply, cache) {
 }
 
 export function stepLabel(s) {
-  if (s.kind === 'template') return `${s.template_name || 'Unnamed'} template`
+  if (s.kind === 'template') return `${s.params.name} template`
   return `${s.kind[0].toUpperCase()}${s.kind.slice(1)} step`
 }
 
 // "Elite (×2), Air"
 export function countNames(steps) {
   const n = new Map()
-  for (const { template_name: name = 'Unnamed' } of steps) n.set(name, (n.get(name) || 0) + 1)
+  for (const { params: { name } } of steps) n.set(name, (n.get(name) || 0) + 1)
   return [...n].map(([name, k]) => (k > 1 ? `${name} (×${k})` : name)).join(', ')
 }

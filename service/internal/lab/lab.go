@@ -40,19 +40,13 @@ type Summary struct {
 	Updated time.Time `json:"updated"`
 }
 
-// Step is one change. It is a ContentRef Mod plus the On switch. A template step
-// has no Params: its fields sit beside Kind, where Encounter Builder writes them
-// and lets-roll reads them.
+// Step is one change: a ContentRef Mod plus the On switch.
 type Step struct {
-	Kind            string          `json:"kind"`
-	ID              string          `json:"id"`
-	On              bool            `json:"on"`
-	V               int             `json:"v"`
-	TemplateGameID  string          `json:"template_game_id,omitempty"`
-	TemplateName    string          `json:"template_name,omitempty"`
-	TemplateVersion string          `json:"template_version,omitempty"`
-	Selections      json.RawMessage `json:"selections,omitempty"`
-	Params          json.RawMessage `json:"params,omitempty"`
+	Kind   string          `json:"kind"`
+	ID     string          `json:"id"`
+	On     bool            `json:"on"`
+	V      int             `json:"v"`
+	Params json.RawMessage `json:"params"`
 }
 
 // StepVersion is the only version of a step's shape so far.
@@ -121,11 +115,9 @@ func (c *Creature) Add(s Step, index *int) error {
 // StepEdit changes a step. Nil fields stay as they are. Index is the step's new
 // place in the stack, counted from 0.
 type StepEdit struct {
-	On              *bool           `json:"on"`
-	TemplateVersion *string         `json:"template_version"`
-	Selections      json.RawMessage `json:"selections"`
-	Params          json.RawMessage `json:"params"`
-	Index           *int            `json:"index"`
+	On     *bool           `json:"on"`
+	Params json.RawMessage `json:"params"`
+	Index  *int            `json:"index"`
 }
 
 func (c *Creature) Edit(id string, e StepEdit) error {
@@ -133,18 +125,12 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if i < 0 {
 		return ErrStepNotFound
 	}
-	if e.On == nil && e.TemplateVersion == nil && e.Selections == nil && e.Params == nil && e.Index == nil {
-		return invalid("send at least one of on, template_version, selections, params and index")
+	if e.On == nil && e.Params == nil && e.Index == nil {
+		return invalid("send at least one of on, params and index")
 	}
 	s := c.Steps[i]
 	if e.On != nil {
 		s.On = *e.On
-	}
-	if e.TemplateVersion != nil {
-		s.TemplateVersion = *e.TemplateVersion
-	}
-	if e.Selections != nil {
-		s.Selections = e.Selections
 	}
 	if e.Params != nil {
 		s.Params = e.Params
@@ -193,24 +179,8 @@ func (s *Step) validate() error {
 	if s.V != StepVersion {
 		return invalid("v must be %d", StepVersion)
 	}
-	if !storable(s.Selections) || !storable(s.Params) {
-		return invalid("selections and params must be UTF-8 and nested at most %d deep", maxDepth)
-	}
-	if s.Kind == "template" {
-		var sel []json.RawMessage
-		if !shortText(s.TemplateGameID) || !shortText(s.TemplateVersion) || utf8.RuneCountInString(s.TemplateName) > maxText {
-			return invalid("a template step needs template_game_id and template_version, and they and template_name can be at most %d characters", maxText)
-		}
-		if s.Selections != nil && (json.Unmarshal(s.Selections, &sel) != nil || sel == nil) {
-			return invalid("selections must be an array")
-		}
-		if s.Params != nil {
-			return invalid("a template step has no params")
-		}
-		return nil
-	}
-	if s.TemplateGameID != "" || s.TemplateName != "" || s.TemplateVersion != "" || s.Selections != nil {
-		return invalid("template_game_id, template_name, template_version and selections are only for a template step")
+	if !storable(s.Params) {
+		return invalid("params must be UTF-8 and nested at most %d deep", maxDepth)
 	}
 	var p params
 	if json.Unmarshal(s.Params, &p) != nil || p == nil {
@@ -218,6 +188,9 @@ func (s *Step) validate() error {
 	}
 	ok, need := false, ""
 	switch s.Kind {
+	case "template":
+		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
+		need = "game_id, version, name, and selections (if sent) as an array"
 	case "bonus":
 		ok = filled[string](p, "target") && is[float64](p, "amount") && filled(p, "on", "value", "roll") && (p["note"] == nil || is[string](p, "note"))
 		need = "target, amount (a number), on (value or roll), and note (if sent) as text"

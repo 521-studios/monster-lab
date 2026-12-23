@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { countNames, replay } from './replay.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
-const step = (n, on = true) => ({ kind: 'template', template_game_id: n, on })
+const step = (n, on = true) => ({ kind: 'template', params: { game_id: n }, on })
 const setup = (bad) => {
   const calls = []
   const apply = async (c, s) => {
-    calls.push(s.template_game_id)
-    if (s.template_game_id === bad) throw new Error('no')
-    return { creature: { ...c, log: [...c.log, s.template_game_id] }, patches: s.template_game_id }
+    calls.push(s.params.game_id)
+    if (s.params.game_id === bad) throw new Error('no')
+    return { creature: { ...c, log: [...c.log, s.params.game_id] }, patches: s.params.game_id }
   }
   return { calls, apply, cache: new Map() }
 }
@@ -41,5 +41,5 @@ test('a step that fails waits, the rest still apply, and it is tried again', asy
 })
 
 test('names templates once, with a count', () => {
-  assert.equal(countNames(['Elite', 'Air', 'Elite', undefined].map((n) => ({ template_name: n }))), 'Elite (×2), Air, Unnamed')
+  assert.equal(countNames(['Elite', 'Air', 'Elite'].map((name) => ({ params: { name } }))), 'Elite (×2), Air')
 })
