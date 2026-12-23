@@ -411,10 +411,11 @@ func TestEngineStepsThatCannotApply(t *testing.T) {
 	c.do("POST", p+"/steps", numStep("bonus", "/name", `"amount":2,"on":"value"`), 201)
 	c.do("POST", p+"/steps", numStep("set", "/stat_block", `"value":"gone"`), 201)
 	c.do("POST", p+"/steps", numStep("set", "/stat_block/creature_type/level", `"value":2.5`), 201)
+	c.do("POST", p+"/steps", numStep("set", "/stat_block/creature_type", `"value":null`), 201)
 	got := c.do("POST", p+"/steps", tmpl("a"), 201)
-	got.check(t, "done", "a", 3, "failed failed failed applied")
+	got.check(t, "done", "a", 3, "failed failed failed failed applied")
 	if got.Results[0].Reason != "/name is not a number" || got.Results[1].Reason != "it would leave no stat block" ||
-		got.Results[2].Reason != "the level must be a whole number" {
+		got.Results[2].Reason != "the level must be a whole number" || got.Results[3].Reason != "it would leave the creature without a level" {
 		t.Fatalf("reasons: %+v", got.Results)
 	}
 }
