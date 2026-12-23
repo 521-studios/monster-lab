@@ -1,9 +1,12 @@
 // Package store keeps creatures in one DynamoDB table (521-architect
 // docs/architecture/monster-lab.md §5). Each creature is two rows, always
-// written together:
+// written together, and one more while it's shared or hidden:
 //
-//	LABCREATURE#<id> / CREATURE          the creature, and its finished block gzipped
-//	LAB#<sub>        / LABCREATURE#<id>  its row in the owner's list
+//	LABCREATURE#<id> / CREATURE              the creature, and its finished block gzipped
+//	LAB#<sub>        / LABCREATURE#<id>      its row in the owner's list
+//	LABSHARED        / LABCREATURE#<id>      its row in the community's list
+//	LABHIDDEN        / LABCREATURE#<id>      the same, once a moderator has hidden it
+//	LABREPORTS       / LABCREATURE#<id>#<n>  one report about it, n from 00 to 19
 package store
 
 import (
@@ -74,37 +77,65 @@ func (s *Store) Create(ctx context.Context, c lab.Creature) (lab.Creature, error
 }
 
 func (s *Store) Get(ctx context.Context, owner, id string) (lab.Creature, error) {
-	c, _, err := s.get(ctx, owner, id)
+	c, _, err := s.owned(ctx, owner, id)
+	return c, err
+}
+
+// Find gets a creature whoever owns it: the caller decides who may see it.
+func (s *Store) Find(ctx context.Context, id string) (lab.Creature, error) {
+	c, _, err := s.get(ctx, id)
 	return c, err
 }
 
 // List returns the owner's creatures, last changed first.
 func (s *Store) List(ctx context.Context, owner string) ([]lab.Summary, error) {
+	return s.list(ctx, "LAB#"+owner)
+}
+
+// Community returns the shared creatures, last changed first.
+// ponytail: one partition, read whole each time; an index when it reaches thousands.
+func (s *Store) Community(ctx context.Context) ([]lab.Summary, error) { return s.list(ctx, shared) }
+
+// Hidden returns the creatures a moderator has hidden.
+func (s *Store) Hidden(ctx context.Context) ([]lab.Summary, error) { return s.list(ctx, hidden) }
+
+func (s *Store) list(ctx context.Context, pk string) ([]lab.Summary, error) {
 	list := []lab.Summary{}
+	err := s.query(ctx, pk, creaturePrefix, func(it row) error {
+		var sum lab.Summary
+		if err := decode(it, &sum); err != nil {
+			return err
+		}
+		if sum.Behind = it["block"] == nil; sum.Behind {
+			sum.Traits = []string{}
+		}
+		list = append(list, sum)
+		return nil
+	})
+	slices.SortFunc(list, func(a, b lab.Summary) int { return b.Updated.Compare(a.Updated) })
+	return list, err
+}
+
+// query calls each with every row of pk whose sk starts with prefix, in sk order.
+func (s *Store) query(ctx context.Context, pk, prefix string, each func(row) error) error {
 	pages := dynamodb.NewQueryPaginator(s.db, &dynamodb.QueryInput{
 		TableName:                 &s.table,
 		ConsistentRead:            aws.Bool(true),
 		KeyConditionExpression:    aws.String("pk = :pk AND begins_with(sk, :sk)"),
-		ExpressionAttributeValues: row{":pk": str("LAB#" + owner), ":sk": str(creaturePrefix)},
+		ExpressionAttributeValues: row{":pk": str(pk), ":sk": str(prefix)},
 	})
 	for pages.HasMorePages() {
 		page, err := pages.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, it := range page.Items {
-			var sum lab.Summary
-			if err := decode(it, &sum); err != nil {
-				return nil, fmt.Errorf("list row %s: %w", it["sk"].(*types.AttributeValueMemberS).Value, err)
+			if err := each(it); err != nil {
+				return fmt.Errorf("list row %s: %w", it["sk"].(*types.AttributeValueMemberS).Value, err)
 			}
-			if sum.Behind = it["block"] == nil; sum.Behind {
-				sum.Traits = []string{}
-			}
-			list = append(list, sum)
 		}
 	}
-	slices.SortFunc(list, func(a, b lab.Summary) int { return b.Updated.Compare(a.Updated) })
-	return list, nil
+	return nil
 }
 
 // Update applies change to the stored creature and saves it. If another write
@@ -119,10 +150,19 @@ func (s *Store) Update(ctx context.Context, owner, id string, change func(*lab.C
 
 // Refresh is Update for what isn't the owner's change: Updated stays as it is.
 func (s *Store) Refresh(ctx context.Context, owner, id string, change func(*lab.Creature) error) (lab.Creature, error) {
+	return s.change(ctx, id, func(c *lab.Creature) error {
+		if c.Owner != owner {
+			return ErrNotFound
+		}
+		return change(c)
+	})
+}
+
+func (s *Store) change(ctx context.Context, id string, change func(*lab.Creature) error) (lab.Creature, error) {
 	var c lab.Creature
 	err := retry(ctx, func() (err error) {
 		var rev int
-		if c, rev, err = s.get(ctx, owner, id); err != nil {
+		if c, rev, err = s.get(ctx, id); err != nil {
 			return err
 		}
 		if err := change(&c); err != nil {
@@ -135,19 +175,33 @@ func (s *Store) Refresh(ctx context.Context, owner, id string, change func(*lab.
 
 func (s *Store) Delete(ctx context.Context, owner, id string) error {
 	return retry(ctx, func() error {
-		if _, _, err := s.get(ctx, owner, id); err != nil {
+		if _, _, err := s.owned(ctx, owner, id); err != nil {
 			return err
 		}
-		return s.write(ctx,
-			types.TransactWriteItem{Delete: &types.Delete{
-				TableName: &s.table, Key: creatureKey(id), ConditionExpression: aws.String("attribute_exists(pk)"),
-			}},
-			types.TransactWriteItem{Delete: &types.Delete{TableName: &s.table, Key: listKey(owner, id)}},
-		)
+		items := []types.TransactWriteItem{
+			{Delete: &types.Delete{TableName: &s.table, Key: creatureKey(id), ConditionExpression: aws.String("attribute_exists(pk)")}},
+			s.drop(listKey(owner, id)), s.drop(sharedKey(shared, id)), s.drop(sharedKey(hidden, id)),
+		}
+		for slot := range maxReports { // unread, so one that lands meanwhile goes too
+			items = append(items, s.drop(slotKey(id, slot)))
+		}
+		return s.write(ctx, items...)
 	})
 }
 
-func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev int, err error) {
+func (s *Store) drop(key row) types.TransactWriteItem {
+	return types.TransactWriteItem{Delete: &types.Delete{TableName: &s.table, Key: key}}
+}
+
+func (s *Store) owned(ctx context.Context, owner, id string) (lab.Creature, int, error) {
+	c, rev, err := s.get(ctx, id)
+	if err == nil && c.Owner != owner {
+		return lab.Creature{}, 0, ErrNotFound
+	}
+	return c, rev, err
+}
+
+func (s *Store) get(ctx context.Context, id string) (c lab.Creature, rev int, err error) {
 	if !ulid.Valid(id) { // DynamoDB refuses a very long key
 		return c, 0, ErrNotFound
 	}
@@ -160,9 +214,6 @@ func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev 
 	}
 	if err := decode(out.Item, &c); err != nil {
 		return c, 0, err
-	}
-	if c.Owner != owner {
-		return lab.Creature{}, 0, ErrNotFound
 	}
 	if b, ok := out.Item["finished"].(*types.AttributeValueMemberB); ok {
 		if c.Finished, err = unpack(b.Value); err != nil {
@@ -177,7 +228,7 @@ func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev 
 	return c, rev, err
 }
 
-// put writes both rows if the creature is still at rev (0 = it doesn't exist).
+// put writes the creature's rows if the creature is still at rev (0 = it doesn't exist).
 func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
 	full, err := json.Marshal(c)
 	if err != nil {
@@ -204,7 +255,23 @@ func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
 	listing := &types.Put{TableName: &s.table, Item: listKey(c.Owner, c.ID)}
 	listing.Item["payload"] = str(string(sum))
 	listing.Item["block"] = num(1) // the payload has the block's level, traits and size
-	return s.write(ctx, types.TransactWriteItem{Put: creature}, types.TransactWriteItem{Put: listing})
+	items := []types.TransactWriteItem{{Put: creature}, {Put: listing}}
+	if c.Share != nil {
+		sum, err := json.Marshal(c.Listing())
+		if err != nil {
+			return fmt.Errorf("store: encode: %w", err)
+		}
+		for pk, on := range map[string]bool{shared: c.Listed(), hidden: c.Share.Hidden} {
+			item := s.drop(sharedKey(pk, c.ID))
+			if on {
+				r := sharedKey(pk, c.ID)
+				r["payload"], r["block"] = str(string(sum)), num(1)
+				item = types.TransactWriteItem{Put: &types.Put{TableName: &s.table, Item: r}}
+			}
+			items = append(items, item)
+		}
+	}
+	return s.write(ctx, items...)
 }
 
 // write runs one transaction, returning ErrBusy if it lost to another write.

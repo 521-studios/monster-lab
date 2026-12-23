@@ -39,7 +39,7 @@ jobs:
       OIDC_ISSUER: https://auth.staging.521studios.com
       OIDC_AUDIENCE: monster-lab-web-staging
       # The rules reference joins when it has a client in auth-service (h1hn.20.1). Let's Roll sends a service token.
-      OIDC_READ_AUDIENCES: encounter-builder-web-staging
+      OIDC_READ_AUDIENCES: encounter-builder-web-staging,rules-reference-web-staging
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v5
