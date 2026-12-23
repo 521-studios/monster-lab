@@ -1,13 +1,24 @@
-import { Markdown, creatureLevel } from '@521studios/pfsrd2-display'
+import { creatureLevel } from '@521studios/pfsrd2-display'
 import { errorMessage } from '../api/errors.js'
+import { needsChoice } from '../choices.js'
 import { stepLabel } from '../replay.js'
+import Choices from './Choices.jsx'
+
+const NEEDS = 'needs a choice'
+
+// Why a template refused the choices made in it.
+function refused(step, error) {
+  const skill = /invalid skill name/.test(errorMessage(error)) && step.params.selections.find((a) => a.skill)?.skill
+  return skill ? `“${skill}” isn't a skill. Pick one from the list, or type a Lore such as Legal Lore.` : "One of the choices made here isn't one this template offers. Choose again, or clear them."
+}
 
 // What a step did, in a word or two for its row.
 function effect(step, row) {
   if (!step.on) return 'off'
   if (!row) return '…'
-  if (row.error) return 'not applied'
+  if (row.error) return row.choices ? NEEDS : 'not applied'
   if (row.skipped) return 'not shown yet'
+  if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
 }
@@ -20,7 +31,8 @@ function repeat(steps, i) {
 }
 
 // The change stack, newest first. rows is the replay's, or null while it runs.
-export default function Changes({ steps, rows, baseName, selected, onSelect, onToggle, onMove, onRemove }) {
+// choicesOf(step) lists the choices its template asks for, also while it runs.
+export default function Changes({ steps, rows, baseName, selected, choicesOf, onSelect, onToggle, onEdit, onMove, onRemove }) {
   const off = steps.filter((s) => !s.on).length
   return (
     <section className="changes">
@@ -33,7 +45,8 @@ export default function Changes({ steps, rows, baseName, selected, onSelect, onT
       </p>
       <ol reversed>
         {steps
-          .map((s, i) => (
+          .map((s, i) => [s, i, effect(s, rows?.[i])])
+          .map(([s, i, did]) => (
             <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
               <label className="tick">
                 <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
@@ -43,28 +56,20 @@ export default function Changes({ steps, rows, baseName, selected, onSelect, onT
                   {stepLabel(s)}
                   {repeat(steps, i)}
                 </span>
-                <span className="effect">{effect(s, rows?.[i])}</span>
+                <span className={`effect ${did === NEEDS ? 'todo' : ''}`}>{did}</span>
               </button>
               {s.id === selected ? (
                 <div className="step-more">
-                  {rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
+                  {rows?.[i]?.choices ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
-                  {rows?.[i]?.patches?.selections?.length ? (
-                    <>
-                      <p>This template leaves choices to you. You can't make them here yet, so it uses the default answer, or none:</p>
-                      <ul>
-                        {rows[i].patches.selections.map((c) => (
-                          <li key={c.id}>
-                            <Markdown text={c.selection.description.replace(/^- /, '')} />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : null}
+                  <Choices step={s} list={choicesOf(s)} onAnswer={(change) => onEdit(s, change)} />
                   <div className="row">
-                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, i, i + 1)}>Apply later</button>
-                    <button type="button" disabled={i === 0} onClick={() => onMove(s, i, i - 1)}>Apply earlier</button>
-                    <button type="button" onClick={() => onRemove(s, i)}>Delete</button>
+                    {rows?.[i]?.choices ? (
+                      <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>
+                    ) : null}
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, 1)}>Apply later</button>
+                    <button type="button" disabled={i === 0} onClick={() => onMove(s, -1)}>Apply earlier</button>
+                    <button type="button" onClick={() => onRemove(s)}>Delete</button>
                   </div>
                 </div>
               ) : null}

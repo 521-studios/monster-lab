@@ -49,8 +49,11 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
   }
 }
 
-// The actions, each with its opposite. api is ./api/lab.js.
-export function actions(api, id) {
+// The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
+// as last saved: an action asked for while another is saving must build on that, not
+// on what was on screen.
+export function actions(api, id, latest) {
+  const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
   return {
     add(step) {
       const body = { ...step }
@@ -63,18 +66,52 @@ export function actions(api, id) {
         undo: () => api.removeStep(id, body.id),
       }
     },
-    remove: (step, index) => ({
-      do: () => api.removeStep(id, step.id),
-      undo: () => api.addStep(id, { ...step, index }),
-    }),
+    remove(step) {
+      let was
+      return {
+        do: () => {
+          const index = place(step)
+          was = { ...step, ...latest().steps[index], index: Math.max(index, 0) }
+          return api.removeStep(id, step.id)
+        },
+        undo: () => api.addStep(id, was),
+      }
+    },
     toggle: (step) => ({
       do: () => api.editStep(id, step.id, { on: !step.on }),
       undo: () => api.editStep(id, step.id, { on: step.on }),
     }),
-    move: (step, from, to) => ({
-      do: () => api.editStep(id, step.id, { index: to }),
-      undo: () => api.editStep(id, step.id, { index: from }),
-    }),
-    rename: (from, to) => ({ do: () => api.rename(id, to), undo: () => api.rename(id, from) }),
+    // change(params) returns the new params.
+    edit(step, change) {
+      let before
+      return {
+        do: () => {
+          before = latest().steps[place(step)]?.params ?? step.params
+          return api.editStep(id, step.id, { params: change(before) })
+        },
+        undo: () => api.editStep(id, step.id, { params: before }),
+      }
+    },
+    // by is 1 for one place later, -1 for one earlier.
+    move(step, by) {
+      let from
+      return {
+        do: () => {
+          from = place(step)
+          return api.editStep(id, step.id, { index: Math.min(Math.max(from + by, 0), latest().steps.length - 1) })
+        },
+        undo: () => api.editStep(id, step.id, { index: from }),
+      }
+    },
+    rename(to) {
+      let from
+      return {
+        do: () => {
+          from = latest().name
+          return api.rename(id, to)
+        },
+        undo: () => api.rename(id, from),
+      }
+    },
   }
 }

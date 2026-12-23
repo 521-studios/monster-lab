@@ -4,28 +4,34 @@
 
 // replay(base, steps, apply, cache) -> { creature, rows }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
-// { skipped: true } when it's off or of a kind that can't be applied here.
+// { skipped: true } when it's off or of a kind that can't be applied here. A template
+// refused only for the choices made in it has { error, choices }: what it asks for,
+// so they can be made again.
 // A step that fails is left out and the rest still run. cache is a Map the caller
 // keeps, so a change at step n only runs from n.
 export async function replay(base, steps, apply, cache) {
   let creature = base
   let key = `${base['game-id']}@${base.schema_version}`
   const rows = []
+  const run = (s) => {
+    const k = `${key}|${JSON.stringify(s.params)}`
+    if (!cache.has(k)) cache.set(k, apply(creature, s).catch((e) => { cache.delete(k); throw e }))
+    return cache.get(k)
+  }
   for (const s of steps) {
     if (!s.on || s.kind !== 'template') {
       rows.push({ skipped: true })
       continue
     }
-    const next = `${key}|${JSON.stringify(s.params)}`
-    if (!cache.has(next)) cache.set(next, apply(creature, s))
     try {
-      const { creature: after, patches } = await cache.get(next)
+      const { creature: after, patches } = await run(s)
       rows.push({ before: creature, after, patches })
       creature = after
-      key = next
+      key = `${key}|${JSON.stringify(s.params)}`
     } catch (error) {
-      cache.delete(next)
-      rows.push({ error })
+      const { selections, ...params } = s.params
+      const plain = error.status === 400 && selections ? await run({ ...s, params }).catch(() => null) : null
+      rows.push(plain ? { error, choices: plain.patches.selections } : { error })
     }
   }
   return { creature, rows }

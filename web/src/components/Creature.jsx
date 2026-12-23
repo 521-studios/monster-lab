@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
@@ -27,12 +27,17 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const changed = useRef(onChanged)
   changed.current = onChanged
 
-  const act = useMemo(() => actions(lab, id), [id])
+  const latest = useRef(null)
+  const show = (c) => {
+    latest.current = c
+    setCreature(c)
+  }
+  const act = useMemo(() => actions(lab, id, () => latest.current), [id])
   const history = useMemo(
     () =>
       createHistory({
         onCreature: (c) => {
-          setCreature(c)
+          show(c)
           setError(null)
           changed.current(c)
         },
@@ -41,7 +46,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           const what = e.status ? `That wasn't saved: ${errorMessage(e)}.` : "The connection dropped, so that may not be saved."
           const now = await lab.get(id).then(
             (c) => {
-              setCreature(c)
+              show(c)
               changed.current(c)
               return 'This is what is saved.'
             },
@@ -59,7 +64,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
     let alive = true
     lab
       .get(id)
-      .then((c) => alive && setCreature(c))
+      .then((c) => alive && show(c))
       .catch((e) => alive && setError(e.status === 404 ? "This creature doesn't exist, or it isn't yours." : `Couldn't open it: ${errorMessage(e)}`))
     return () => {
       alive = false
@@ -91,7 +96,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox]), textarea')) return
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
     }
@@ -107,7 +112,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.params.name } })))
   const block = row?.after || shown?.creature
-  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error) : []
+  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error && !shown.rows[i].choices) : []
+  const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].choices) : []
+  const fix = (s) => {
+    flushSync(() => setSelected(s.id))
+    const li = document.querySelector('.changes .selected')
+    ;(li.querySelector('.choice input') || li.querySelector('.step')).focus()
+  }
   const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
 
@@ -122,7 +133,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           titleActions,
         )}
       <div className="sheet-side">
-        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(creature.name, to))} />
+        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
         {error ? <p className="error" role="alert">{error}</p> : null}
         {!creature.base ? (
           <p>This creature was started from scratch. The Lab can't show those yet.</p>
@@ -139,6 +150,12 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 Shown without {failed.length === 1 ? 'a template' : `${failed.length} templates`} that couldn't be applied: {countNames(failed)}. {again}
               </p>
             ) : null}
+            {refused.map((s) => (
+              <p className="notice" role="alert" key={s.id}>
+                {s.params.name} needs a different choice, so the creature is shown without it.{' '}
+                <button type="button" onClick={() => fix(s)}>Change it</button>
+              </p>
+            ))}
             <div className="sheet" aria-busy={waiting}>
               <CreatureStatBlock data={{ ...block, name: creature.name }} patches={patches} />
             </div>
@@ -180,9 +197,14 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           baseName={base?.name}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
+          choicesOf={(s) => {
+            const r = shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]
+            return r?.choices || r?.patches?.selections || []
+          }}
+          onEdit={(s, change) => history.run(act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}
-          onMove={(s, from, to) => history.run(act.move(s, from, to))}
-          onRemove={(s, i) => history.run(act.remove(s, i))}
+          onMove={(s, by) => history.run(act.move(s, by))}
+          onRemove={(s) => history.run(act.remove(s))}
         />
         <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>
