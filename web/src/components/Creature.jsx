@@ -218,7 +218,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 {noTable === undefined ? (
                   <button type="button" onClick={() => fix(s)}>See the change</button>
                 ) : (
-                  <button type="button" onClick={() => { document.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+                  <button type="button" disabled={!settled} onClick={() => { document.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
                 )}
               </p>
             ))}
