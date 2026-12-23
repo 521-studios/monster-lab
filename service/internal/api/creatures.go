@@ -216,7 +216,11 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "pending", "this couldn't be worked out just now; try again")
 		return
 	case c.Base == nil || v.Level == nil:
-		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block to hand over")
+		why := v.Error
+		if why == "" {
+			why = "it was started from scratch and has nothing in it yet"
+		}
+		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block: "+why)
 		return
 	}
 	var mods []mod

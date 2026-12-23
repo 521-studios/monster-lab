@@ -513,6 +513,12 @@ func TestRef(t *testing.T) {
 	c.as("bob", "GET", p+"/ref", "", 404)
 	c.rules.down = false
 	c.as("ann", "GET", p+"/ref", "", 200)
-	c.as("ann", "GET", "/"+c.do("POST", "", `{}`, 201).ID+"/ref", "", 409)
-	c.as("ann", "GET", "/"+c.do("POST", "", `{"base":{"game_id":"gone","version":"1.4"}}`, 201).ID+"/ref", "", 409)
+	for body, reason := range map[string]string{
+		`{}`: "started from scratch",
+		`{"base":{"game_id":"gone","version":"1.4"}}`: "the published creature this starts from: not found",
+	} {
+		if got := c.as("ann", "GET", "/"+c.do("POST", "", body, 201).ID+"/ref", "", 409); !strings.Contains(string(got), reason) {
+			t.Errorf("%s: %s", body, got)
+		}
+	}
 }
