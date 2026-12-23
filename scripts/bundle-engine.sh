@@ -9,12 +9,12 @@ root="$PWD"
 engine="${1:-../521-engine}"
 ref="${ENGINE_REF:-origin/main}"
 out=service/internal/engine/engine.js
+git -C "$engine" fetch -q origin
 sha="$(git -C "$engine" rev-parse "$ref^{commit}")"
 src="$(mktemp -d)"
 trap 'rm -rf "${src:?}"' EXIT
 git -C "$engine" archive "$sha" package.json src pf2e | tar -x -C "$src"
 
-# Everything the API calls is exported here.
 cat > "$src/lab.js" <<'JS'
 export { levelInputs, calculatedLevel } from './pf2e/level.js';
 JS
