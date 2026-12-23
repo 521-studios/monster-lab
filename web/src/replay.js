@@ -62,7 +62,7 @@ export async function replay(base, steps, apply, cache) {
 // A step made through the API may not say what its number is called.
 function nameOf(target) {
   const item = target.match(/@[^/]*\.([^./]+)\.\d+/g)?.at(-1)?.split('.').at(-2)
-  const name = (item || target.split('/').filter((k) => k !== 'value').at(-1)).replace(/[-_]/g, ' ')
+  const name = (item || target.split('/').filter((k) => k && k !== 'value').at(-1) || target).replace(/[-_]/g, ' ')
   return name.length < 3 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1) // AC, HP
 }
 

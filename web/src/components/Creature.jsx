@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
@@ -28,6 +28,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const cache = useRef(new Map())
+  const sent = useRef(new Map()) // totals saved but not shown yet, by target
   const changed = useRef(onChanged)
   changed.current = onChanged
 
@@ -125,6 +126,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   }
   const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
+  const settled = !saving && !waiting
+  if (settled) sent.current.clear()
   const finished = shown && !row?.after
   const number = finished && editing ? numberAt(block, editing) : null
   const change = (n, by) => {
@@ -167,16 +170,18 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
               </p>
             ))}
             <div className="sheet" aria-busy={waiting}>
-              <CreatureStatBlock
-                data={{ ...block, name: creature.name }}
-                patches={patches}
-                editLabel={(path) => {
-                  const n = finished && numberAt(block, path)
-                  return n ? `${n.name} ${text(n.value, n.sign)}, change` : null
-                }}
-                onEdit={setEditing}
-                editing={editing}
-              />
+              <Guard block={block}>
+                <CreatureStatBlock
+                  data={{ ...block, name: creature.name }}
+                  patches={patches}
+                  editLabel={(path) => {
+                    const n = finished && numberAt(block, path)
+                    return n ? `${n.name} ${text(n.value, n.sign)}, change` : null
+                  }}
+                  onEdit={setEditing}
+                  editing={editing}
+                />
+              </Guard>
             </div>
             {number ? (
               <NumberDialog
@@ -186,7 +191,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 base={shown.base}
                 steps={shown.steps}
                 rows={shown.rows}
-                settled={!saving && !waiting}
+                sent={sent.current}
+                settled={settled}
                 onChange={(by) => change(number, by)}
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
               />
@@ -242,6 +248,19 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
       </aside>
     </div>
   )
+}
+
+// A change made through the API can set any part of a creature to anything. If the
+// stat block can't be drawn, the changes beside it still work.
+class Guard extends Component {
+  state = {}
+  static getDerivedStateFromError = () => ({ broken: true })
+  componentDidUpdate(was) {
+    if (this.state.broken && was.block !== this.props.block) this.setState({ broken: false })
+  }
+  render() {
+    return this.state.broken ? <p role="alert">This stat block can't be drawn. Switch off or delete the change that broke it.</p> : this.props.children
+  }
 }
 
 // Saves on Enter or when you leave the field. A blank name goes back to the old one.

@@ -45,6 +45,10 @@ export function tag(doc, origin) {
 export function apply(doc, step) {
   const { doc: after, status, reason } = applyStep(doc, step);
   if (status !== 'applied') return { status, reason };
+  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  if (!isObject(after?.stat_block)) return { status: 'failed', reason: 'it would leave no stat block' };
+  const type = after.stat_block.creature_type ?? {};
+  if (!isObject(type) || !Number.isInteger(type.level ?? 0)) return { status: 'failed', reason: 'the level must be a whole number' };
   const creature = tag(after, step.id);
   return { status, creature, patches: { applied_patches: [{ change_category: step.kind, operations: diff(doc, creature) }] } };
 }
