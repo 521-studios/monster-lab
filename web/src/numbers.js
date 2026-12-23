@@ -20,7 +20,16 @@ const KINDS = [
   [`${ACTION}/attack/bonus/bonuses`, '/0', (b, i) => `${b.offense.offensive_actions[i].attack.weapon || b.offense.offensive_actions[i].attack.name} attack`, true],
   [`${ACTION}/spells/saving_throw/dc`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} DC`],
   [`${ACTION}/spells/spell_attack`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} attack`, true],
+  [`${ACTION}/ability/saving_throw/(\\d+)`, '/dc', (b, i, j) => dcName(b.offense.offensive_actions[i].ability, j)],
+  ['/stat_block/defense/(automatic|reactive)_abilities/(\\d+)/saving_throw/(\\d+)', '/dc', (b, k, i, j) => dcName(b.defense[`${k}_abilities`][i], j)],
+  ['/stat_block/interaction_abilities/(\\d+)/saving_throw/(\\d+)', '/dc', (b, i, j) => dcName(b.interaction_abilities[i], j)],
 ].map(([path, rest, name, sign]) => [new RegExp(`^${path}$`), rest, name, Boolean(sign)])
+
+// Says which save only if the ability has more than one.
+const dcName = ({ name, saving_throw: saves }, j) => {
+  const save = saves.length > 1 && (SAVES[saves[j].save_type?.toLowerCase()] || saves[j].save_type)
+  return `${name} DC${save ? ` (${save})` : ''}`
+}
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')

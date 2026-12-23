@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tag } from './engine.js'
+import { apply, tag } from './engine.js'
 import { alsoMoves, numberAt, parse, parts, shown } from './numbers.js'
 import { replay } from './replay.js'
 
@@ -27,6 +27,26 @@ test('names what a path shows, and targets it by lab_id', () => {
   assert.equal(n('/offense/offensive_actions/0/attack/bonus/bonuses').name, 'Jaws attack')
   assert.equal(n('/defense/hitpoints/0/resistances/0').name, 'Fire resistance')
   assert.equal(n('/defense/saves/ref/value').name, 'Reflex')
+})
+
+test('names an ability DC, and its save only if there is more than one', () => {
+  const dc = (dc, save_type) => ({ dc, save_type })
+  const c = tag({ name: 'Drake', stat_block: {
+    creature_type: { level: 5 },
+    interaction_abilities: [{ name: 'Lure', saving_throw: [dc(18, 'Will')] }],
+    defense: { automatic_abilities: [{ name: 'frightful presence', saving_throw: [dc(20, 'Will')] }], reactive_abilities: [{ name: 'Wing Buffet', saving_throw: [dc(21, 'Fort'), { dc: 5 }, { save_type: 'Will' }] }] },
+    offense: { offensive_actions: [{ name: 'Breath', offensive_action_type: 'ability', ability: { name: 'Breath Weapon', saving_throw: [dc(22, 'Ref'), dc(22, 'Fort')] } }] },
+  } }, 'base')
+  const n = (p) => numberAt(c, `/stat_block${p}`)
+  assert.equal(n('/interaction_abilities/0/saving_throw/0').name, 'Lure DC')
+  assert.equal(n('/defense/automatic_abilities/0/saving_throw/0').name, 'Frightful presence DC')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/0').name, 'Wing Buffet DC (Fortitude)')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/1').name, 'Wing Buffet DC')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/2'), null)
+  const breath = n('/offense/offensive_actions/0/ability/saving_throw/0')
+  assert.equal(breath.name, 'Breath Weapon DC (Reflex)')
+  const { creature } = apply(c, { kind: 'bonus', id: 'x', v: 1, params: { target: breath.target, amount: 2, on: 'value' } })
+  assert.deepEqual(creature.stat_block.offense.offensive_actions[0].ability.saving_throw.map((s) => s.dc), [24, 22])
 })
 
 test('leaves out what is not a number, not there, or not offered yet', () => {
