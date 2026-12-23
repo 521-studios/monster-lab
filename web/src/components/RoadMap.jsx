@@ -18,7 +18,7 @@ export default function RoadMap({ params, onEdit }) {
       <label className="field">
         Hit Points
         <select value={toughness ?? ''} onChange={pick('toughness')}>
-          <option value="">As the road map says</option>
+          <option value="">As in road map</option>
           <option value="high">High</option>
           <option value="moderate">Moderate</option>
           <option value="low">Low</option>
