@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
+import { LEVEL, alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
 const phone = () => window.matchMedia('(max-width: 819px)').matches
@@ -103,7 +103,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const made = parts(base, steps, rows, number.target)
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
-  const moves = alsoMoves(creature, number.target, own ? -own : by)
+  const moves = number.target === LEVEL ? [] : alsoMoves(creature, number.target, own ? -own : by) // a level's choice says what moves
   const unit = number.unit || ''
   const [dice, was] = [number.value, valueAt(base, number.target)].map((v) => (number.formula && v ? diceOf(v) : null))
   const die = number.formula && typed !== null && diceOf(typed).split('d')[1]

@@ -122,7 +122,7 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 .number .stepper input[aria-invalid='true'] { border-color: var(--error); }
 .number .mute:empty { display: none; }
 
-.level-line { display: grid; margin: 0 0 12px; }
+.level-line { display: grid; gap: 6px; margin: 0 0 12px; }
 .level-line :is(b, .level-edit) { font: 700 40px/1 'Roboto Condensed', Roboto, sans-serif; }
 .level-edit { justify-self: start; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline dotted 2px; text-underline-offset: 6px; }
 .level-edit[aria-expanded='true'] { background: var(--hover); }
