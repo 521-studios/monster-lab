@@ -214,7 +214,7 @@ paths:
     put:
       summary: Share a creature with everyone, or change its credit
       description: |
-        It needs a finished stat block and a base (else 409 `no_block`). 409 `hidden`: a moderator
+        It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator
         has hidden it.
       x-scopes: [ml.write]
       requestBody:
@@ -477,7 +477,7 @@ components:
             mine: { type: boolean, description: "It's yours" }
             hidden: { type: boolean, description: Only its owner and admins get a hidden one }
             replay: { type: string, enum: [done, pending], description: "As on `Creature`" }
-            json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`" }
+            json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`. The licence credits the book it starts from (for one built from scratch, GM Core or the Gamemastery Guide) and its templates' books." }
     ReportList:
       type: object
       required: [creatures]
@@ -592,11 +592,11 @@ components:
         What each kind needs. Other keys are kept. Nested at most 100 deep.
         - `template`: `game_id`, `version` (the template's pfsrd2 schema version) and `name` (strings); `selections` (optional array: the choices made inside the template, as pfsrd2's `/templates/apply` takes them)
         - `bonus`: `target` (string), `amount` (number), `on` (`value`, or `roll` for a note beside the number that leaves it as it is); `note` (optional)
-        - `set`: `target` (string), `value` (anything; a number if the target is one). `/license` and `/sources` can't be changed.
+        - `set`: `target` (string), `value` (anything; a number if the target is one). `/edition`, `/license` and `/sources` can't be changed.
         - `add`, `remove`: `section` (string), `item` (anything)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`)
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)
-        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's). Fills in the starting numbers. Only as the first step of a creature built from scratch.
+        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's), `edition` (optional: `remastered`, the default, or `legacy`; it can't change while a template is on the creature). Fills in the starting numbers. Only as the first step of a creature built from scratch.
       type: object
     NewStep:
       type: object

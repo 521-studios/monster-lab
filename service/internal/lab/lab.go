@@ -173,6 +173,9 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
+	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" }) {
+		return invalid("the edition can't change while a template is on the creature: templates belong to one edition")
+	}
 	to := i
 	if e.Index != nil {
 		if to = *e.Index; to < 0 || to >= len(c.Steps) {
@@ -195,6 +198,18 @@ func (c *Creature) Remove(id string) error {
 // Find returns the step's place in the stack, or -1.
 func (c *Creature) Find(id string) int {
 	return slices.IndexFunc(c.Steps, func(s Step) bool { return s.ID == id })
+}
+
+// edition is the one a road map starts a creature in, or "" for another kind of step.
+func (s Step) edition() string {
+	if s.Kind != "roadmap" {
+		return ""
+	}
+	var p params
+	e := "remastered"
+	_ = json.Unmarshal(s.Params, &p)
+	_ = json.Unmarshal(p["edition"], &e)
+	return e
 }
 
 // checkRoadmap: a road map fills in the starting numbers, so it only makes sense
@@ -240,13 +255,14 @@ func (s *Step) validate() error {
 	case "level":
 		ok, need = filled[int](p, "by") && filled(p, "mode", "keep", "move"), "by (a whole number, not 0) and mode (keep or move)"
 	case "roadmap":
-		ok = filled[string](p, "road_map") && is[int](p, "level") && (p["toughness"] == nil || filled(p, "toughness", "high", "moderate", "low"))
-		need = "road_map, level (a whole number), and toughness (if sent) as high, moderate or low"
+		ok = filled[string](p, "road_map") && is[int](p, "level") && (p["toughness"] == nil || filled(p, "toughness", "high", "moderate", "low")) &&
+			(p["edition"] == nil || filled(p, "edition", "remastered", "legacy"))
+		need = "road_map, level (a whole number), toughness (if sent) as high, moderate or low, and edition (if sent) as remastered or legacy"
 	default:
 		return invalid("unknown kind %q", s.Kind)
 	}
 	if ok && s.changesCredits() {
-		return invalid("the licence and sources can't be changed")
+		return invalid("the edition, licence and sources can't be changed")
 	}
 	if !ok {
 		return invalid("a %s step's params need %s", s.Kind, need)

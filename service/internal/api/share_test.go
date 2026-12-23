@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -132,8 +133,15 @@ func TestSharingNeedsABlockAndItsCredits(t *testing.T) {
 	c.rules.down = false
 	share(late, 200)
 
+	// One built from scratch and stored before it had a licence, with the rules away.
+	one := 1
+	old := lab.Creature{Finished: lab.Finished{Level: &one, JSON: json.RawMessage(`{"stat_block":{}}`)}}
+	if err := old.ShareAs("Ann"); !errors.Is(err, lab.ErrNoBlock) {
+		t.Fatalf("shared without a licence: %v", err)
+	}
+
 	id := c.do("POST", "", fromBook, 201).ID
-	for _, target := range []string{"/license", "/license/name", "license", "/sources/0"} {
+	for _, target := range []string{"/license", "/license/name", "license", "/sources/0", "/edition"} {
 		c.do("POST", "/"+id+"/steps", numStep("set", target, `"value":"Mine"`), 400)
 	}
 	// A step from before those were refused.

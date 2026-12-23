@@ -25,7 +25,6 @@ const (
 var (
 	ErrHidden  = errors.New("a moderator has hidden this creature from the community")
 	ErrNoBlock = errors.New("there is no finished stat block to share")
-	ErrNoBase  = errors.New("a creature built from scratch can't be shared yet")
 	email      = regexp.MustCompile(`\S@\S+\.\S`)
 )
 
@@ -42,18 +41,23 @@ func (c *Creature) ShareAs(author string) error {
 		return invalid("author_name is shown to everyone, so it can't be an email address")
 	case c.Share != nil && c.Share.Hidden:
 		return ErrHidden
-	case c.Finished.Level == nil:
+	case c.Finished.Level == nil, c.Base == nil && !c.licensed(): // stored before it had a licence, and not caught up
 		return ErrNoBlock
-	case c.Base == nil: // it has no licence to show
-		return ErrNoBase
 	}
 	for _, s := range c.Steps { // steps from before validate refused these
 		if s.changesCredits() {
-			return invalid("a step changes the licence or sources, so this can't be shared: delete it first")
+			return invalid("a step changes the edition, licence or sources, so this can't be shared: delete it first")
 		}
 	}
 	c.Share = &Share{On: true, Author: author}
 	return nil
+}
+
+func (c *Creature) licensed() bool {
+	var doc struct {
+		License json.RawMessage `json:"license"`
+	}
+	return json.Unmarshal(c.Finished.JSON, &doc) == nil && doc.License != nil
 }
 
 func (c *Creature) StopSharing() {
@@ -71,8 +75,8 @@ func (c *Creature) Listing() Summary {
 	return s
 }
 
-// changesCredits reports whether s would change the licence and credits that a
-// creature carries from its base wherever it goes.
+// changesCredits reports whether s would change the edition, licence and credits that
+// a creature carries wherever it goes.
 func (s Step) changesCredits() bool {
 	var target string
 	var p params
@@ -80,7 +84,7 @@ func (s Step) changesCredits() bool {
 		return false
 	}
 	first, _, _ := strings.Cut(strings.TrimPrefix(target, "/"), "/")
-	return first == "license" || first == "sources"
+	return first == "license" || first == "sources" || first == "edition"
 }
 
 // ReportReason checks why a creature is being reported.

@@ -1,4 +1,4 @@
-// GM Core's base road maps (p. 116), as the engine names them. The start page has no
+// GM Core's base road maps (p. 116), as the engine names them. The Gamemastery Guide's (p. 57) are the same. The start page has no
 // card for Skill Paragon until skills can be added.
 export const ROAD_MAPS = [
   ['brute', 'Brute', 'High Strength, Hit Points and damage; low Reflex and Perception'],
@@ -8,5 +8,8 @@ export const ROAD_MAPS = [
   ['magical_striker', 'Magical striker', 'High attack and damage, with moderate spells'],
   ['spellcaster', 'Spellcaster', 'High spell DC and Will; low Hit Points and attack'],
 ]
+export const EDITIONS = [['remastered', 'Remastered (ORC)'], ['legacy', 'Legacy (OGL)']]
+// The edition of a creature built from scratch, by its steps.
+export const editionOf = (steps) => steps[0]?.params.edition ?? 'remastered'
 export const newName = (key) => `New ${roadMapName(key).toLowerCase()}`
 export const roadMapName = (key) => ROAD_MAPS.find(([k]) => k === key)?.[1] ?? (key[0].toUpperCase() + key.slice(1)).replaceAll('_', ' ')

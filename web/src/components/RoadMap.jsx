@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ROAD_MAPS, roadMapName } from '../roadmaps.js'
+import { EDITIONS, ROAD_MAPS, roadMapName } from '../roadmaps.js'
 
 // What a creature built from scratch starts from. Each choice saves as it's made. onEdit
 // runs its function later.
-export default function RoadMap({ params, onEdit }) {
+// locked: a template is on the creature, and templates belong to one edition.
+export default function RoadMap({ params, locked, onEdit }) {
   const [shown, setShown] = useState(params) // what was picked, until it's saved
   useEffect(() => setShown(params), [params])
   const { road_map: map, toughness } = shown
@@ -31,6 +32,15 @@ export default function RoadMap({ params, onEdit }) {
           <option value="low">Low</option>
         </select>
       </label>
+      <label className="field">
+        Edition
+        <select value={shown.edition ?? 'remastered'} disabled={locked} aria-describedby="edition-note" onChange={pick('edition')}>
+          {EDITIONS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+        </select>
+      </label>
+      <p id="edition-note" className="mute">
+        {locked ? 'Delete its templates to change the edition: each belongs to one.' : 'It decides which templates you can add, and the licence if you share.'}
+      </p>
     </>
   )
 }

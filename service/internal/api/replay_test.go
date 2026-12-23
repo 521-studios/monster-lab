@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +46,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Fprint(w, `{"name":"Odd","stat_block":{"creature_type":{"level":2},"offense":{"offensive_actions":5}}}`)
 			return
 		}
+		if id := path.Base(strings.TrimSuffix(r.URL.Path, "/full")); fakeCredits[id] != "" {
+			_, _ = fmt.Fprintf(w, `{"name":"T","license":%s}`, fakeCredits[id])
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","extra":[],"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`)
 		return
 	}
@@ -53,6 +58,8 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Name      string `json:"name"`
 			Log       string `json:"log"`
 			Extra     []any  `json:"extra"`
+			Edition   string `json:"edition"`
+			License   any    `json:"license"`
 			StatBlock struct {
 				Type struct {
 					Level int `json:"level"`
@@ -88,6 +95,13 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(p).Encode(v)
 	}
 	_ = mw.Close()
+}
+
+// fakeCredits are the templates' licences.
+var fakeCredits = map[string]string{
+	"elite":    `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"Reserved Material"}]}`,
+	"old":      `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
+	"uncredit": `null`,
 }
 
 func tmpl(id string) string {
@@ -584,9 +598,79 @@ func TestFromScratch(t *testing.T) {
 	if doc.Name != "Mudlark" || "/"+doc.Lab != p || doc.StatBlock.Defense.AC.Value < 20 || strings.Contains(string(b), "lab_id") {
 		t.Fatalf("ref: %s", b)
 	}
-	if b := c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 409); !strings.Contains(string(b), "from scratch") {
-		t.Fatalf("share: %s", b)
-	}
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
+	c.as("", "GET", p+"/shared", "", 200)
 	c.do("PATCH", road, `{"params":{"road_map":"nope","level":9}}`, 200) // kept, but it can't apply
 	c.as("ann", "GET", p+"/ref", "", 409)
+}
+
+// credits lists the names in a licence, a part's own parts in brackets.
+func credits(l map[string]any) string {
+	out := fmt.Sprint(l["name"])
+	if parts, _ := l["sections"].([]any); parts != nil {
+		var names []string
+		for _, p := range parts {
+			names = append(names, credits(p.(map[string]any)))
+		}
+		out += "[" + strings.Join(names, ", ") + "]"
+	}
+	return out
+}
+
+func TestEditionAndCredits(t *testing.T) {
+	c := newClient(t)
+	const (
+		orc = "ORC Notice[Attribution[GM Core%s], Attributing us[Pathfinder Open Reference], Reserved Material, Expressly Designated Licensed Material%s]"
+		ogl = "OPEN GAME LICENSE Version 1.0a[Gamemastery Guide%s]"
+	)
+	check := func(p, edition, want string) {
+		t.Helper()
+		got := parse[struct {
+			JSON struct {
+				Edition string
+				License map[string]any
+			}
+		}](t, c.as("ann", "GET", p, "", 200)).JSON
+		if got.Edition != edition || credits(got.License) != want || got.License["license"] == "" {
+			t.Fatalf("%s, %s; want %s, %s", got.Edition, credits(got.License), edition, want)
+		}
+	}
+	road := func(edition string) string {
+		return `{"params":{"road_map":"brute","level":1` + edition + `}}`
+	}
+	made := c.do("POST", "", `{}`, 201)
+	p := "/" + made.ID
+	step := p + "/steps/" + c.do("POST", p+"/steps", `{"kind":"roadmap",`+road("")[1:], 201).Steps[0].ID
+	check(p, "remastered", fmt.Sprintf(orc, "", ""))
+	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
+	check(p, "legacy", fmt.Sprintf(ogl, ""))
+	c.do("PATCH", step, road(`,"edition":"mythic"`), 400)
+	c.do("PATCH", step, road(`,"edition":null`), 400)
+
+	// Each template's book is credited once, and one under the other licence brings it along.
+	c.do("PATCH", step, road(`,"edition":"remastered"`), 200)
+	for _, id := range []string{"elite", "elite", "uncredit"} {
+		c.do("POST", p+"/steps", tmpl(id), 201)
+	}
+	check(p, "remastered", fmt.Sprintf(orc, ", Monster Core", ""))
+	old := c.do("POST", p+"/steps", tmpl("old"), 201)
+	check(p, "remastered", fmt.Sprintf(orc, ", Monster Core", ", OPEN GAME LICENSE Version 1.0a[Bestiary]"))
+
+	// Templates belong to an edition, so it's locked while one is there, even off.
+	c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
+	c.do("PATCH", step, `{"params":{"road_map":"sniper","level":2}}`, 200) // remastered, unsaid
+	c.do("PATCH", p+"/steps/"+old.Steps[4].ID, `{"on":false}`, 200)
+	check(p, "remastered", fmt.Sprintf(orc, ", Monster Core", ""))
+	for _, s := range old.Steps[1:] {
+		c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
+		c.do("DELETE", p+"/steps/"+s.ID, "", 200)
+	}
+	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
+	c.do("POST", p+"/steps", tmpl("old"), 201)
+	check(p, "legacy", fmt.Sprintf(ogl, ", Bestiary"))
+
+	// A published creature with no licence of its own takes its template's.
+	b := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", b+"/steps", tmpl("old"), 201)
+	check(b, "", "OPEN GAME LICENSE Version 1.0a[Bestiary]")
 }

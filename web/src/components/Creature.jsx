@@ -7,6 +7,7 @@ import { errorMessage } from '../api/errors.js'
 import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
+import { editionOf } from '../roadmaps.js'
 import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
@@ -300,7 +301,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         </button>
         {adding ? (
           <TemplatePicker
-            edition={base ? base.edition : 'remastered'}
+            edition={base ? base.edition : editionOf(creature.steps)}
+            only={scratch}
             onClose={() => setAdding(false)}
             onPick={(t) => {
               setAdding(false)
@@ -312,7 +314,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         <Changes
           steps={creature.steps}
           rows={waiting ? null : shown.rows}
-          origin={scratch ? 'Built from scratch' : base && `Started from ${base.name}`}
+          origin={scratch ? `Built from scratch, ${editionOf(creature.steps)}` : base && `Started from ${base.name}`}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
           choicesOf={(s) => {
@@ -324,7 +326,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           onMove={(s, by) => history.run(act.move(s, by))}
           onRemove={(s) => history.run(act.remove(s))}
         />
-        <Sharing creature={creature} base={base} onShare={(author) => sharing(() => lab.share(id, author))} onStop={() => sharing(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
+        <Sharing creature={creature} onShare={(author) => sharing(() => lab.share(id, author))} onStop={() => sharing(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
         <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>
     </div>

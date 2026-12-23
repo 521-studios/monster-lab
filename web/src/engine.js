@@ -1218,11 +1218,12 @@ function tag(doc, origin) {
   walk(out);
   return tagItems(out, origin);
 }
-var blank = () => ({
+var blank = (edition = "remastered") => ({
   name: "New creature",
   "game-obj": "Monsters",
   type: "creature",
   schema_version: 1.4,
+  edition,
   sources: [],
   stat_block: {
     name: "New creature",
@@ -1232,7 +1233,7 @@ var blank = () => ({
   }
 });
 function apply(doc, step) {
-  if (doc === null && step.kind === "roadmap") doc = blank();
+  if (doc === null && step.kind === "roadmap") doc = blank(step.params?.edition);
   const { doc: after, status, reason } = applyStep(doc, step);
   if (status !== "applied") return { status, reason };
   const isObject3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
