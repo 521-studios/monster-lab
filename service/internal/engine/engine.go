@@ -51,7 +51,8 @@ type Applied struct {
 
 var applyStep = goja.MustCompile("apply.js", `(doc, step) => JSON.stringify(engine.apply(JSON.parse(doc), JSON.parse(step)))`, true)
 
-// ApplyStep applies one bonus or set step to a creature whose items are tagged.
+// ApplyStep applies one step to a creature whose items are tagged. A roadmap step
+// takes null.
 func ApplyStep(ctx context.Context, creature, step json.RawMessage) (a Applied, err error) {
 	out, err := text(run(ctx, applyStep, string(creature), string(step)))
 	if err != nil {

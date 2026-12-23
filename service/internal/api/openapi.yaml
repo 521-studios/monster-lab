@@ -39,8 +39,8 @@ info:
     finished block doesn't have them. If the target isn't on the creature, the step
     waits, and applies again when it's back.
 
-    **Not here yet:** `add`, `remove`, `training`, `level` and `roadmap` steps are
-    kept, with the result `failed`.
+    **Not here yet:** `add`, `remove` and `training` steps are kept, with the result
+    `failed`.
 
     **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
     the body: CloudFront signs requests to this API. Unknown fields are refused,
@@ -214,7 +214,7 @@ paths:
     put:
       summary: Share a creature with everyone, or change its credit
       description: |
-        It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator
+        It needs a finished stat block and a base (else 409 `no_block`). 409 `hidden`: a moderator
         has hidden it.
       x-scopes: [ml.write]
       requestBody:
@@ -555,6 +555,11 @@ components:
                   v: { type: integer }
                   params: { $ref: "#/components/schemas/StepParams" }
             json: { type: object, description: The finished creature }
+        - type: object
+          description: A creature built from scratch
+          required: [json]
+          properties:
+            json: { type: object, description: "The finished creature. `lab` is its id here." }
     Result:
       type: object
       required: [step, status]
@@ -590,7 +595,7 @@ components:
         - `add`, `remove`: `section` (string), `item` (anything)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`)
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)
-        - `roadmap`: `road_map` (string), `toughness` (string), `level` (whole number). Only as the first step of a creature built from scratch.
+        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's). Fills in the starting numbers. Only as the first step of a creature built from scratch.
       type: object
     NewStep:
       type: object

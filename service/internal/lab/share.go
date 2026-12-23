@@ -25,6 +25,7 @@ const (
 var (
 	ErrHidden  = errors.New("a moderator has hidden this creature from the community")
 	ErrNoBlock = errors.New("there is no finished stat block to share")
+	ErrNoBase  = errors.New("a creature built from scratch can't be shared yet")
 	email      = regexp.MustCompile(`\S@\S+\.\S`)
 )
 
@@ -41,8 +42,10 @@ func (c *Creature) ShareAs(author string) error {
 		return invalid("author_name is shown to everyone, so it can't be an email address")
 	case c.Share != nil && c.Share.Hidden:
 		return ErrHidden
-	case c.Base == nil || c.Finished.Level == nil:
+	case c.Finished.Level == nil:
 		return ErrNoBlock
+	case c.Base == nil: // it has no licence to show
+		return ErrNoBase
 	}
 	for _, s := range c.Steps { // steps from before validate refused these
 		if s.changesCredits() {

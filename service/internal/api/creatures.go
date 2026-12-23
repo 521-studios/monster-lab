@@ -228,12 +228,22 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 	case v.Replay != "done":
 		writeError(w, http.StatusServiceUnavailable, "pending", "this couldn't be worked out just now; try again")
 		return
-	case c.Base == nil || v.Level == nil:
+	case v.Level == nil:
 		why := v.Error
 		if why == "" {
 			why = "it was started from scratch and has nothing in it yet"
 		}
 		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block: "+why)
+		return
+	}
+	if c.Base == nil {
+		var doc map[string]json.RawMessage
+		err := json.Unmarshal(v.JSON, &doc)
+		if err == nil {
+			doc["lab"], _ = json.Marshal(c.ID) // so another app can open it in the Lab
+			v.JSON, err = json.Marshal(doc)
+		}
+		reply(w, http.StatusOK, contentRef{JSON: v.JSON}, err)
 		return
 	}
 	var mods []mod
@@ -341,7 +351,7 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", err.Error())
 	case errors.Is(err, lab.ErrHidden):
 		writeError(w, http.StatusConflict, "hidden", err.Error())
-	case errors.Is(err, lab.ErrNoBlock):
+	case errors.Is(err, lab.ErrNoBlock), errors.Is(err, lab.ErrNoBase):
 		writeError(w, http.StatusConflict, "no_block", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())

@@ -215,7 +215,7 @@ const (
 	bonus    = `{"kind":"bonus","params":{"target":"skills.stealth","amount":5,"on":"value"}}`
 	setSize  = `{"kind":"set","params":{"target":"size","value":"large","level":"x"}}`
 	template = `{"kind":"template","params":{"game_id":"abc","version":"1.4","name":"Elite","selections":[{"id":"x"}]}}`
-	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":0}}`
+	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"high","level":0}}`
 	fromBook = `{"name":" Boss goblin ","base":{"game_id":"g1","version":"1.4"}}`
 )
 
@@ -344,6 +344,7 @@ func TestBadInput(t *testing.T) {
 		`{"kind":"set","params":{"target":"size","n":1e999,"value":` + deep + `}}`,
 		"{\"kind\":\"set\",\"params\":{\"target\":\"size\",\"value\":\"\xff\"}}",
 		roadmap, // this creature has a base
+		`{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":0}}`,
 	} {
 		c.do("POST", p, b, 400)
 	}
