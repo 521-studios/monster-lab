@@ -20,8 +20,10 @@ func TestReadLevel(t *testing.T) {
 			t.Errorf("%s: got %v, %v, want %d", doc, n, err, want)
 		}
 	}
-	if n, err := ReadLevel(context.Background(), []byte(`{"stat_block":{}}`)); n != nil || err != nil {
-		t.Errorf("no numbers: got %v, %v", n, err)
+	for _, doc := range []string{`{"stat_block":{}}`, `null`} { // null is how having no block is stored
+		if n, err := ReadLevel(context.Background(), []byte(doc)); n != nil || err != nil {
+			t.Errorf("%s: got %v, %v", doc, n, err)
+		}
 	}
 	if _, err := ReadLevel(context.Background(), []byte(`{`)); err == nil {
 		t.Error("bad JSON: no error")

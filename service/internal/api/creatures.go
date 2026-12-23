@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/521studios/monster-lab/internal/store"
@@ -32,7 +33,7 @@ type creatures struct {
 // creatureView is a creature as the API returns it: with its finished block.
 type creatureView struct {
 	lab.Creature
-	Replay  string          `json:"replay"` // done, or pending: json and the levels are behind the steps
+	Replay  string          `json:"replay"` // done, or pending: json and level are behind the steps
 	Error   string          `json:"replay_error,omitempty"`
 	Results []lab.Result    `json:"results"`
 	Level   *int            `json:"level"`
@@ -41,10 +42,11 @@ type creatureView struct {
 }
 
 func view(c lab.Creature) creatureView {
-	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Reads: c.Finished.Reads, JSON: c.Finished.JSON}
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, JSON: c.Finished.JSON}
 	if c.Finished.Key != replay.Key(&c) {
 		v.Replay = lab.Pending
 	}
+	v.Reads = readLevel(c.ID, v.JSON)
 	// The block carries the name you gave it. Renaming doesn't need a replay.
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(v.JSON, &doc) == nil && doc != nil {
@@ -52,6 +54,22 @@ func view(c lab.Creature) creatureView {
 		v.JSON, _ = json.Marshal(doc)
 	}
 	return v
+}
+
+// readLevel is the level the block's numbers read as (521-architect monster-lab.md
+// §3). It's advice, so a block it can't be worked out for is still good. It isn't
+// stored: it takes about a millisecond.
+func readLevel(id string, doc json.RawMessage) *int {
+	if doc == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	n, err := engine.ReadLevel(ctx, doc)
+	if err != nil {
+		slog.Error("read level", "creature", id, "err", err)
+	}
+	return n
 }
 
 // current reports whether there's no need to replay c.
@@ -70,7 +88,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if c.Finished.Key == replay.Key(c) {
 			return false
 		}
-		f.JSON, f.Level, f.Reads = c.Finished.JSON, c.Finished.Level, c.Finished.Reads
+		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
 	}
 	c.Finished = f
 	return done

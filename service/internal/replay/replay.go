@@ -10,15 +10,13 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"time"
 
-	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 2
+const version = 1
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -131,11 +129,6 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	}
 	if done {
 		f.Key, f.JSON, f.Level = Key(c), doc, level(doc)
-		var err error
-		if f.Reads, err = readLevel(ctx, doc); err != nil {
-			slog.Error("replay: read level", "creature", c.ID, "err", err)
-			f.Retry = true
-		}
 	}
 	return f, last, done
 }
@@ -172,18 +165,6 @@ func level(doc json.RawMessage) *int {
 	}
 	_ = json.Unmarshal(doc, &c)
 	return c.StatBlock.CreatureType.Level
-}
-
-// readLevel is the level the block's numbers read as (§3). It's advice, so a block
-// it can't be worked out for is still good, and it's tried again on the next read.
-func readLevel(ctx context.Context, doc json.RawMessage) (*int, error) {
-	if doc == nil {
-		return nil, nil
-	}
-	// Its own time: the rules service may have used up the request's.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-	return engine.ReadLevel(ctx, doc)
 }
 
 func hash(parts ...string) string {

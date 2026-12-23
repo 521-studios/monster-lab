@@ -268,7 +268,7 @@ components:
         replay_error: { type: string, description: "Why there is no block, or why it's behind" }
         results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }
         level: { type: [integer, "null"], description: The block's level }
-        read_level: { type: [integer, "null"], description: "The level the block's numbers read as, from 521-engine's formula. Advice only: nothing enforces it. Null if there are no numbers to read." }
+        read_level: { type: [integer, "null"], description: "The level the block's numbers read as, from 521-engine's formula. Advice only: nothing enforces it. Null if there are no numbers to read, or it could not be worked out." }
         json: { type: [object, "null"], description: "The finished creature, as a pfsrd2 entry with your name for it. Null if there is nothing to build on: no base, or a base that isn't published any more." }
     Result:
       type: object
