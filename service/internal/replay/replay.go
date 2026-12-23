@@ -1,6 +1,6 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API. The other kinds need 521-engine, which isn't built in yet.
+// to the rules API. The other kinds wait for 521-engine to be able to apply them.
 package replay
 
 import (
@@ -10,13 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"time"
 
+	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 1
+const version = 2
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -128,7 +130,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
-		f.Key, f.JSON, f.Level = Key(c), doc, level(doc)
+		f.Key, f.JSON, f.Level, f.Reads = Key(c), doc, level(doc), readLevel(ctx, c.ID, doc)
 	}
 	return f, last, done
 }
@@ -165,6 +167,22 @@ func level(doc json.RawMessage) *int {
 	}
 	_ = json.Unmarshal(doc, &c)
 	return c.StatBlock.CreatureType.Level
+}
+
+// readLevel is the level the block's numbers read as (§3). It's advice, so a block
+// it can't be worked out for is still good.
+func readLevel(ctx context.Context, id string, doc json.RawMessage) *int {
+	if doc == nil {
+		return nil
+	}
+	// Its own time: the rules service may have used up the request's.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	n, err := engine.ReadLevel(ctx, doc)
+	if err != nil {
+		slog.Error("replay: read level", "creature", id, "err", err)
+	}
+	return n
 }
 
 func hash(parts ...string) string {

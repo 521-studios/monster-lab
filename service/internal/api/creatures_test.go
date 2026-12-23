@@ -121,6 +121,7 @@ type creatureJSON struct {
 	ReplayError string `json:"replay_error"`
 	Results     []lab.Result
 	Level       *int
+	ReadLevel   *int `json:"read_level"`
 	JSON        *struct {
 		Name string
 		Log  string // the templates applied, in order

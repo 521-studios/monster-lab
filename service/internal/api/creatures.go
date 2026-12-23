@@ -32,15 +32,16 @@ type creatures struct {
 // creatureView is a creature as the API returns it: with its finished block.
 type creatureView struct {
 	lab.Creature
-	Replay  string          `json:"replay"` // done, or pending: json and level are behind the steps
+	Replay  string          `json:"replay"` // done, or pending: json and the levels are behind the steps
 	Error   string          `json:"replay_error,omitempty"`
 	Results []lab.Result    `json:"results"`
 	Level   *int            `json:"level"`
+	Reads   *int            `json:"read_level"`
 	JSON    json.RawMessage `json:"json"`
 }
 
 func view(c lab.Creature) creatureView {
-	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, JSON: c.Finished.JSON}
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Reads: c.Finished.Reads, JSON: c.Finished.JSON}
 	if c.Finished.Key != replay.Key(&c) {
 		v.Replay = lab.Pending
 	}
@@ -69,7 +70,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if c.Finished.Key == replay.Key(c) {
 			return false
 		}
-		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
+		f.JSON, f.Level, f.Reads = c.Finished.JSON, c.Finished.Level, c.Finished.Reads
 	}
 	c.Finished = f
 	return done
