@@ -97,6 +97,9 @@ func (s *Store) List(ctx context.Context, owner string) ([]lab.Summary, error) {
 			if err := decode(it, &sum); err != nil {
 				return nil, fmt.Errorf("list row %s: %w", it["sk"].(*types.AttributeValueMemberS).Value, err)
 			}
+			if sum.Behind = it["block"] == nil; sum.Behind {
+				sum.Traits = []string{}
+			}
 			list = append(list, sum)
 		}
 	}
@@ -200,6 +203,7 @@ func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
 	}
 	listing := &types.Put{TableName: &s.table, Item: listKey(c.Owner, c.ID)}
 	listing.Item["payload"] = str(string(sum))
+	listing.Item["block"] = num(1) // the payload has the block's level, traits and size
 	return s.write(ctx, types.TransactWriteItem{Put: creature}, types.TransactWriteItem{Put: listing})
 }
 

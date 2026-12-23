@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
@@ -35,10 +36,11 @@ func Verifier(ctx context.Context) (*auth.Verifier, error) {
 		return nil, errors.New("OIDC_AUDIENCE is required")
 	}
 	v, err := auth.NewVerifier(ctx, auth.Config{
-		Issuer:      os.Getenv("OIDC_ISSUER"),
-		Audience:    aud,
-		APIAudience: "monster-lab-" + env + "-api",
-		APIScope:    "ml",
+		Issuer:        os.Getenv("OIDC_ISSUER"),
+		Audience:      aud,
+		ReadAudiences: strings.FieldsFunc(os.Getenv("OIDC_READ_AUDIENCES"), func(r rune) bool { return r == ',' || r == ' ' }),
+		APIAudience:   "monster-lab-" + env + "-api",
+		APIScope:      "ml",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("auth init: %w", err)
@@ -84,6 +86,10 @@ func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux 
 			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
 		})
 		creatures{st, rp}.routes(r)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(v.ReadMiddleware)
+		creatures{st, rp}.sharedRoutes(r)
 	})
 	return r
 }

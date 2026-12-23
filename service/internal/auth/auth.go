@@ -39,6 +39,9 @@ type Config struct {
 	// Audience, when non-empty, is the required `aud` claim (the SPA client_id,
 	// e.g. monster-lab-web-staging). Empty accepts any audience.
 	Audience string
+	// ReadAudiences are also accepted by ReadMiddleware: the client ids of the
+	// other apps that show creatures (521-architect lab-creatures-elsewhere.md §3).
+	ReadAudiences []string
 	// APIAudience, when non-empty, is also accepted as `aud`: a token minted
 	// from a user's API token (PAT), e.g. monster-lab-staging-api
 	// (public-api.md). Such a token is scope-checked; see APIScope.
@@ -63,6 +66,7 @@ type Config struct {
 type Verifier struct {
 	issuer      string
 	audience    string
+	readers     []string
 	apiAudience string
 	apiScope    string
 	httpClient  *http.Client
@@ -102,6 +106,7 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 	v := &Verifier{
 		issuer:      cfg.Issuer,
 		audience:    cfg.Audience,
+		readers:     cfg.ReadAudiences,
 		apiAudience: cfg.APIAudience,
 		apiScope:    cfg.APIScope,
 		httpClient:  httpClient,
@@ -236,7 +241,16 @@ func hasScope(tok jwt.Token, want string) bool {
 // Middleware requires a valid bearer token on every wrapped request and stashes
 // the verified subject + token on the request context. It fails closed: any
 // missing/invalid token is a 401.
-func (v *Verifier) Middleware(next http.Handler) http.Handler {
+func (v *Verifier) Middleware(next http.Handler) http.Handler { return v.middleware(next, nil) }
+
+// ReadMiddleware is Middleware that also takes the sign-in tokens of the apps in
+// ReadAudiences. They aren't scope-checked, so wrap only routes
+// that change nothing of the user's.
+func (v *Verifier) ReadMiddleware(next http.Handler) http.Handler {
+	return v.middleware(next, v.readers)
+}
+
+func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := bearerToken(r)
 		if raw == "" {
@@ -244,7 +258,7 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		tok, err := v.verify(r.Context(), raw, "") // aud is checked below, against the allowlist
-		if err == nil && !v.audienceOK(tok) {
+		if err == nil && !v.audienceOK(tok) && !slices.ContainsFunc(readers, func(r string) bool { return slices.Contains(tok.Audience(), r) }) {
 			err = fmt.Errorf("aud %v not accepted", tok.Audience())
 		}
 		if err != nil {
