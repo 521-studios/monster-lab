@@ -41,5 +41,5 @@ test('a step that fails waits, the rest still apply, and it is tried again', asy
 })
 
 test('names templates once, with a count', () => {
-  assert.equal(countNames(['Elite', 'Air', 'Elite'].map((n) => ({ template_name: n }))), 'Elite (×2), Air')
+  assert.equal(countNames(['Elite', 'Air', 'Elite', undefined].map((n) => ({ template_name: n }))), 'Elite (×2), Air, Unnamed')
 })

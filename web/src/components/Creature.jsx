@@ -5,7 +5,7 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
-import { countNames, replay } from '../replay.js'
+import { countNames, replay, stepLabel } from '../replay.js'
 import Changes from './Changes.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
@@ -130,7 +130,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           <>
             {row?.after ? (
               <p className="notice">
-                Just after the {shown.steps[at].template_name} template.{' '}
+                Just after the {stepLabel(shown.steps[at])}.{' '}
                 <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
               </p>
             ) : null}

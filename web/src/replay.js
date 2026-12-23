@@ -39,6 +39,6 @@ export function stepLabel(s) {
 // "Elite (×2), Air"
 export function countNames(steps) {
   const n = new Map()
-  for (const s of steps) n.set(s.template_name, (n.get(s.template_name) || 0) + 1)
+  for (const { template_name: name = 'Unnamed' } of steps) n.set(name, (n.get(name) || 0) + 1)
   return [...n].map(([name, k]) => (k > 1 ? `${name} (×${k})` : name)).join(', ')
 }
