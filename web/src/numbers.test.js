@@ -77,11 +77,13 @@ test('says where an ability still has the DC it was published with', () => {
   const { target } = numberAt(base, '/stat_block/interaction_abilities/0/saving_throw/0')
   assert.equal(staleDC(base, base, target), null)
   const { creature } = apply(base, { kind: 'bonus', id: 'x', v: 1, params: { target, amount: 1, on: 'value' } })
-  assert.deepEqual(staleDC(base, creature, target), { dc: 32, where: ["Critical Failure's text", "Stage 2's text"] })
+  assert.equal(staleDC(base, creature, target), null)
+  const said = creature.stat_block.interaction_abilities[0]
+  assert.deepEqual([said.critical_failure, said.failure, said.stages[1].text], ['Immobilized (Escape DC 33).', 'DC 320', 'a DC 33 Fortitude save'])
   // Two saves with one DC: whose the sentence gives can't be told, so it stays.
-  const both = tag({ name: 'Cannon', stat_block: { creature_type: { level: 1 }, interaction_abilities: [{ name: 'Boom', subtype: 'ability', text: 'A DC 20 Reflex or Fortitude save.', saving_throw: [{ dc: 20 }, { dc: 20 }] }] } }, 'base')
+  const both = tag({ name: 'Cannon', stat_block: { creature_type: { level: 1 }, interaction_abilities: [{ name: 'Boom', subtype: 'ability', text: 'A DC 20 Reflex or Fortitude save.', failure: 'Stunned 1 (DC 20 to end).', saving_throw: [{ dc: 20 }, { dc: 20 }] }] } }, 'base')
   const one = numberAt(both, '/stat_block/interaction_abilities/0/saving_throw/0').target
-  assert.deepEqual(staleDC(both, apply(both, { kind: 'bonus', id: 'x', v: 1, params: { target: one, amount: 1, on: 'value' } }).creature, one), { dc: 20, where: ['The description'] })
+  assert.deepEqual(staleDC(both, apply(both, { kind: 'bonus', id: 'x', v: 1, params: { target: one, amount: 1, on: 'value' } }).creature, one), { dc: 20, where: ['The description', "Failure's text"] })
   assert.equal(staleDC(wolf, wolf, '/stat_block/defense/ac/value'), null)
 })
 
