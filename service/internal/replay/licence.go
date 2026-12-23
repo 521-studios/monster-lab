@@ -3,7 +3,9 @@ package replay
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
 )
 
 // The licence a creature built from scratch carries: its edition's, crediting the book
@@ -68,3 +70,52 @@ func (l *licence) merge(parts []licence) {
 		}
 	}
 }
+
+// CreditOwner adds the copyright line that both licences ask of whoever shares doc, for
+// what they made: OGL 1.0a section 6, and ORC section III(b)(ii). A doc with no licence
+// is left alone.
+func CreditOwner(doc json.RawMessage, title, author string, year int) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(doc, &fields); err != nil {
+		return nil, err
+	}
+	var l *licence
+	if raw := fields["license"]; raw != nil {
+		if err := json.Unmarshal(raw, &l); err != nil {
+			return nil, err
+		}
+	}
+	if l == nil {
+		return doc, nil
+	}
+	l.creditOwner(licence{Name: title, Type: "section", Text: fmt.Sprintf("***%s*** © %d, %s", plain(title), year, plain(author))})
+	var err error
+	if fields["license"], err = json.Marshal(l); err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
+}
+
+// creditOwner puts line where l keeps credits for others to repeat, and does the same in
+// any other whole licence inside l.
+func (l *licence) creditOwner(line licence) {
+	for i := range l.Sections {
+		if l.Sections[i].License != "" {
+			l.Sections[i].creditOwner(line)
+		}
+	}
+	if l.Name == "ORC Notice" {
+		if i := slices.IndexFunc(l.Sections, func(s licence) bool { return s.Name == "Attributing us" }); i >= 0 {
+			l.Sections[i].Sections = append(l.Sections[i].Sections, line)
+			return
+		}
+	}
+	l.Sections = append(l.Sections, line)
+}
+
+// plain is what someone typed, on one line and safe inside a licence's Markdown.
+func plain(s string) string {
+	return markdown.Replace(strings.Join(strings.Fields(s), " "))
+}
+
+var markdown = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "&", `\&`, "~", `\~`)

@@ -101,6 +101,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var fakeCredits = map[string]string{
 	"elite":    `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"Reserved Material"}]}`,
 	"old":      `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
+	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
 }
 
@@ -673,4 +674,61 @@ func TestEditionAndCredits(t *testing.T) {
 	b := "/" + c.do("POST", "", fromBook, 201).ID
 	c.do("POST", b+"/steps", tmpl("old"), 201)
 	check(b, "", "OPEN GAME LICENSE Version 1.0a[Bestiary]")
+}
+
+// Whoever shares a creature is credited for what they added, in each licence it's under.
+func TestSharingCreditsItsOwner(t *testing.T) {
+	c := newClient(t)
+	year := time.Now().UTC().Year()
+	type part struct {
+		Name, Text string
+		Sections   []part
+	}
+	licence := func(sub, path string) part {
+		t.Helper()
+		return parse[struct{ JSON struct{ License part } }](t, c.as(sub, "GET", path, "", 200)).JSON.License
+	}
+	// lines lists the texts that credit the owner, with the parts they're in.
+	var lines func(p part, in string) []string
+	lines = func(p part, in string) (out []string) {
+		if strings.Contains(p.Text, " Ann") {
+			out = append(out, in+": "+p.Text)
+		}
+		for _, s := range p.Sections {
+			out = append(out, lines(s, p.Name)...)
+		}
+		return out
+	}
+	p := "/" + c.do("POST", "", `{"name":"Bestiary"}`, 201).ID // a book's name is no reason to leave it out
+	step := c.do("POST", p+"/steps", `{"kind":"roadmap","params":{"road_map":"brute","level":1,"edition":"legacy"}}`, 201).Steps[0].ID
+	c.do("POST", p+"/steps", tmpl("old"), 201)
+	if got := lines(licence("ann", p), ""); got != nil {
+		t.Fatalf("before sharing: %q", got)
+	}
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
+	want := fmt.Sprintf("***Bestiary*** © %d, Ann", year)
+	for _, path := range []string{p, p + "/shared", p + "/ref"} {
+		if got := lines(licence("ann", path), ""); len(got) != 1 || got[0] != "OPEN GAME LICENSE Version 1.0a: "+want {
+			t.Fatalf("%s: %q", path, got)
+		}
+	}
+
+	// The ORC notice has a place for it. What's typed can't make links or tags.
+	c.do("DELETE", p+"/steps/"+c.do("GET", p, "", 200).Steps[1].ID, "", 200)
+	c.do("PATCH", p+"/steps/"+step, `{"params":{"road_map":"brute","level":1}}`, 200)
+	c.do("PATCH", p, `{"name":"[Grik](http://x)\n<b>*"}`, 200)
+	want = fmt.Sprintf(`***\[Grik\](http://x) \<b\>\**** © %d, Ann`, year)
+	if got := lines(licence("", p+"/shared"), ""); len(got) != 1 || got[0] != "Attributing us: "+want {
+		t.Fatalf("ORC: %q", got)
+	}
+	c.do("PATCH", p, `{"name":"Grik"}`, 200)
+	c.do("POST", p+"/steps", tmpl("oldwhole"), 201) // under both
+	if got := lines(licence("", p+"/shared"), ""); len(got) != 2 || !strings.HasPrefix(got[0], "Attributing us: ") || !strings.HasPrefix(got[1], "OPEN GAME LICENSE Version 1.0a: ") {
+		t.Fatalf("both: %q", got)
+	}
+
+	c.as("ann", "DELETE", p+"/share", "", 200)
+	if got := lines(licence("ann", p), ""); got != nil {
+		t.Fatalf("after sharing stops: %q", got)
+	}
 }

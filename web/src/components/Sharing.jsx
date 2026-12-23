@@ -81,7 +81,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
-          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}, with a copyright line in your name for what you added.` : ''}
         </p>
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>Share it</button>
