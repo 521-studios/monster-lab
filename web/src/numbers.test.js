@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC } from './numbers.js'
+import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -77,8 +77,24 @@ test('says where an ability still has the DC it was published with', () => {
   const { target } = numberAt(base, '/stat_block/interaction_abilities/0/saving_throw/0')
   assert.equal(staleDC(base, base, target), null)
   const { creature } = apply(base, { kind: 'bonus', id: 'x', v: 1, params: { target, amount: 1, on: 'value' } })
-  assert.deepEqual(staleDC(base, creature, target), { dc: 32, where: ['Critical Failure', 'Stage 2'] })
+  assert.deepEqual(staleDC(base, creature, target), { dc: 32, where: ["Critical Failure's text", "Stage 2's text"] })
+  // Two saves with one DC: whose the sentence gives can't be told, so it stays.
+  const both = tag({ name: 'Cannon', stat_block: { creature_type: { level: 1 }, interaction_abilities: [{ name: 'Boom', subtype: 'ability', text: 'A DC 20 Reflex or Fortitude save.', saving_throw: [{ dc: 20 }, { dc: 20 }] }] } }, 'base')
+  const one = numberAt(both, '/stat_block/interaction_abilities/0/saving_throw/0').target
+  assert.deepEqual(staleDC(both, apply(both, { kind: 'bonus', id: 'x', v: 1, params: { target: one, amount: 1, on: 'value' } }).creature, one), { dc: 20, where: ['The description'] })
   assert.equal(staleDC(wolf, wolf, '/stat_block/defense/ac/value'), null)
+})
+
+test('knows what is under the last step only from a replay of the same steps that all ran', () => {
+  const [a, b] = [{ id: 'a', on: true }, { id: 'b', on: true, params: { value: '2d6' } }]
+  const rows = [{ before: wolf }, { before: { hp: 7 } }]
+  const at = (steps, r = rows) => valueUnder({ steps: [a, b], rows: r }, steps, '/hp')
+  assert.equal(at([a, { ...b, params: { value: '3d6' } }]), 7)
+  assert.equal(at([{ ...a, on: false }, b]), undefined)
+  assert.equal(at([a, b, { id: 'c' }]), undefined)
+  assert.equal(at([a, { id: 'c' }]), undefined)
+  assert.equal(at([a, b], [{ error: 'down' }, rows[1]]), undefined)
+  assert.equal(valueUnder(null, [a, b], '/hp'), undefined)
 })
 
 test('leaves out what is not a number, not there, or not offered yet', () => {

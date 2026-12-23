@@ -148,7 +148,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
           {made.map(part).join(', ')}
           {changed && typeof made[0][0] === 'number' ? `, dice changed from ${was || 'none'}` : ''}
         </p>
-        {stale ? <p>{stale.where.join(' and ')}'s text still says DC {stale.dc}.</p> : null}
+        {stale ? <p>{stale.where.join(' and ')} still {stale.where.length > 1 ? 'say' : 'says'} DC {stale.dc}.</p> : null}
         {moves.length ? (
           <p className="mute">
             {own ? `Your ${signed(own)} also moves ` : `Each +${by} also moves `}

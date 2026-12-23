@@ -90,16 +90,29 @@ export function parseFormula(text) {
 export const diceOf = (formula) => /^\d+d\d+/.exec(formula)?.[0] || ''
 
 // Where a save's ability still says the DC it had when published, once that has
-// changed: { dc, where: [name][] } or null. The engine rewrites only text and effect.
+// changed: { dc, where: [part of the ability][] } or null. The engine rewrites its text
+// and effect, unless it can't tell whose DC they give.
 const RESULTS = { critical_success: 'Critical Success', success: 'Success', failure: 'Failure', critical_failure: 'Critical Failure' }
 export function staleDC(base, creature, target) {
   const up = /^(.*)\/saving_throw\/[^/]+\/dc$/.exec(target)?.[1]
   const [dc, now] = [valueAt(base, target), valueAt(creature, target)]
   if (!up || dc === undefined || dc === now) return null
   const ability = valueAt(creature, up)
-  const places = [...Object.entries(RESULTS).map(([k, name]) => [name, ability[k]]), ...(ability.stages || []).map((s) => [s.name, s.text])]
+  const places = [
+    ['The description', `${ability.text} ${ability.effect}`],
+    ...Object.entries(RESULTS).map(([k, name]) => [`${name}'s text`, ability[k]]),
+    ...(ability.stages || []).map((s) => [`${s.name}'s text`, s.text]),
+  ]
   const where = places.filter(([, text]) => new RegExp(`\\bDC ${dc}\\b`).test(text)).map(([name]) => name)
   return where.length ? { dc, where } : null
+}
+
+// What the last of steps changed target from, or undefined if the replay ({ steps,
+// rows }) isn't of the same steps under it, or one of them failed and may yet apply.
+export function valueUnder(replay, steps, target) {
+  const under = (list) => JSON.stringify([...list.slice(0, -1), list.at(-1)?.id])
+  if (!replay || under(replay.steps) !== under(steps) || replay.rows.some((r) => r.error)) return undefined
+  return valueAt(replay.rows.at(-1).before, target)
 }
 const flat = (formula) => Number(formula.slice(diceOf(formula).length)) || 0
 const joined = (dice, n) => (dice ? `${dice}${n ? (n > 0 ? '+' : '') + n : ''}` : String(n))
