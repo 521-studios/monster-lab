@@ -120,7 +120,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			res.Status = lab.Off
 		case !done:
 			res.Status, res.Reason = lab.Pending, notTried
-		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set":
+		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level":
 			res.Status, res.Reason = lab.Failed, unsupported
 		case doc == nil:
 			res.Status, res.Reason = lab.Waiting, noCreature

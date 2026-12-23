@@ -33,8 +33,9 @@ function setup() {
   }
   const errors = []
   let latest = { steps: [], name }
-  const h = createHistory({ onCreature: (x) => (latest = x), onError: (e) => errors.push(e.message) })
-  return { api, h, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
+  let shown = 0
+  const h = createHistory({ onCreature: (x) => { latest = x; shown++ }, onError: (e) => errors.push(e.message) })
+  return { api, h, shown: () => shown, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
 }
 
 test('every action undoes and redoes to the same stack, with the same ids', async () => {
@@ -164,4 +165,46 @@ test('changing dice a few times is one step, which goes when they come back to w
   assert.deepEqual(params(), [['bonus', 1], ['set', '1d6+1']])
   await h.run(act.formula('/other', 'Claw', '1d6', () => '1d4'))
   assert.equal(params().length, 3)
+})
+
+test('level changes go into one step, except one that keeps the numbers after a Move', async () => {
+  const { h, act, steps } = setup()
+  const all = () => steps().map((s) => `${s.kind} ${s.params.by} ${s.params.mode}${s.params.auto ? ' auto' : ''}`)
+  const how = (want) => (by) => (want === 'move' && by > 9 ? { mode: 'keep', auto: true } : { mode: want })
+  await h.run(act.level(1, how('move')))
+  await h.run(act.add({ kind: 'template', params: {} }))
+  await h.run(act.level(2, how('move')))
+  assert.deepEqual(all(), ['level 3 move', 'template undefined undefined'])
+  await h.run(act.level(8, how('move')))
+  assert.equal(all()[0], 'level 11 keep auto')
+  await h.run(act.level(-8, how('move')))
+  assert.equal(all()[0], 'level 3 move')
+  await h.run(act.level(-1, how('keep'), true))
+  await h.run(act.level(3, how('keep'), true))
+  assert.deepEqual(all(), ['level 3 move', 'template undefined undefined', 'level 2 keep'])
+  await h.run(act.level(-2, how('keep')))
+  assert.equal(all().length, 2)
+  await h.run(act.level(-3, how('move')))
+  assert.equal(all().length, 1)
+  for (let i = 0; i < 5; i++) await h.undo()
+  assert.deepEqual(all(), ['level 11 keep auto', 'template undefined undefined'])
+})
+
+test('a mode chosen while the level is still saving goes to its step', async () => {
+  const { api, h, act, errors, now, steps, shown } = setup()
+  const mode = (m) => () => ({ mode: m })
+  // The level wasn't saved, so there is nothing to change, or to undo, or to say worked.
+  api.fail = true
+  h.run(act.level(1, mode('move')))
+  const before = now()
+  await h.run(act.levelMode(mode('keep')))
+  assert.deepEqual([errors, h.canUndo(), now(), shown()], [['offline'], false, before, 0])
+  api.fail = false
+  h.run(act.level(1, mode('move')))
+  await h.run(act.levelMode(mode('keep')))
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'keep' }])
+  await h.undo()
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'move' }])
+  await h.redo()
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'keep' }])
 })

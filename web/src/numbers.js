@@ -1,6 +1,6 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
-import { apply, proseSpan } from './engine.js'
+import { apply, calculatedLevel, levelInputs, proseSpan } from './engine.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
@@ -42,6 +42,24 @@ const damageName = ({ weapon, name, damage }, j) =>
   [weapon || name, damage[j].persistent && 'persistent', damage[j].splash && 'splash', damage[j].damage_type, 'damage'].filter(Boolean).join(' ')
 
 const speedName = ({ movement_type: type }) => (!type || type === 'walk' ? 'Speed' : `${type} Speed`)
+
+export const LEVEL = '/stat_block/creature_type/level'
+export const levelOf = (creature) => valueAt(creature, LEVEL)
+const inTables = (level) => level >= -1 && level <= 24 // GM Core's by-level tables
+
+// What a level change does to the numbers. saved is the level step's params, chosen the
+// GM's choice until there are some, under the level below the step, by its change.
+// { want: what the GM asked for, mode: what is so, noTable: the level without a table,
+//   if any, how(want)(by): the params for a change }. auto marks a Keep that the Lab
+// chose for want of a table, so that Move comes back with a level that has one.
+export function levelChoice(saved, chosen, under, by) {
+  const outside = (by) => [under, under + by].find((l) => !inTables(l))
+  const how = (want) => (by) => (want === 'move' && outside(by) !== undefined ? { mode: 'keep', auto: true } : { mode: want })
+  const want = saved ? (saved.auto ? 'move' : saved.mode) : chosen
+  return { want, mode: saved ? saved.mode : how(chosen)(by).mode, noTable: outside(by), how }
+}
+// The level a creature's numbers suggest, or null if it has none to go by.
+export const readLevel = (creature) => (Object.values(levelInputs(creature)).some((v) => v !== undefined) ? calculatedLevel(creature).level : null)
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')
@@ -127,6 +145,8 @@ export function parse(text) {
   return m && (m[1] && m[1] !== '+' ? 0 - Number(m[2]) : Number(m[2]))
 }
 
+export const targetOf = (s) => (s.kind === 'level' ? LEVEL : s.kind === 'template' ? null : s.params.target)
+
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what
 // they were. steps and rows are a replay's.
@@ -143,8 +163,8 @@ export function parts(base, steps, rows, target) {
     if (!rows[i].after) return
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]
     if (now === undefined || now === was) return
-    const own = s.kind !== 'template' && s.params.target === target
-    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.params.name || 'another change')
+    const own = targetOf(s) === target
+    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
 }

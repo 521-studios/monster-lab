@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
+import { LEVEL, alsoMoves, levelChoice, levelOf, readLevel, valueAt, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -152,4 +152,34 @@ test('says what else an attribute moves, and by how much', () => {
   const moves = Object.fromEntries(alsoMoves(wolf, '/stat_block/statistics/str', 2))
   assert.deepEqual(moves, { Athletics: 2, 'Jaws attack': 2, 'Jaws piercing damage': 2 })
   assert.deepEqual(alsoMoves(wolf, '/stat_block/defense/ac/value', 2), [])
+})
+
+test('a level step moves the numbers or keeps them, and is a part of its own', async () => {
+  const AC = '/stat_block/defense/ac/value'
+  const steps = [
+    { kind: 'bonus', params: { target: AC, name: 'AC', amount: 1, on: 'value' } },
+    { kind: 'level', params: { by: 2, mode: 'move' } },
+    { kind: 'level', params: { by: 1, mode: 'keep' } },
+  ].map((s, i) => ({ on: true, v: 1, id: `s${i}`, ...s }))
+  const r = await replay(raw, steps, null, new Map())
+  assert.deepEqual(r.rows.map((x) => levelOf(x.after)), [1, 3, 4])
+  assert.deepEqual(parts(r.base, steps, r.rows, LEVEL), [[1, 'as published'], [3, 'your changes']])
+  const [published, own, moved] = parts(r.base, steps, r.rows, AC)
+  assert.deepEqual([published, own, moved[1]], [[15, 'as published'], [1, 'your changes'], 'level change'])
+  assert.equal(valueAt(r.creature, AC), 16 + moved[0])
+  assert.ok(moved[0] > 0)
+  assert.equal(readLevel(tag({ name: 'Bare', stat_block: { creature_type: { level: 1 } } }, 'base')), null)
+})
+
+test('says what a level change does, and what the GM asked for', () => {
+  const pick = (...a) => { const { want, mode, noTable } = levelChoice(...a); return [want, mode, noTable] }
+  assert.deepEqual(pick(null, 'move', 5, 0), ['move', 'move', undefined])
+  assert.deepEqual(pick(null, 'move', 25, 0), ['move', 'keep', 25])
+  assert.deepEqual(pick({ by: 21, mode: 'keep', auto: true }, 'keep', 5, 21), ['move', 'keep', 26])
+  // Back in the tables with nothing saved since: the numbers are still kept, so it says so.
+  assert.deepEqual(pick({ by: -1, mode: 'keep', auto: true }, 'move', 24, -1), ['move', 'keep', undefined])
+  // A saved Move that a change under it took out of the tables: it isn't Keep until that is chosen.
+  assert.deepEqual(pick({ by: 1, mode: 'move' }, 'keep', 24, 1), ['move', 'move', 25])
+  const { how } = levelChoice(null, 'move', 24, 0)
+  assert.deepEqual([how('move')(1), how('move')(-1), how('keep')(1)], [{ mode: 'keep', auto: true }, { mode: 'move' }, { mode: 'keep' }])
 })

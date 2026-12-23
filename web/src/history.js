@@ -1,5 +1,6 @@
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
 // { do, undo }: async functions that each make one API call and return the creature.
+// A do with nothing to change returns nothing, and leaves no trace.
 // Calls run one at a time, in the order they were asked for.
 export function createHistory({ onCreature, onError, onChange = () => {} }) {
   const past = []
@@ -12,8 +13,10 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
       if (!work) return
       try {
         const c = await work.call()
-        settle(work.action)
-        onCreature(c)
+        if (c) {
+          settle(work.action)
+          onCreature(c)
+        }
       } catch (e) {
         // Another tab changed the steps under it, so it can never work:
         // drop it, or it blocks everything under it.
@@ -48,6 +51,9 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
     canRedo: () => future.length > 0,
   }
 }
+
+// The step that a change of level goes into.
+export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level')
 
 // The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
 // as last saved: an action asked for while another is saving must build on that, not
@@ -121,6 +127,35 @@ export function actions(api, id, latest) {
           else if (under(latest().steps) === to) action ??= this.remove(last)
           else action ??= this.edit(last, (params) => ({ ...params, value: to }))
           return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
+    // Changes the level by by. how(all) gives the mode for all of a step's change:
+    // its last level step keeps growing, so that a Move reads the numbers under it.
+    // stay adds to it only if it kept the numbers, so none of them moves now.
+    level(by, how, stay) {
+      let action
+      return {
+        do: () => {
+          const step = levelStep(latest().steps)
+          const all = by + (step?.params.by ?? 0)
+          if (!step || (stay && step.params.mode !== 'keep')) action ??= this.add({ kind: 'level', params: { by, ...how(by) } })
+          else if (all === 0) action ??= this.remove(step)
+          else action ??= this.edit(step, () => ({ by: all, ...how(all) }))
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
+    // Changes what the level step does, if there is one by then.
+    levelMode(how) {
+      let action
+      return {
+        do: async () => {
+          const step = levelStep(latest().steps)
+          if (step) action ??= this.edit(step, ({ by }) => ({ by, ...how(by) }))
+          return action?.do()
         },
         undo: () => action.undo(),
       }

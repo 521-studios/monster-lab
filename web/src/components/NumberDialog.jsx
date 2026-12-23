@@ -1,19 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
+import { LEVEL, alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
 const phone = () => window.matchMedia('(max-width: 819px)').matches
 
 // The number's button. Looked up each time: a change to the number can replace it.
-const anchor = () => document.querySelector('.sheet .Monster__edit[aria-expanded="true"]')
+const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit)[aria-expanded="true"]')
 
 const DICE = [4, 6, 8, 10, 12, 20]
 
 // Changes one number, or damage formula. Mounted per number. onChange(from, to) saves. settled
 // means nothing is being saved or worked out, so number.value is up to date; until
 // then, sent has the total last saved for a target, and outlives the dialog.
-// Closing it any way saves what was typed.
-export default function NumberDialog({ number, creature, base, steps, rows, sent, settled, onChange, onClose }) {
+// Closing it any way saves what was typed. children is more to choose, under the number.
+export default function NumberDialog({ number, creature, base, steps, rows, sent, settled, children, onChange, onClose }) {
   const [text, setText] = useState(null) // as typed, until the stat block shows it
   const root = useRef(null)
   const timer = useRef(null)
@@ -103,7 +103,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const made = parts(base, steps, rows, number.target)
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
-  const moves = alsoMoves(creature, number.target, own ? -own : by)
+  const moves = number.target === LEVEL ? [] : alsoMoves(creature, number.target, own ? -own : by) // a level's choice says what moves
   const unit = number.unit || ''
   const [dice, was] = [number.value, valueAt(base, number.target)].map((v) => (number.formula && v ? diceOf(v) : null))
   const die = number.formula && typed !== null && diceOf(typed).split('d')[1]
@@ -149,6 +149,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
           {changed && typeof made[0][0] === 'number' ? `, dice changed from ${was || 'none'}` : ''}
         </p>
         {stale ? <p>{stale.where.join(' and ')} still {stale.where.length > 1 ? 'say' : 'says'} DC {stale.dc}.</p> : null}
+        {children}
         {moves.length ? (
           <p className="mute">
             {own ? `Your ${signed(own)} also moves ` : `Each +${by} also moves `}

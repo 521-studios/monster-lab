@@ -4,11 +4,12 @@ import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsr
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { actions, createHistory } from '../history.js'
+import { actions, createHistory, levelStep } from '../history.js'
 import { replay, stepLabel } from '../replay.js'
-import { diceOf, difference, numberAt, shown as text, spanAt, valueUnder } from '../numbers.js'
+import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
+import LevelMode from './LevelMode.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
@@ -21,6 +22,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState(null) // the path of the number being changed
+  const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
   const [baseError, setBaseError] = useState(null)
@@ -131,12 +133,32 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
-  const number = finished && editing ? numberAt(block, editing) : null
-  const change = (n, from, to) => {
+  const level = shown ? levelOf(shown.creature) : undefined
+  const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level } : numberAt(block, editing)
+  const save = (action) => {
     setSaving((k) => k + 1)
-    const dice = n.formula && diceOf(from) !== diceOf(to)
-    history.run(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from))).finally(() => setSaving((k) => k - 1))
+    history.run(action).finally(() => setSaving((k) => k - 1))
   }
+  const change = (n, from, to) => {
+    if (n.target === LEVEL) {
+      setChosen(want)
+      return save(act.level(to - from, how(want)))
+    }
+    const dice = n.formula && diceOf(from) !== diceOf(to)
+    save(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from)))
+  }
+
+  const step = levelStep(creature.steps)
+  const stepAt = shown ? shown.steps.findIndex((s) => s.id === step?.id) : -1
+  const levelUnder = stepAt < 0 ? level : levelOf(shown.rows.slice(0, stepAt).findLast((r) => r.after)?.after ?? shown.base)
+  const { want, mode, noTable, how } = levelChoice(saving ? null : step?.params, chosen, levelUnder, step?.params.by ?? 0)
+  const choose = (to) => {
+    setChosen(to)
+    if (step || saving) save(act.levelMode(how(to))) // saving: there may be a step by the time it runs
+  }
+  // Many published creatures read a level off, so only a gap that the changes made is said.
+  const reads = shown ? readLevel(shown.creature) : null
+  const gap = reads !== null && Number.isInteger(level) && reads !== level && reads - level !== readLevel(shown.base) - levelOf(shown.base)
 
   return (
     <div className="lab">
@@ -199,7 +221,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 settled={settled}
                 onChange={(from, to) => change(number, from, to)}
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
-              />
+              >
+                {number.target === LEVEL ? <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} /> : null}
+              </NumberDialog>
             ) : null}
           </>
         ) : baseError ? (
@@ -213,10 +237,22 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
       <aside className="panel">
         {shown ? (
           <p className="level-line">
-            <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
+            {Number.isInteger(level) ? (
+              <button type="button" className="level-edit" aria-label={`Level ${minus(level)}, change`} aria-haspopup="dialog" aria-expanded={editing === LEVEL} onClick={() => { setSelected(null); setChosen(want); setEditing(LEVEL) }}>
+                Level {minus(level)}
+              </button>
+            ) : (
+              <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
+            )}
             <span className="mute">
               {base.name} is level {minus(creatureLevel(base) ?? '?')} in the book
             </span>
+          </p>
+        ) : null}
+        {gap ? (
+          <p className="reads">
+            Its numbers read as level {minus(reads)}.{' '}
+            <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
           </p>
         ) : null}
         <button type="button" className="primary" aria-expanded={adding} disabled={!base} onClick={() => setAdding(!adding)}>
