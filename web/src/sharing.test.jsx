@@ -18,12 +18,12 @@ test('offers what the creature allows', () => {
 
 test('names the books a licence credits', () => {
   const book = (name) => ({ name, text: '' })
-  const orc = { name: 'ORC Notice', license: 'ORC', sections: [{ name: 'Attribution', sections: [book('GM Core'), book('Monster Core')] }, { name: 'Attributing us', sections: [book('Pathfinder Open Reference')] }, book('Reserved Material')] }
+  const orc = { name: 'ORC Notice', license: 'Open RPG Creative license', sections: [{ name: 'Attribution', sections: [book('GM Core'), book('Monster Core')] }, { name: 'Attributing us', sections: [book('Pathfinder Open Reference')] }, book('Reserved Material')] }
   const ogl = { name: 'OGL 1.0a', license: 'OGL', sections: [book('Gamemastery Guide'), book('Bestiary')] }
   assert.deepEqual(booksIn(orc), ['GM Core', 'Monster Core'])
   assert.deepEqual(booksIn(ogl), ['Gamemastery Guide', 'Bestiary'])
   assert.deepEqual(booksIn({ ...orc, sections: [...orc.sections, ogl] }), ['GM Core', 'Monster Core', 'Gamemastery Guide', 'Bestiary'])
-  assert.deepEqual(licencesIn({ ...orc, sections: [...orc.sections, ogl] }), ['ORC', 'OGL'])
+  assert.deepEqual(licencesIn({ ...orc, sections: [...orc.sections, ogl] }), ['ORC License', 'OGL'])
   assert.deepEqual([booksIn(undefined), licencesIn(undefined)], [[], []])
 })
 

@@ -41,7 +41,7 @@ func (c *Creature) ShareAs(author string) error {
 		return invalid("author_name is shown to everyone, so it can't be an email address")
 	case c.Share != nil && c.Share.Hidden:
 		return ErrHidden
-	case c.Finished.Level == nil:
+	case c.Finished.Level == nil, c.Base == nil && !c.licensed(): // stored before it had a licence, and not caught up
 		return ErrNoBlock
 	}
 	for _, s := range c.Steps { // steps from before validate refused these
@@ -51,6 +51,13 @@ func (c *Creature) ShareAs(author string) error {
 	}
 	c.Share = &Share{On: true, Author: author}
 	return nil
+}
+
+func (c *Creature) licensed() bool {
+	var doc struct {
+		License json.RawMessage `json:"license"`
+	}
+	return json.Unmarshal(c.Finished.JSON, &doc) == nil && doc.License != nil
 }
 
 func (c *Creature) StopSharing() {
