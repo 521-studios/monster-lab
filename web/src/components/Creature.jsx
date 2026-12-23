@@ -8,13 +8,16 @@ import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
-import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
+import { rankOf, skillAt } from '../skills.js'
+import { LEVEL, creatureUnder, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
+import Rank from './Rank.jsx'
 import Sharing from './Sharing.jsx'
+import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
@@ -25,7 +28,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(null) // 'template' or 'skill'
   const [editing, setEditing] = useState(null) // the path of the number being changed
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
@@ -164,6 +167,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     save(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from)))
   }
 
+  const skill = number ? skillAt(block, number.target) : null
   const step = levelStep(creature.steps)
   const stepAt = shown ? shown.steps.findIndex((s) => s.id === step?.id) : -1
   const levelUnder = stepAt < 0 ? level : levelBelow(stepAt)
@@ -250,7 +254,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
-            {scratch ? <p className="mute">Skills, traits, abilities, spells and more Strikes can't be added yet.</p> : null}
+            {scratch ? <p className="mute">Traits, abilities, spells and more Strikes can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={number.target}
@@ -266,6 +270,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
+                {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
               </NumberDialog>
             ) : null}
           </>
@@ -296,16 +301,32 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
           </p>
         ) : null}
-        <button type="button" className="primary" aria-expanded={adding} disabled={!shown?.creature} onClick={() => setAdding(!adding)}>
-          Add a template
-        </button>
-        {adding ? (
+        <div className="row">
+          {['template', 'skill'].map((kind) => (
+            <button type="button" key={kind} className={kind === 'template' ? 'primary' : undefined} aria-expanded={adding === kind} disabled={!shown?.creature} onClick={() => setAdding(adding === kind ? null : kind)}>
+              Add a {kind}
+            </button>
+          ))}
+        </div>
+        {adding === 'skill' && shown?.creature ? (
+          <SkillPicker
+            creature={shown.creature}
+            onClose={() => setAdding(null)}
+            onPick={(params) => {
+              setAdding(null)
+              setSelected(null)
+              setEditing(`/stat_block/statistics/skills/${shown.creature.stat_block.statistics?.skills?.length ?? 0}/value`) // where it will be: its box opens then
+              save(act.add({ kind: 'training', params }))
+            }}
+          />
+        ) : null}
+        {adding === 'template' ? (
           <TemplatePicker
             edition={base ? base.edition : editionOf(creature.steps)}
             only={scratch}
-            onClose={() => setAdding(false)}
+            onClose={() => setAdding(null)}
             onPick={(t) => {
-              setAdding(false)
+              setAdding(null)
               setSelected(null)
               history.run(act.add({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } }))
             }}

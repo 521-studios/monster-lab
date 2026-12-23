@@ -1,8 +1,8 @@
-// GM Core's base road maps (p. 116), as the engine names them. The Gamemastery Guide's (p. 57) are the same. The start page has no
-// card for Skill Paragon until skills can be added.
+// GM Core's base road maps (p. 116), as the engine names them. The Gamemastery Guide's (p. 57) are the same.
 export const ROAD_MAPS = [
   ['brute', 'Brute', 'High Strength, Hit Points and damage; low Reflex and Perception'],
   ['soldier', 'Soldier', 'High AC, Fortitude, attack and damage'],
+  ['skill_paragon', 'Skill paragon', 'High Reflex; low Fortitude; add its skills yourself'],
   ['skirmisher', 'Skirmisher', 'High Dexterity and Reflex; low Fortitude'],
   ['sniper', 'Sniper', 'High ranged attack and damage; low Fortitude'],
   ['magical_striker', 'Magical striker', 'High attack and damage, with moderate spells'],

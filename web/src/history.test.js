@@ -230,3 +230,18 @@ test('a road map stays first, and the name follows it until the GM gives one', a
   await to('sniper')
   assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 Mudlark', 'sniper'])
 })
+
+test('a rank chosen several times in a row is one step, and goes when it comes to nothing', async () => {
+  const { h, act, steps } = setup()
+  const to = (rank, skill = 'Stealth') => h.run(act.rank(skill, rank, () => 'trained'))
+  await to('expert')
+  await to('master')
+  assert.deepEqual(steps().map((s) => s.params), [{ skill: 'Stealth', rank: 'master' }])
+  await to('expert', 'perception')
+  assert.equal(steps().length, 2)
+  await h.undo()
+  await to('trained')
+  assert.equal(steps().length, 0)
+  await h.undo()
+  assert.deepEqual(steps().map((s) => s.params.rank), ['master'])
+})

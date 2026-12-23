@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { parts } from './numbers.js'
 import { replay, stepLabel } from './replay.js'
+import { creatureUnder, numberAt, parts } from './numbers.js'
+import { numberOf, rankOf, skillAt, toAdd } from './skills.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
 const step = (n, on = true) => ({ kind: 'template', params: { game_id: n }, on })
@@ -106,4 +107,24 @@ test('builds a creature from a road map, and changes it', async () => {
   const bad = await replay(null, [road({ level: 25 }), bonus(AC, 2)], null, new Map())
   assert.ok(bad.rows[0].error.rule && bad.rows[1].waiting && bad.creature === null)
   assert.equal(stepLabel(road({ level: -1 })), 'Soldier road map, level −1')
+})
+
+test('adds a skill, and changes the rank of one it has', async () => {
+  const road = { id: '01R', kind: 'roadmap', v: 1, on: true, params: { road_map: 'skill_paragon', level: 3 } }
+  const train = (id, skill, rank) => ({ id, kind: 'training', v: 1, on: true, params: { skill, rank } })
+  const steps = [road, train('01A', 'Stealth', 'trained'), train('01B', 'stealth', 'expert'), train('01C', 'Baking', 'expert')]
+  const { rows, creature } = await replay(null, steps, null, new Map())
+  const [added, raised] = rows.slice(1).map((r) => r.after && numberOf(r.after, 'Stealth'))
+  assert.equal(raised, added + 2)
+  assert.ok(rows[3].error.rule)
+  const target = numberAt(creature, '/stat_block/statistics/skills/0/value').target
+  assert.deepEqual([skillAt(creature, target), rankOf(creature, 'Stealth')], ['Stealth', { rank: 'expert' }])
+  assert.deepEqual(parts(rows[0].after, steps.slice(1), rows.slice(1), target), [[added, 'as added'], [2, 'training']])
+  assert.deepEqual([rankOf(creature, 'perception'), rankOf(creature, 'Arcana')], [{ rank: 'expert', usual: true }, undefined])
+  assert.equal(stepLabel(steps[2]), 'Expert in Stealth')
+  assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
+
+  const names = (q) => toAdd(creature, q).map((s) => s.name)
+  assert.equal(names('').length, 15)
+  assert.deepEqual([names('steal'), names('stealth'), names('arc'), names('old  sailing'), names('Sailing Lore'), names('perception')], [['Steal Lore'], [], ['Arcana', 'Arc Lore'], ['Old Sailing Lore'], ['Sailing Lore'], []])
 })

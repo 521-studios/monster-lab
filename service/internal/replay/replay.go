@@ -1,6 +1,6 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API; bonus, set, level and roadmap to 521-engine. It can't apply the
+// to the rules API; bonus, set, level, training and roadmap to 521-engine. It can't apply the
 // others yet.
 //
 // While it's replayed, every list item in the creature has a lab_id, which later
@@ -21,7 +21,7 @@ import (
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 8
+const version = 9
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -121,7 +121,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			res.Status = lab.Off
 		case !done:
 			res.Status, res.Reason = lab.Pending, notTried
-		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level" && s.Kind != "roadmap":
+		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level" && s.Kind != "training" && s.Kind != "roadmap":
 			res.Status, res.Reason = lab.Failed, unsupported
 		case doc == nil && s.Kind != "roadmap":
 			res.Status, res.Reason = lab.Waiting, noCreature
