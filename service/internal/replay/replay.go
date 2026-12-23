@@ -1,6 +1,6 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API. The other kinds need 521-engine, which isn't built in yet.
+// to the rules API. The other kinds wait for 521-engine to be able to apply them.
 package replay
 
 import (

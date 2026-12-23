@@ -16,9 +16,9 @@ info:
     returns the whole creature. You only ever see your own; anyone else's is a 404.
 
     **The finished stat block** is `json`, with its `level`: the base with the steps
-    that are on applied in order. `results` says what became of each step. If the
+    that are on applied in order. `read_level` is the level its numbers read as. `results` says what became of each step. If the
     rules service is down, your change is still saved, `replay` is `pending`, and
-    `json` and `level` stay as they were before it; reading the creature tries again.
+    `json` and the levels stay as they were before it; reading the creature tries again.
 
     **Not here yet:** only `template` steps are applied. The other kinds are kept,
     with the result `failed`.
@@ -256,7 +256,7 @@ components:
         creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
     Creature:
       type: object
-      required: [id, owner, name, base, steps, updated, replay, results, level, json]
+      required: [id, owner, name, base, steps, updated, replay, results, level, read_level, json]
       properties:
         id: { type: string }
         owner: { type: string, description: The owner's `sub` }
@@ -264,10 +264,11 @@ components:
         base: { $ref: "#/components/schemas/Base" }
         steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
         updated: { type: string, format: date-time }
-        replay: { type: string, enum: [done, pending], description: "`pending`: the rules service was down, so `json` and `level` are behind the steps" }
+        replay: { type: string, enum: [done, pending], description: "`pending`: the rules service was down, so `json` and the levels are behind the steps" }
         replay_error: { type: string, description: "Why there is no block, or why it's behind" }
         results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }
         level: { type: [integer, "null"], description: The block's level }
+        read_level: { type: [integer, "null"], description: "The level the block's numbers read as, from 521-engine's formula. Advice only: nothing enforces it. Null if there are no numbers to read, or it could not be worked out." }
         json: { type: [object, "null"], description: "The finished creature, as a pfsrd2 entry with your name for it. Null if there is nothing to build on: no base, or a base that isn't published any more." }
     Result:
       type: object
