@@ -28,7 +28,8 @@ export function skillMarks({ before, after, patches }, block) {
     if (!was) return [{ op: 'add', path: `${SKILLS}/${i}`, value: s }]
     return Object.keys(s).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(was[k])).map((k) => ({ op: 'replace', path: `${SKILLS}/${i}/${k}`, value: s[k] }))
   })
-  const others = patches.applied_patches.map((g) => ({ ...g, operations: g.operations?.filter((o) => o.path !== SKILLS && !o.path?.startsWith(`${SKILLS}/`)) }))
+  // null when a template changed nothing, as when it's applied twice
+  const others = (patches.applied_patches || []).map((g) => ({ ...g, operations: g.operations?.filter((o) => o.path !== SKILLS && !o.path?.startsWith(`${SKILLS}/`)) }))
   return { ...patches, applied_patches: [...others, { change_category: 'skills', operations }] }
 }
 

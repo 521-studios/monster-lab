@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, needsChoice, optionName, picked, toggled } from './choices.js'
+import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
-const spells = { id: 's', selection: { action: 'replace' } }
+const spells = { id: 's', selection: { action: 'replace', constraint: 'air' } }
 
 test('an unanswered choice uses its default, and a saved answer wins', () => {
   assert.deepEqual(picked({}, mindless), [1])
@@ -32,4 +32,34 @@ test('ticking adds, takes away, and stops at the most allowed', () => {
   p = toggled(p, two, 0)
   assert.deepEqual(picked(p, two), [2])
   assert.deepEqual(picked(toggled({}, water, 1), water), [1])
+})
+
+test('a spell swap is saved, never insisted on, and clears when undone', () => {
+  const swap = [{ from: 'slow', replacement_game_id: 'g' }]
+  const p = answered({ name: 'Air' }, 's', { spell_swaps: swap })
+  assert.deepEqual(p, { name: 'Air', selections: [{ id: 's', spell_swaps: swap }] })
+  assert.deepEqual(pickedSwaps(p, spells), swap)
+  assert.equal(needsChoice({}, [spells]), false)
+  assert.deepEqual(answered(p, 's', { spell_swaps: [] }), { name: 'Air' })
+})
+
+test('spells are listed once per rank, cantrips apart, and one at two ranks is mixed', () => {
+  const list = (level, names, cantrips) => ({ level, cantrips, spells: names.map((name) => ({ name })) })
+  const creature = { stat_block: { offense: { offensive_actions: [
+    { name: 'Melee' },
+    { spells: { spell_list: [list(3, ['slow', 'fear']), list(1, ['fear', 'bane']), list(3, ['light'], true)] } },
+    { spells: { spell_list: [list(3, ['slow'])] } },
+  ] } } }
+  assert.deepEqual(spellsByRank(creature), [
+    { rank: 0, spells: [{ name: 'light', mixed: false }] },
+    { rank: 1, spells: [{ name: 'bane', mixed: false }, { name: 'fear', mixed: true }] },
+    { rank: 3, spells: [{ name: 'fear', mixed: true }, { name: 'slow', mixed: false }] },
+  ])
+  assert.deepEqual(spellsByRank({ stat_block: {} }), [])
+})
+
+test('a cantrip slot takes cantrips of any rank, and a ranked slot none', () => {
+  const found = [{ name: 'Gust', level: 1, attrs: { traits: ['Air'] } }, { name: 'Gale Blast', level: 1, attrs: { traits: ['Air', 'Cantrip'] } }]
+  assert.deepEqual(spellsFor(0, found).map((s) => s.name), ['Gale Blast'])
+  assert.deepEqual(spellsFor(1, found).map((s) => s.name), ['Gust'])
 })

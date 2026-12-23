@@ -13,8 +13,8 @@ const CHANGES = ['bonus', 'set', 'level', 'training', 'roadmap']
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
-// that only fails with the choices made in it has { error, choices, refused }: what it
-// asks for, so they can be made again, and whether the rules API said they're wrong.
+// that only fails with the choices made in it has { error, before, choices, refused }: what
+// it asks for, so they can be made again, and whether the rules API said they're wrong.
 // A step that fails is left out and the rest still run. cache is a Map the caller
 // keeps, so a change at step n only runs from n.
 export async function replay(base, steps, apply, cache) {
@@ -59,7 +59,7 @@ export async function replay(base, steps, apply, cache) {
       const { selections, ...params } = s.params
       // 500: the rules API can break on an answer instead of refusing it.
       const plain = [400, 500].includes(error.status) && selections ? await run({ ...s, params }).catch(() => null) : null
-      rows.push(plain ? { error, choices: plain.patches?.selections || [], refused: error.status === 400 } : { error })
+      rows.push(plain ? { error, before: creature, choices: plain.patches?.selections || [], refused: error.status === 400 } : { error })
     }
   }
   return { base: tagged, creature, rows }

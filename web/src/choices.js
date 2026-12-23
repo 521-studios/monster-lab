@@ -1,11 +1,12 @@
 // The choices a template asks for. /templates/apply lists them in patches.selections:
 // { id, selection: { description, min, max, options, action } }. An answer is
-// { id, option_indices } or { id, skill }, kept in the step's params.selections.
+// { id, option_indices }, { id, skill } or { id, spell_swaps }, kept in the step's params.selections.
 
-// 'options' or 'skill', or null for one the Lab can't ask yet (swapping spells,
-// naming a Lore, picking Strikes).
+// 'options', 'skill' or 'spells', or null for one the Lab can't ask yet (naming a
+// Lore, picking Strikes).
 export function choiceKind({ selection: s }) {
   if (s.action === 'choose_skill') return 'skill'
+  if (s.action === 'replace' && s.constraint) return 'spells' // the trait the new spells need
   return s.options?.length ? 'options' : null
 }
 
@@ -23,13 +24,15 @@ export function picked(params, { id, selection }) {
   return a ? a.option_indices || [] : selection.options.flatMap((o, i) => (o.default ? [i] : []))
 }
 
+export const pickedSwaps = (params, { id }) => answer(params, id)?.spell_swaps || []
+
 export const pickedSkill = (params, { id }) => answer(params, id)?.skill || ''
 
 // params with one choice answered. Nothing picked goes back to unanswered.
 export function answered(params, id, value) {
   const { selections = [], ...rest } = params
   const next = selections.filter((a) => a.id !== id)
-  if (value.skill || value.option_indices?.length) next.push({ id, ...value })
+  if (value.skill || value.option_indices?.length || value.spell_swaps?.length) next.push({ id, ...value })
   return next.length ? { ...rest, selections: next } : rest
 }
 
@@ -56,3 +59,33 @@ export function toggled(params, choice, i) {
   if (now.length >= choice.selection.max) return params
   return answered(params, choice.id, { option_indices: [...now, i].sort((a, b) => a - b) })
 }
+
+// The spells a creature can swap, by rank: [{ rank, spells: [{ name, mixed }] }], cantrips
+// first, as rank 0. A swap changes a spell everywhere it's listed, so the rules API
+// refuses one listed at several ranks: that one is mixed.
+export function spellsByRank(creature) {
+  const ranks = new Map()
+  const at = new Map() // spell name -> the ranks it's at
+  for (const { spells } of creature?.stat_block?.offense?.offensive_actions || [])
+    for (const list of spells?.spell_list || []) {
+      const rank = list.cantrips ? 0 : list.level
+      for (const { name } of list.spells || []) {
+        if (!ranks.has(rank)) ranks.set(rank, new Set())
+        ranks.get(rank).add(name)
+        at.set(name, (at.get(name) || new Set()).add(rank))
+      }
+    }
+  return [...ranks]
+    .sort(([a], [b]) => a - b)
+    .map(([rank, names]) => ({ rank, spells: [...names].sort().map((name) => ({ name, mixed: at.get(name).size > 1 })) }))
+}
+
+export const nth = (n) => `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th'}` // ranks stop at 10
+export const rankName = (rank) => (rank ? `Rank ${rank}` : 'Cantrips')
+
+// A found spell's rank, as spellsByRank has it. A cantrip has a rank of its own in the data.
+export const rankOfSpell = (s) => (s?.attrs?.traits?.includes('Cantrip') ? 0 : s?.level)
+
+// The found spells that can go in a slot of this rank.
+export const spellsFor = (rank, found) =>
+  found.filter((s) => rankOfSpell(s) === rank).sort((a, b) => a.name.localeCompare(b.name))
