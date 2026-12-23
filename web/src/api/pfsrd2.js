@@ -26,7 +26,7 @@ export const pfsrd2 = {
 
   // The creature with one template applied, and the patches that did it.
   async applyTemplate(creature, step) {
-    const body = JSON.stringify({ creature, template_game_id: step.template_game_id, selections: step.selections })
+    const body = JSON.stringify({ creature, template_game_id: step.template_game_id, template_version: step.template_version, selections: step.selections })
     const headers = { ...buildHeaders(null, { json: true }), 'x-amz-content-sha256': await bodyHash(body) }
     const res = await fetch(`${config.apiBase}/api/pfsrd2/templates/apply`, { method: 'POST', headers, body })
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null))

@@ -20,6 +20,7 @@ test('applies the steps that are on, in order, each on the last result', async (
   assert.deepEqual(r.creature.log, ['a', 'c'])
   assert.deepEqual(r.rows.map((x) => Boolean(x.skipped)), [false, true, true, false])
   assert.deepEqual(r.rows[3].before.log, ['a'])
+  assert.equal(r.rows[0].patches, 'a')
 })
 
 test('a change at step n runs again only from n', async () => {

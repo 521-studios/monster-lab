@@ -6,6 +6,7 @@ import { actions, createHistory } from './history.js'
 function setup() {
   let steps = []
   let n = 0
+  let name = ''
   const c = () => ({ steps: structuredClone(steps) })
   const api = {
     fail: false,
@@ -20,31 +21,49 @@ function setup() {
       steps.splice(index ?? i, 0, { ...s, ...(on === undefined ? {} : { on }) })
       return c()
     },
+    async rename(_, to) {
+      name = to
+      return c()
+    },
     async removeStep(_, id) {
+      if (!steps.some((s) => s.id === id)) throw Object.assign(new Error('gone'), { status: 404 })
       steps = steps.filter((s) => s.id !== id)
       return c()
     },
   }
   const errors = []
   const h = createHistory({ onCreature: () => {}, onError: (e) => errors.push(e.message) })
-  return { api, h, act: actions(api, 'x'), errors, now: () => steps.map((s) => s.id + (s.on ? '' : '-')).join(' '), steps: () => steps }
+  return { api, h, act: actions(api, 'x'), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-')), name].filter(Boolean).join(' '), steps: () => steps }
 }
 
 test('every action undoes and redoes to the same stack, with the same ids', async () => {
   const { h, act, now, steps } = setup()
   for (const k of ['a', 'b', 'c']) await h.run(act.add({ kind: k }))
   assert.equal(now(), 's1 s2 s3')
-  await h.run(act.move(steps()[2], 2, 0))
-  await h.run(act.toggle(steps()[1]))
-  await h.run(act.remove(steps()[1], 1))
-  assert.equal(now(), 's3 s2')
-  await h.undo()
-  assert.equal(now(), 's3 s1- s2') // back in its place, still off
-  for (let i = 0; i < 5; i++) await h.undo()
-  assert.equal(now(), '')
+  // [the action, the stack after it]
+  const did = [
+    [() => act.move(steps()[2], 2, 0), 's3 s1 s2'],
+    [() => act.toggle(steps()[1]), 's3 s1- s2'],
+    [() => act.remove(steps()[1], 1), 's3 s2'],
+    [() => act.rename('Old', 'New'), 's3 s2 New'],
+  ]
+  const states = ['s1 s2 s3']
+  for (const [make, after] of did) {
+    await h.run(make())
+    assert.equal(now(), after)
+    states.push(after)
+  }
+  for (const s of states.slice(0, -1).reverse()) {
+    await h.undo()
+    assert.equal(now().replace(' Old', ''), s)
+  }
+  for (const s of states.slice(1)) {
+    await h.redo()
+    assert.equal(now().replace(' Old', ''), s)
+  }
+  for (let i = 0; i < 7; i++) await h.undo()
+  assert.equal(now(), 'Old')
   assert.equal(h.canUndo(), false)
-  for (let i = 0; i < 6; i++) await h.redo()
-  assert.equal(now(), 's3 s2')
 })
 
 test('actions asked for at once run in order, and a new one drops the redos', async () => {
@@ -66,4 +85,15 @@ test("an action that fails isn't kept to undo, and the next one still runs", asy
   api.fail = false
   await h.run(act.add({ kind: 'b' }))
   assert.equal(now(), 's1')
+})
+
+test('an undo that can never work is dropped, and the ones under it still work', async () => {
+  const { api, h, act, now, errors } = setup()
+  await h.run(act.add({ kind: 'a' }))
+  await h.run(act.add({ kind: 'b' }))
+  await api.removeStep('x', 's2') // in another tab
+  await h.undo()
+  assert.deepEqual(errors, ['gone'])
+  await h.undo()
+  assert.equal(now(), '')
 })

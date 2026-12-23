@@ -23,6 +23,7 @@ async function boot() {
       back = (await completeLogin()).state || ''
     } catch (e) {
       if (!isNoSession(e)) throw e
+      back = e.state || '' // keep the creature's link for after they sign in
     } finally {
       window.history.replaceState({}, '', `/${back}`)
     }
@@ -40,6 +41,8 @@ export default function App() {
   const [creatures, setCreatures] = useState(null)
   const [id, setId] = useState(idInURL)
   const [error, setError] = useState(null)
+  const [listError, setListError] = useState(null)
+  const [listTry, setListTry] = useState(0)
   const [actions, setActions] = useState(null) // where the open creature puts its title bar buttons
   const booted = useRef(false)
 
@@ -68,10 +71,21 @@ export default function App() {
 
   const sub = user?.profile?.sub
   useEffect(() => {
-    if (!sub) return setCreatures(null)
-    userinfoEmail(user.access_token).then(setEmail, () => {})
-    lab.list().then(setCreatures, (e) => setError(`Couldn't load your creatures: ${errorMessage(e)}`))
-  }, [sub])
+    setCreatures(null)
+    setEmail(null)
+    setListError(null)
+    if (!sub) return
+    let alive = true
+    userinfoEmail(user.access_token).then((e) => alive && setEmail(e), () => {}) // the menu does without it
+    lab.list().then(
+      // Keep one made while this loaded.
+      (l) => alive && setCreatures((had) => [...(had || []).filter((c) => !l.some((x) => x.id === c.id)), ...l]),
+      (e) => alive && setListError(`Couldn't load your creatures: ${errorMessage(e)}`),
+    )
+    return () => {
+      alive = false
+    }
+  }, [sub, listTry])
 
   const open = (next) => {
     if (next !== idInURL()) window.history.pushState({}, '', next ? `/?c=${encodeURIComponent(next)}` : '/')
@@ -104,6 +118,11 @@ export default function App() {
         </div>
       ) : null}
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
+      {listError ? (
+        <p className="error page-note" role="alert">
+          {listError} <button type="button" onClick={() => setListTry(listTry + 1)}>Try again</button>
+        </p>
+      ) : null}
       {user === undefined ? (
         <p className="page-note mute">Loading…</p>
       ) : !user ? (
@@ -117,7 +136,7 @@ export default function App() {
         <main className="columns">
           <nav className="panel" aria-label="Your creatures">
             <h2>Creatures</h2>
-            {creatures ? list : <p className="mute">Loading…</p>}
+            {creatures || listError ? list : <p className="mute">Loading…</p>}
           </nav>
           {id ? <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l.filter((c) => c.id !== gone)); open(null) }} /> : <Start onCreate={create} />}
         </main>

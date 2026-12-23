@@ -5,7 +5,7 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
-import { replay } from '../replay.js'
+import { replay, stepLabel } from '../replay.js'
 import Changes from './Changes.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
@@ -19,6 +19,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState(null)
+  const [baseError, setBaseError] = useState(null)
+  const [fails, setFails] = useState(0) // failed saves: each resets the name field to what is saved
+  const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const cache = useRef(new Map())
   const changed = useRef(onChanged)
@@ -34,8 +37,14 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           changed.current(c)
         },
         onError: async (e) => {
-          setError(`That wasn't saved: ${errorMessage(e)}`)
-          await lab.get(id).then(setCreature, () => {}) // show what is saved
+          // No status: the reply was lost, so it may have been saved.
+          const what = e.status ? `That wasn't saved: ${errorMessage(e)}.` : "The connection dropped, so that may not be saved."
+          const now = await lab.get(id).then(
+            (c) => (setCreature(c), 'This is what is saved.'),
+            () => "Couldn't reload it either, so what you see may be out of date.",
+          )
+          setError(`${what} ${now}`)
+          setFails((n) => n + 1)
         },
         onChange: () => redraw((n) => n + 1),
       }),
@@ -46,17 +55,26 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
     let alive = true
     lab
       .get(id)
-      .then(async (c) => {
-        const b = c.base && (await pfsrd2.entry(c.base.game_id, c.base.version))
-        if (!alive) return
-        setBase(b)
-        setCreature(c)
-      })
+      .then((c) => alive && setCreature(c))
       .catch((e) => alive && setError(e.status === 404 ? "This creature doesn't exist, or it isn't yours." : `Couldn't open it: ${errorMessage(e)}`))
     return () => {
       alive = false
     }
   }, [id])
+
+  const from = creature?.base
+  useEffect(() => {
+    if (!from) return
+    let alive = true
+    setBaseError(null)
+    pfsrd2.entry(from.game_id, from.version).then(
+      (b) => alive && setBase(b),
+      (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
+    )
+    return () => {
+      alive = false
+    }
+  }, [from?.game_id, from?.version, tries])
 
   useEffect(() => {
     if (!base || !creature) return
@@ -65,11 +83,11 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
     return () => {
       alive = false
     }
-  }, [base, creature?.steps])
+  }, [base, creature?.steps, tries])
 
   useEffect(() => {
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input, textarea')) return
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox]), textarea')) return
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
     }
@@ -85,6 +103,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.template_name } })))
   const block = row?.after || shown?.creature
+  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error).map(stepLabel) : []
+  const again = <button type="button" onClick={() => setTries(tries + 1)}>Try again</button>
   const waiting = shown?.steps !== creature.steps
 
   return (
@@ -98,7 +118,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           titleActions,
         )}
       <div className="sheet-side">
-        <NameField key={creature.name} name={creature.name} onRename={(to) => history.run(act.rename(creature.name, to))} />
+        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(creature.name, to))} />
         {error ? <p className="error" role="alert">{error}</p> : null}
         {!creature.base ? (
           <p>This creature was started from scratch. The Lab can't show those yet.</p>
@@ -110,10 +130,19 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
               </p>
             ) : null}
+            {failed.length ? (
+              <p className="notice" role="alert">
+                Shown without the {failed.join(' and the ')}, which couldn't be applied. {again}
+              </p>
+            ) : null}
             <div className="sheet" aria-busy={waiting}>
               <CreatureStatBlock data={{ ...block, name: creature.name }} patches={patches} />
             </div>
           </>
+        ) : baseError ? (
+          <p className="error" role="alert">
+            {baseError} {again}
+          </p>
         ) : (
           <p className="mute">Loading the stat block…</p>
         )}
@@ -151,7 +180,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           onMove={(s, from, to) => history.run(act.move(s, from, to))}
           onRemove={(s, i) => history.run(act.remove(s, i))}
         />
-        <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
+        <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>
     </div>
   )

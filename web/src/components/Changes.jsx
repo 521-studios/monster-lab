@@ -6,7 +6,7 @@ import { stepLabel } from '../replay.js'
 function effect(step, row) {
   if (!step.on) return 'off'
   if (!row) return '…'
-  if (row.error) return 'waiting'
+  if (row.error) return 'not applied'
   if (row.skipped) return 'not shown yet'
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
@@ -37,7 +37,7 @@ export default function Changes({ steps, rows, baseName, selected, onSelect, onT
               </button>
               {s.id === selected ? (
                 <div className="step-more">
-                  {rows?.[i]?.error ? <p>It can't be applied here, so it's left out for now: {errorMessage(rows[i].error)}</p> : null}
+                  {rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
                   {rows?.[i]?.patches?.selections?.length ? (
                     <>

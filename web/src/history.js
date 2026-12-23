@@ -15,6 +15,9 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
         settle(work.action)
         onCreature(c)
       } catch (e) {
+        // Its step is gone or back already (another tab), so it can never work:
+        // drop it, or it blocks everything under it.
+        if (e.status === 404 || e.body?.error === 'step_exists') work.drop?.()
         await onError(e)
       }
       onChange()
@@ -33,12 +36,12 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
       ),
     undo: () =>
       enqueue(
-        () => past.length && { action: past.at(-1), call: past.at(-1).undo },
+        () => past.length && { action: past.at(-1), call: past.at(-1).undo, drop: () => past.pop() },
         (a) => future.push(past.pop() && a),
       ),
     redo: () =>
       enqueue(
-        () => future.length && { action: future.at(-1), call: future.at(-1).do },
+        () => future.length && { action: future.at(-1), call: future.at(-1).do, drop: () => future.pop() },
         (a) => past.push(future.pop() && a),
       ),
     canUndo: () => past.length > 0,
