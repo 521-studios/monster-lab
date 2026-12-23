@@ -193,7 +193,9 @@ export function actions(api, id, latest) {
           try {
             return await name.do()
           } catch (e) {
-            await edit.undo().catch(() => {}) // both or neither
+            // Both or neither. The name too: it may have saved and only the reply been lost.
+            await name.undo().catch(() => {})
+            await edit.undo().catch(() => {})
             throw e
           }
         },
