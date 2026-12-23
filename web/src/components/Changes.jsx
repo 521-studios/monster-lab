@@ -1,0 +1,68 @@
+import { Markdown, creatureLevel } from '@521studios/pfsrd2-display'
+import { errorMessage } from '../api/errors.js'
+import { stepLabel } from '../replay.js'
+
+// What a step did, in a word or two for its row.
+function effect(step, row) {
+  if (!step.on) return 'off'
+  if (!row) return '…'
+  if (row.error) return 'waiting'
+  if (row.skipped) return 'not shown yet'
+  const d = creatureLevel(row.after) - creatureLevel(row.before)
+  return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
+}
+
+// The change stack, newest first. rows is the replay's, or null while it runs.
+export default function Changes({ steps, rows, baseName, selected, onSelect, onToggle, onMove, onRemove }) {
+  const off = steps.filter((s) => !s.on).length
+  return (
+    <section className="changes">
+      <h2>
+        {steps.length} {steps.length === 1 ? 'change' : 'changes'}
+        {off ? `, ${off} off` : ''}
+      </h2>
+      <p className="mute">
+        {steps.length ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Add a template to change this creature.'}
+      </p>
+      <ol reversed>
+        {steps
+          .map((s, i) => (
+            <li key={s.id} className={`${s.on ? '' : 'off'} ${s.id === selected ? 'selected' : ''}`}>
+              <label className="tick">
+                <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
+              </label>
+              <button type="button" className="step" aria-expanded={s.id === selected} onClick={() => onSelect(s.id)}>
+                <span className="step-name">{stepLabel(s)}</span>
+                <span className="effect">{effect(s, rows?.[i])}</span>
+              </button>
+              {s.id === selected ? (
+                <div className="step-more">
+                  {rows?.[i]?.error ? <p>It can't be applied here, so it's left out for now: {errorMessage(rows[i].error)}</p> : null}
+                  {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
+                  {rows?.[i]?.patches?.selections?.length ? (
+                    <>
+                      <p>This template leaves choices to you. You can't make them here yet, so it uses the default answer, or none:</p>
+                      <ul>
+                        {rows[i].patches.selections.map((c) => (
+                          <li key={c.id}>
+                            <Markdown text={c.selection.description.replace(/^- /, '')} />
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  <div className="row">
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, i, i + 1)}>Apply later</button>
+                    <button type="button" disabled={i === 0} onClick={() => onMove(s, i, i - 1)}>Apply earlier</button>
+                    <button type="button" onClick={() => onRemove(s, i)}>Delete</button>
+                  </div>
+                </div>
+              ) : null}
+            </li>
+          ))
+          .reverse()}
+      </ol>
+      {baseName ? <p className="base">Started from {baseName}</p> : null}
+    </section>
+  )
+}

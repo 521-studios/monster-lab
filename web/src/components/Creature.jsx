@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
+import { lab } from '../api/lab.js'
+import { pfsrd2 } from '../api/pfsrd2.js'
+import { errorMessage } from '../api/errors.js'
+import { actions, createHistory } from '../history.js'
+import { replay } from '../replay.js'
+import Changes from './Changes.jsx'
+import TemplatePicker from './TemplatePicker.jsx'
+
+const minus = (n) => String(n).replace('-', '−')
+
+// One creature: its stat block with the changes beside it. Mounted per creature.
+export default function Creature({ id, titleActions, onChanged, onDeleted }) {
+  const [creature, setCreature] = useState(null)
+  const [base, setBase] = useState(null)
+  const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
+  const [selected, setSelected] = useState(null) // a step's id
+  const [adding, setAdding] = useState(false)
+  const [error, setError] = useState(null)
+  const [, redraw] = useState(0)
+  const cache = useRef(new Map())
+  const changed = useRef(onChanged)
+  changed.current = onChanged
+
+  const act = useMemo(() => actions(lab, id), [id])
+  const history = useMemo(
+    () =>
+      createHistory({
+        onCreature: (c) => {
+          setCreature(c)
+          setError(null)
+          changed.current(c)
+        },
+        onError: async (e) => {
+          setError(`That wasn't saved: ${errorMessage(e)}`)
+          await lab.get(id).then(setCreature, () => {}) // show what is saved
+        },
+        onChange: () => redraw((n) => n + 1),
+      }),
+    [id],
+  )
+
+  useEffect(() => {
+    let alive = true
+    lab
+      .get(id)
+      .then(async (c) => {
+        const b = c.base && (await pfsrd2.entry(c.base.game_id, c.base.version))
+        if (!alive) return
+        setBase(b)
+        setCreature(c)
+      })
+      .catch((e) => alive && setError(e.status === 404 ? "This creature doesn't exist, or it isn't yours." : `Couldn't open it: ${errorMessage(e)}`))
+    return () => {
+      alive = false
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!base || !creature) return
+    let alive = true
+    replay(base, creature.steps, pfsrd2.applyTemplate, cache.current).then((r) => alive && setShown({ ...r, steps: creature.steps }))
+    return () => {
+      alive = false
+    }
+  }, [base, creature?.steps])
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input, textarea')) return
+      e.preventDefault()
+      e.shiftKey ? history.redo() : history.undo()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [history])
+
+  if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
+
+  // Choosing a step shows the creature just after it, with only its changes marked.
+  const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
+  const row = at >= 0 ? shown.rows[at] : null
+  const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
+  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.template_name } })))
+  const block = row?.after || shown?.creature
+  const waiting = shown?.steps !== creature.steps
+
+  return (
+    <div className="lab">
+      {titleActions &&
+        createPortal(
+          <>
+            <button type="button" disabled={!history.canUndo()} onClick={history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+            <button type="button" disabled={!history.canRedo()} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+          </>,
+          titleActions,
+        )}
+      <div className="sheet-side">
+        <NameField key={creature.name} name={creature.name} onRename={(to) => history.run(act.rename(creature.name, to))} />
+        {error ? <p className="error" role="alert">{error}</p> : null}
+        {!creature.base ? (
+          <p>This creature was started from scratch. The Lab can't show those yet.</p>
+        ) : block ? (
+          <>
+            {row?.after ? (
+              <p className="notice">
+                Just after the {shown.steps[at].template_name} template.{' '}
+                <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
+              </p>
+            ) : null}
+            <div className="sheet" aria-busy={waiting}>
+              <CreatureStatBlock data={{ ...block, name: creature.name }} patches={patches} />
+            </div>
+          </>
+        ) : (
+          <p className="mute">Loading the stat block…</p>
+        )}
+      </div>
+      <aside className="panel">
+        {shown ? (
+          <p className="level-line">
+            <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
+            <span className="mute">
+              {base.name} is level {minus(creatureLevel(base) ?? '?')} in the book
+            </span>
+          </p>
+        ) : null}
+        <button type="button" className="primary" aria-expanded={adding} disabled={!base} onClick={() => setAdding(!adding)}>
+          Add a template
+        </button>
+        {adding ? (
+          <TemplatePicker
+            edition={base.edition}
+            onClose={() => setAdding(false)}
+            onPick={(t) => {
+              setAdding(false)
+              setSelected(null)
+              history.run(act.add({ kind: 'template', template_game_id: t.game_id, template_name: t.name, template_version: t.current_schema_version }))
+            }}
+          />
+        ) : null}
+        <Changes
+          steps={creature.steps}
+          rows={waiting ? null : shown.rows}
+          baseName={base?.name}
+          selected={selected}
+          onSelect={(s) => setSelected(s === selected ? null : s)}
+          onToggle={(s) => history.run(act.toggle(s))}
+          onMove={(s, from, to) => history.run(act.move(s, from, to))}
+          onRemove={(s, i) => history.run(act.remove(s, i))}
+        />
+        <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
+      </aside>
+    </div>
+  )
+}
+
+// Saves on Enter or when you leave the field. A blank name goes back to the old one.
+function NameField({ name, onRename }) {
+  const [value, setValue] = useState(name)
+  const save = () => {
+    const to = value.trim()
+    if (!to) setValue(name)
+    else if (to !== name) onRename(to)
+  }
+  return (
+    <label className="name-field">
+      <span>Name</span>
+      <input value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+    </label>
+  )
+}
+
+function DeleteCreature({ name, onDelete }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) return <button type="button" className="quiet" onClick={() => setAsking(true)}>Delete this creature</button>
+  return (
+    <div className="notice" role="group" aria-label="Delete this creature">
+      <p>Delete {name}? This can't be undone.</p>
+      <div className="row">
+        <button type="button" className="danger" onClick={onDelete}>Delete it</button>
+        <button type="button" autoFocus onClick={() => setAsking(false)}>Keep it</button>
+      </div>
+    </div>
+  )
+}
