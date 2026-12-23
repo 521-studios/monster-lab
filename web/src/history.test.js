@@ -43,10 +43,10 @@ test('every action undoes and redoes to the same stack, with the same ids', asyn
   assert.equal(now(), 's1 s2 s3')
   // [the action, the stack after it]
   const did = [
-    [() => act.move(steps()[2], 2, 0), 's3 s1 s2'],
+    [() => act.move(steps()[2], -2), 's3 s1 s2'],
     [() => act.toggle(steps()[1]), 's3 s1- s2'],
     [() => act.edit(steps()[2], () => ({ x: '=5' })), 's3 s1- s2=5'],
-    [() => act.remove(steps()[1], 1), 's3 s2=5'],
+    [() => act.remove(steps()[1]), 's3 s2=5'],
     [() => act.rename('New'), 's3 s2=5 New'],
   ]
   const states = ['s1 s2 s3']
@@ -109,4 +109,9 @@ test('two edits asked for before the first is saved both land, and undo one at a
   assert.equal(now(), 's1+1+2')
   await h.undo()
   assert.equal(now(), 's1+1')
+  // Deleting straight after an edit: undo brings the step back with the edit.
+  h.run(act.edit(step, (p) => ({ x: p.x + '+3' })))
+  await h.run(act.remove(step))
+  await h.undo()
+  assert.equal(now(), 's1+1+3')
 })

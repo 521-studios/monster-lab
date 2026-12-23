@@ -188,8 +188,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           choicesOf={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]?.patches?.selections || []}
           onEdit={(s, change) => history.run(act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}
-          onMove={(s, from, to) => history.run(act.move(s, from, to))}
-          onRemove={(s, i) => history.run(act.remove(s, i))}
+          onMove={(s, by) => history.run(act.move(s, by))}
+          onRemove={(s) => history.run(act.remove(s))}
         />
         <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>

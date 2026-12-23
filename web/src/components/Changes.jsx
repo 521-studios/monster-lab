@@ -58,9 +58,9 @@ export default function Changes({ steps, rows, baseName, selected, choicesOf, on
                     <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>
                   ) : null}
                   <div className="row">
-                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, i, i + 1)}>Apply later</button>
-                    <button type="button" disabled={i === 0} onClick={() => onMove(s, i, i - 1)}>Apply earlier</button>
-                    <button type="button" onClick={() => onRemove(s, i)}>Delete</button>
+                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, 1)}>Apply later</button>
+                    <button type="button" disabled={i === 0} onClick={() => onMove(s, -1)}>Apply earlier</button>
+                    <button type="button" onClick={() => onRemove(s)}>Delete</button>
                   </div>
                 </div>
               ) : null}
