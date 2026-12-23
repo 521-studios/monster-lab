@@ -4,6 +4,7 @@ import { isNoSession } from './auth/sso.js'
 import { setTokenProvider } from './api/token.js'
 import { lab } from './api/lab.js'
 import { errorMessage } from './api/errors.js'
+import { focusTitle } from './focus.js'
 import BrandBand from './components/BrandBand.jsx'
 import Creature from './components/Creature.jsx'
 import CreatureList from './components/CreatureList.jsx'
@@ -160,7 +161,7 @@ export default function App() {
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
       {listError ? (
         <p className="error page-note" role="alert">
-          {listError} <button type="button" onClick={() => setListTry(listTry + 1)}>Try again</button>
+          {listError} <button type="button" onClick={() => { focusTitle(); setListTry(listTry + 1) }}>Try again</button>
         </p>
       ) : null}
       {user === undefined ? (
@@ -190,7 +191,7 @@ export default function App() {
             <div className="alone">
               {reportsError ? (
                 <p className="error" role="alert">
-                  {reportsError} <button type="button" onClick={loadReports}>Try again</button>
+                  {reportsError} <button type="button" onClick={() => { focusTitle(); loadReports() }}>Try again</button>
                 </p>
               ) : null}
               {reports ? <Reports creatures={reports} onChange={loadReports} onOpen={openShared} /> : reportsError ? null : <p className="mute">{reports === null ? 'Only an admin can see reports.' : 'Loading…'}</p>}

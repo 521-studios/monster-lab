@@ -7,7 +7,7 @@ export default function LevelMode({ mode, noTable, reads, onChoose }) {
   const none = noTable !== undefined
   const option = (value, label) => (
     <label>
-      <input type="radio" name="level-mode" checked={mode === value} disabled={value === 'move' && none} onChange={() => onChoose(value)} />
+      <input type="radio" name="level-mode" checked={mode === value} disabled={value === 'move' && none} aria-describedby={value === 'move' && none ? 'no-table' : undefined} onChange={() => onChoose(value)} />
       {label}
     </label>
   )
@@ -15,7 +15,7 @@ export default function LevelMode({ mode, noTable, reads, onChoose }) {
     <fieldset className="level-mode">
       <legend>Its numbers</legend>
       {option('move', 'Move its numbers to match')}
-      <p className="mute" role="status">
+      <p id="no-table" className="mute" role="status">
         {none ? `No book table for level ${minus(noTable)}; ${mode === 'move' ? 'keep the numbers to change the level' : 'numbers kept'}` : ''}
       </p>
       {option('keep', 'Keep its numbers as they are')}

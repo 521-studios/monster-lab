@@ -27,7 +27,7 @@ export async function replay(base, steps, apply, cache) {
       return { ...r, creature: tag(r.creature, s.id) }
     }
     const r = applyChange(creature, s)
-    if (r.status === 'failed') throw new Error(r.reason)
+    if (r.status === 'failed') throw Object.assign(new Error(r.reason), { rule: true })
     return r
   }
   const run = (s) => {
@@ -65,6 +65,9 @@ function nameOf(target) {
   const name = (item || target.split('/').filter((k) => k && k !== 'value').at(-1) || target).replace(/[-_]/g, ' ')
   return name.length < 3 ? name.toUpperCase() : name[0].toUpperCase() + name.slice(1) // AC, HP
 }
+
+// Whether the rules said no to a step, so that trying again can't help.
+export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 
 export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`

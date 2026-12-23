@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LEVEL, alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
+import { LEVEL, alsoMoves, alsoSays, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
 const phone = () => window.matchMedia('(max-width: 819px)').matches
@@ -104,6 +104,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
   const moves = number.target === LEVEL ? [] : alsoMoves(creature, number.target, own ? -own : by) // a level's choice says what moves
+  const says = alsoSays(creature, number.target, own ? -own : by)
   const unit = number.unit || ''
   const [dice, was] = [number.value, valueAt(base, number.target)].map((v) => (number.formula && v ? diceOf(v) : null))
   const die = number.formula && typed !== null && diceOf(typed).split('d')[1]
@@ -149,6 +150,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
           {changed && typeof made[0][0] === 'number' ? `, dice changed from ${was || 'none'}` : ''}
         </p>
         {stale ? <p>{stale.where.join(' and ')} still {stale.where.length > 1 ? 'say' : 'says'} DC {stale.dc}.</p> : null}
+        {says.length ? <p className="mute">Also changes: {says.join(', ')}</p> : null}
         {children}
         {moves.length ? (
           <p className="mute">
