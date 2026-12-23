@@ -1,5 +1,6 @@
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
 // { do, undo }: async functions that each make one API call and return the creature.
+// A do with nothing to change returns nothing, and leaves no trace.
 // Calls run one at a time, in the order they were asked for.
 export function createHistory({ onCreature, onError, onChange = () => {} }) {
   const past = []
@@ -12,8 +13,10 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
       if (!work) return
       try {
         const c = await work.call()
-        settle(work.action)
-        onCreature(c)
+        if (c) {
+          settle(work.action)
+          onCreature(c)
+        }
       } catch (e) {
         // Another tab changed the steps under it, so it can never work:
         // drop it, or it blocks everything under it.
@@ -152,9 +155,9 @@ export function actions(api, id, latest) {
         do: async () => {
           const step = levelStep(latest().steps)
           if (step) action ??= this.edit(step, ({ by }) => ({ by, ...how(by) }))
-          return action ? action.do() : latest()
+          return action?.do()
         },
-        undo: async () => (action ? action.undo() : latest()),
+        undo: () => action.undo(),
       }
     },
     // by is 1 for one place later, -1 for one earlier.

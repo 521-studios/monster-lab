@@ -33,8 +33,9 @@ function setup() {
   }
   const errors = []
   let latest = { steps: [], name }
-  const h = createHistory({ onCreature: (x) => (latest = x), onError: (e) => errors.push(e.message) })
-  return { api, h, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
+  let shown = 0
+  const h = createHistory({ onCreature: (x) => { latest = x; shown++ }, onError: (e) => errors.push(e.message) })
+  return { api, h, shown: () => shown, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
 }
 
 test('every action undoes and redoes to the same stack, with the same ids', async () => {
@@ -190,10 +191,15 @@ test('level changes go into one step, except one that keeps the numbers after a 
 })
 
 test('a mode chosen while the level is still saving goes to its step', async () => {
-  const { h, act, steps } = setup()
+  const { api, h, act, errors, now, steps, shown } = setup()
   const mode = (m) => () => ({ mode: m })
-  await h.run(act.levelMode(mode('keep'))) // nothing to change
-  assert.equal(steps().length, 0)
+  // The level wasn't saved, so there is nothing to change, or to undo, or to say worked.
+  api.fail = true
+  h.run(act.level(1, mode('move')))
+  const before = now()
+  await h.run(act.levelMode(mode('keep')))
+  assert.deepEqual([errors, h.canUndo(), now(), shown()], [['offline'], false, before, 0])
+  api.fail = false
   h.run(act.level(1, mode('move')))
   await h.run(act.levelMode(mode('keep')))
   assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'keep' }])
