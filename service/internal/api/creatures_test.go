@@ -111,11 +111,6 @@ type creatureJSON struct {
 		On       bool
 		V        int
 		Params   json.RawMessage
-
-		TemplateGameID  string `json:"template_game_id"`
-		TemplateName    string `json:"template_name"`
-		TemplateVersion string `json:"template_version"`
-		Selections      json.RawMessage
 	}
 	Error   string
 	Updated time.Time
@@ -173,7 +168,7 @@ func (c creatureJSON) kinds() string {
 const (
 	bonus    = `{"kind":"bonus","params":{"target":"skills.stealth","amount":5,"on":"value"}}`
 	setSize  = `{"kind":"set","params":{"target":"size","value":"large","level":"x"}}`
-	template = `{"kind":"template","template_game_id":"abc","template_name":"Elite","template_version":"1.4","selections":[{"id":"x"}]}`
+	template = `{"kind":"template","params":{"game_id":"abc","version":"1.4","name":"Elite","selections":[{"id":"x"}]}}`
 	roadmap  = `{"kind":"roadmap","params":{"road_map":"brute","toughness":"normal","level":0}}`
 	fromBook = `{"name":" Boss goblin ","base":{"game_id":"g1","version":"1.4"}}`
 )
@@ -235,17 +230,12 @@ func TestSteps(t *testing.T) {
 	if got = c.do("PATCH", last, `{"on":true}`, 200); !got.Steps[2].On {
 		t.Error("the step didn't turn back on")
 	}
-	if tpl := got.Steps[2]; tpl.TemplateGameID != "abc" || tpl.TemplateName != "Elite" ||
-		tpl.TemplateVersion != "1.4" || string(tpl.Selections) != `[{"id":"x"}]` || tpl.Params != nil {
-		t.Errorf("template step = %+v", tpl)
+	if p := string(got.Steps[2].Params); p != `{"game_id":"abc","version":"1.4","name":"Elite","selections":[{"id":"x"}]}` {
+		t.Errorf("template params = %s", p)
 	}
-	got = c.do("PATCH", last, `{"template_version":"1.5","selections":[]}`, 200)
-	if tpl := got.Steps[2]; tpl.TemplateVersion != "1.5" || string(tpl.Selections) != `[]` {
-		t.Errorf("edited template step = %+v", tpl)
-	}
-	c.do("PATCH", last, `{"params":{}}`, 400)
-	c.do("PATCH", last, `{"selections":{}}`, 400)
-	for _, bad := range []string{`{}`, `{"selections":[]}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
+	c.do("PATCH", last, `{"params":{"game_id":"abc","version":"1.5","name":"Elite"}}`, 200)
+	c.do("PATCH", last, `{"params":{"game_id":"abc","version":"1.5","name":"Elite","selections":{}}}`, 400)
+	for _, bad := range []string{`{}`, `{"index":3}`, `{"index":-1}`, `{"params":null}`, `{"params":{"target":"x"}}`, `{"kind":"set"}`} {
 		c.do("PATCH", first, bad, 400)
 	}
 	if got = c.do("DELETE", first, "", 200); got.kinds() != "set template" {
@@ -291,16 +281,17 @@ func TestBadInput(t *testing.T) {
 		`{"kind":"set","params":{"target":"size"}}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":"5","on":"value"}}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"both"}}`,
-		`{"kind":"template","template_version":"1.4"}`,
-		`{"kind":"template","template_game_id":"abc"}`,
-		`{"kind":"template","template_game_id":"abc","template_version":"1.4","selections":` + deep + `}`,
+		`{"kind":"template","params":{"version":"1.4","name":"Elite"}}`,
+		`{"kind":"template","params":{"game_id":"abc","name":"Elite"}}`,
+		`{"kind":"template","params":{"game_id":"abc","version":"1.4"}}`,
+		`{"kind":"template","params":{"game_id":"abc","version":"1.4","name":"Elite","selections":` + deep + `}}`,
+		`{"kind":"template","template_game_id":"abc","template_name":"Elite","template_version":"1.4"}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":null,"on":"value"}}`,
 		`{"kind":"bonus","params":{"target":"ac","amount":5,"on":"value","note":{}}}`,
 		`{"kind":"level","params":{"by":0,"mode":"keep"}}`,
 		`{"kind":"training","params":{"skill":"stealth","rank":"godly"}}`,
 		`{"kind":"add","params":{"section":"strikes"}}`,
 		`{"v":2,` + bonus[1:],
-		`{"template_name":"x",` + bonus[1:],
 		`{"kind":"level","params":{"by":1,"mode":"bogus","Mode":"keep"}}`,
 		`{"kind":"set","params":null}`,
 		`{"kind":"set","params":{"target":"size","value":` + deep + `}}`,

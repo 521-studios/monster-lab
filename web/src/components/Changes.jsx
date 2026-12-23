@@ -15,7 +15,7 @@ function effect(step, row) {
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
   if (!steps[i].on) return null
-  const n = steps.slice(0, i + 1).filter((s) => s.on && s.kind === 'template' && s.template_game_id === steps[i].template_game_id).length
+  const n = steps.slice(0, i + 1).filter((s) => s.on && s.kind === 'template' && s.params.game_id === steps[i].params.game_id).length
   return n > 1 ? <span className="mute"> (applied {n === 2 ? 'twice' : `${n} times`})</span> : null
 }
 

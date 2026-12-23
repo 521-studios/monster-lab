@@ -105,7 +105,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
   const row = at >= 0 ? shown.rows[at] : null
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.template_name } })))
+  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.params.name } })))
   const block = row?.after || shown?.creature
   const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error) : []
   const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
@@ -170,7 +170,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
             onPick={(t) => {
               setAdding(false)
               setSelected(null)
-              history.run(act.add({ kind: 'template', template_game_id: t.game_id, template_name: t.name, template_version: t.current_schema_version }))
+              history.run(act.add({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } }))
             }}
           />
         ) : null}
