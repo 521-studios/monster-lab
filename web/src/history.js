@@ -15,9 +15,9 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
         settle(work.action)
         onCreature(c)
       } catch (e) {
-        // Its step is gone or back already (another tab), so it can never work:
+        // Another tab changed the steps under it, so it can never work:
         // drop it, or it blocks everything under it.
-        if (e.status === 404 || e.body?.error === 'step_exists') work.drop?.()
+        if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') work.drop?.()
         await onError(e)
       }
       onChange()

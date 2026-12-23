@@ -16,7 +16,7 @@ export async function replay(base, steps, apply, cache) {
       rows.push({ skipped: true })
       continue
     }
-    const next = `${key}|${s.template_game_id} ${JSON.stringify(s.selections ?? null)}`
+    const next = `${key}|${s.template_game_id}@${s.template_version} ${JSON.stringify(s.selections ?? null)}`
     if (!cache.has(next)) cache.set(next, apply(creature, s))
     try {
       const { creature: after, patches } = await cache.get(next)

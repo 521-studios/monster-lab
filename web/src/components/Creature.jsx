@@ -40,7 +40,11 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           // No status: the reply was lost, so it may have been saved.
           const what = e.status ? `That wasn't saved: ${errorMessage(e)}.` : "The connection dropped, so that may not be saved."
           const now = await lab.get(id).then(
-            (c) => (setCreature(c), 'This is what is saved.'),
+            (c) => {
+              setCreature(c)
+              changed.current(c)
+              return 'This is what is saved.'
+            },
             () => "Couldn't reload it either, so what you see may be out of date.",
           )
           setError(`${what} ${now}`)
@@ -104,7 +108,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.template_name } })))
   const block = row?.after || shown?.creature
   const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error).map(stepLabel) : []
-  const again = <button type="button" onClick={() => setTries(tries + 1)}>Try again</button>
+  const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
 
   return (

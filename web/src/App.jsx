@@ -138,7 +138,7 @@ export default function App() {
             <h2>Creatures</h2>
             {creatures || listError ? list : <p className="mute">Loading…</p>}
           </nav>
-          {id ? <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l.filter((c) => c.id !== gone)); open(null) }} /> : <Start onCreate={create} />}
+          {id ? <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); open(null) }} /> : <Start onCreate={create} />}
         </main>
       )}
     </>
