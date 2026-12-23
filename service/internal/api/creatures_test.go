@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/521studios/monster-lab/internal/store"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -114,12 +116,23 @@ type creatureJSON struct {
 	}
 	Error   string
 	Updated time.Time
+
+	Replay      string
+	ReplayError string `json:"replay_error"`
+	Results     []lab.Result
+	Level       *int
+	JSON        *struct {
+		Name string
+		Log  string // the templates applied, in order
+	}
 }
 
 type client struct {
 	t  *testing.T
 	db *fakeDynamo
 	h  http.Handler
+
+	rules *fakeRules
 }
 
 func newClient(t *testing.T) client {
@@ -130,8 +143,11 @@ func newClient(t *testing.T) client {
 			next.ServeHTTP(w, r.WithContext(auth.WithSubject(r.Context(), r.Header.Get("Test-Sub"))))
 		})
 	})
-	creatures{store.New(db, "lab")}.routes(r)
-	return client{t, db, r}
+	rules := &fakeRules{}
+	srv := httptest.NewServer(rules)
+	t.Cleanup(srv.Close)
+	creatures{store.New(db, "lab"), replay.New(replay.NewRules(srv.URL))}.routes(r)
+	return client{t, db, r, rules}
 }
 
 // as sends a request as sub, checks the status and returns the raw body.

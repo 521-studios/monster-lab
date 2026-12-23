@@ -2,11 +2,13 @@
 // docs/architecture/monster-lab.md §5). Each creature is two rows, always
 // written together:
 //
-//	LABCREATURE#<id> / CREATURE          the creature
+//	LABCREATURE#<id> / CREATURE          the creature, and its finished block gzipped
 //	LAB#<sub>        / LABCREATURE#<id>  its row in the owner's list
 package store
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,6 +68,7 @@ func listKey(sub, id string) row {
 }
 
 func (s *Store) Create(ctx context.Context, c lab.Creature) (lab.Creature, error) {
+	c.Updated = now()
 	err := s.put(ctx, &c, 0)
 	return c, err
 }
@@ -105,6 +108,14 @@ func (s *Store) List(ctx context.Context, owner string) ([]lab.Summary, error) {
 // lands in between, change runs again on the newer creature, so neither is lost.
 // An error from change is returned as it is, with nothing written.
 func (s *Store) Update(ctx context.Context, owner, id string, change func(*lab.Creature) error) (lab.Creature, error) {
+	return s.Refresh(ctx, owner, id, func(c *lab.Creature) error {
+		c.Updated = now()
+		return change(c)
+	})
+}
+
+// Refresh is Update for what isn't the owner's change: Updated stays as it is.
+func (s *Store) Refresh(ctx context.Context, owner, id string, change func(*lab.Creature) error) (lab.Creature, error) {
 	var c lab.Creature
 	err := retry(ctx, func() (err error) {
 		var rev int
@@ -150,6 +161,11 @@ func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev 
 	if c.Owner != owner {
 		return lab.Creature{}, 0, ErrNotFound
 	}
+	if b, ok := out.Item["finished"].(*types.AttributeValueMemberB); ok {
+		if c.Finished, err = unpack(b.Value); err != nil {
+			return c, 0, fmt.Errorf("store: finished block: %w", err)
+		}
+	}
 	n, ok := out.Item["rev"].(*types.AttributeValueMemberN)
 	if !ok {
 		return c, 0, errors.New("store: row has no rev")
@@ -160,12 +176,15 @@ func (s *Store) get(ctx context.Context, owner, id string) (c lab.Creature, rev 
 
 // put writes both rows if the creature is still at rev (0 = it doesn't exist).
 func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
-	c.Updated = time.Now().UTC().Truncate(time.Millisecond)
 	full, err := json.Marshal(c)
 	if err != nil {
 		return fmt.Errorf("store: encode: %w", err)
 	}
-	if len(full) > maxPayload {
+	finished, err := pack(c.Finished)
+	if err != nil {
+		return fmt.Errorf("store: encode: %w", err)
+	}
+	if len(full)+len(finished) > maxPayload {
 		return ErrTooBig
 	}
 	sum, err := json.Marshal(c.Summary())
@@ -174,6 +193,7 @@ func (s *Store) put(ctx context.Context, c *lab.Creature, rev int) error {
 	}
 	creature := &types.Put{TableName: &s.table, Item: creatureKey(c.ID), ConditionExpression: aws.String("attribute_not_exists(pk)")}
 	creature.Item["payload"], creature.Item["rev"] = str(string(full)), num(rev+1)
+	creature.Item["finished"] = &types.AttributeValueMemberB{Value: finished}
 	if rev > 0 {
 		creature.ConditionExpression = aws.String("rev = :rev")
 		creature.ExpressionAttributeValues = row{":rev": num(rev)}
@@ -221,4 +241,24 @@ func decode(item row, v any) error {
 		return fmt.Errorf("store: decode: %w", err)
 	}
 	return nil
+}
+
+func now() time.Time { return time.Now().UTC().Truncate(time.Millisecond) }
+
+func pack(f lab.Finished) ([]byte, error) {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	if err := json.NewEncoder(z).Encode(f); err != nil {
+		return nil, err
+	}
+	err := z.Close()
+	return b.Bytes(), err
+}
+
+func unpack(b []byte) (f lab.Finished, err error) {
+	z, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return f, err
+	}
+	return f, json.NewDecoder(z).Decode(&f)
 }

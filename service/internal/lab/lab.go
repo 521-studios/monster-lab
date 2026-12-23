@@ -1,7 +1,7 @@
 // Package lab is the creature model: a base plus an ordered stack of steps
 // (521-architect docs/architecture/monster-lab.md §1). The steps are the source
-// of truth. The finished block, its level and read_level come from replaying
-// them, which isn't built yet, so they aren't on Creature.
+// of truth. The finished block and its level come from replaying them
+// (package replay) and are kept in Finished.
 package lab
 
 import (
@@ -31,6 +31,8 @@ type Creature struct {
 	Base    *Base     `json:"base"` // nil = built from scratch
 	Steps   []Step    `json:"steps"`
 	Updated time.Time `json:"updated"`
+
+	Finished Finished `json:"-"` // stored and returned apart from the rest
 }
 
 type Summary struct {
@@ -96,7 +98,7 @@ func (c *Creature) Add(s Step, index *int) error {
 	if !ulid.Valid(s.ID) {
 		return invalid("id must be a ULID")
 	}
-	if c.find(s.ID) >= 0 {
+	if c.Find(s.ID) >= 0 {
 		return ErrStepExists
 	}
 	if err := s.validate(); err != nil {
@@ -121,7 +123,7 @@ type StepEdit struct {
 }
 
 func (c *Creature) Edit(id string, e StepEdit) error {
-	i := c.find(id)
+	i := c.Find(id)
 	if i < 0 {
 		return ErrStepNotFound
 	}
@@ -149,7 +151,7 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 }
 
 func (c *Creature) Remove(id string) error {
-	i := c.find(id)
+	i := c.Find(id)
 	if i < 0 {
 		return ErrStepNotFound
 	}
@@ -157,7 +159,8 @@ func (c *Creature) Remove(id string) error {
 	return nil
 }
 
-func (c *Creature) find(id string) int {
+// Find returns the step's place in the stack, or -1.
+func (c *Creature) Find(id string) int {
 	return slices.IndexFunc(c.Steps, func(s Step) bool { return s.ID == id })
 }
 
