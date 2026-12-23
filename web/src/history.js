@@ -71,6 +71,10 @@ export function actions(api, id) {
       do: () => api.editStep(id, step.id, { on: !step.on }),
       undo: () => api.editStep(id, step.id, { on: step.on }),
     }),
+    edit: (step, params) => ({
+      do: () => api.editStep(id, step.id, { params }),
+      undo: () => api.editStep(id, step.id, { params: step.params }),
+    }),
     move: (step, from, to) => ({
       do: () => api.editStep(id, step.id, { index: to }),
       undo: () => api.editStep(id, step.id, { index: from }),

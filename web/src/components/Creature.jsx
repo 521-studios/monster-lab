@@ -91,7 +91,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox]), textarea')) return
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
     }
@@ -180,6 +180,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           baseName={base?.name}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
+          choicesOf={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]?.patches?.selections || []}
+          onEdit={(s, params) => history.run(act.edit(s, params))}
           onToggle={(s) => history.run(act.toggle(s))}
           onMove={(s, from, to) => history.run(act.move(s, from, to))}
           onRemove={(s, i) => history.run(act.remove(s, i))}

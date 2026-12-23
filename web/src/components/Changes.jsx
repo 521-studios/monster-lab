@@ -1,6 +1,8 @@
-import { Markdown, creatureLevel } from '@521studios/pfsrd2-display'
+import { creatureLevel } from '@521studios/pfsrd2-display'
 import { errorMessage } from '../api/errors.js'
+import { needsChoice } from '../choices.js'
 import { stepLabel } from '../replay.js'
+import Choices from './Choices.jsx'
 
 // What a step did, in a word or two for its row.
 function effect(step, row) {
@@ -8,6 +10,7 @@ function effect(step, row) {
   if (!row) return '…'
   if (row.error) return 'not applied'
   if (row.skipped) return 'not shown yet'
+  if (needsChoice(step.params, row.patches.selections || [])) return 'needs a choice'
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
 }
@@ -20,7 +23,8 @@ function repeat(steps, i) {
 }
 
 // The change stack, newest first. rows is the replay's, or null while it runs.
-export default function Changes({ steps, rows, baseName, selected, onSelect, onToggle, onMove, onRemove }) {
+// choicesOf(step) lists the choices its template asks for, also while it runs.
+export default function Changes({ steps, rows, baseName, selected, choicesOf, onSelect, onToggle, onEdit, onMove, onRemove }) {
   const off = steps.filter((s) => !s.on).length
   return (
     <section className="changes">
@@ -49,17 +53,9 @@ export default function Changes({ steps, rows, baseName, selected, onSelect, onT
                 <div className="step-more">
                   {rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
-                  {rows?.[i]?.patches?.selections?.length ? (
-                    <>
-                      <p>This template leaves choices to you. You can't make them here yet, so it uses the default answer, or none:</p>
-                      <ul>
-                        {rows[i].patches.selections.map((c) => (
-                          <li key={c.id}>
-                            <Markdown text={c.selection.description.replace(/^- /, '')} />
-                          </li>
-                        ))}
-                      </ul>
-                    </>
+                  <Choices step={s} list={choicesOf(s)} onAnswer={(params) => onEdit(s, params)} />
+                  {rows?.[i]?.error && s.params.selections ? (
+                    <button type="button" onClick={() => onEdit(s, { ...s.params, selections: undefined })}>Clear its choices</button>
                   ) : null}
                   <div className="row">
                     <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, i, i + 1)}>Apply later</button>

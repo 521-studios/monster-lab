@@ -44,7 +44,7 @@ button.primary { background: var(--org); border-color: var(--org); color: #1d120
 button.danger { background: #8f1010; border-color: #8f1010; color: #fff; }
 button.quiet { border: 0; padding: 0; text-decoration: underline; color: var(--muted); }
 :focus-visible { outline: 3px solid var(--change); outline-offset: 2px; }
-input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; background: var(--sheet); border: 1px solid var(--muted); border-radius: 4px; }
+input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; padding: 0 10px; background: var(--sheet); border: 1px solid var(--muted); border-radius: 4px; }
 .mute, small { color: var(--muted); font-size: 14px; }
 .error { color: var(--error); font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -81,8 +81,8 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 .account-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--dark); color: #fff; font-size: 14px; font-weight: 700; }
 
 .page-note { padding: 20px max(16px, 1.5vw); max-width: 70ch; }
-/* The stat block stops at a readable width; the side columns take what's left. */
-.columns { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(0, calc(90ch + 40px)) minmax(340px, 1fr); gap: 24px; padding: 20px max(16px, 1.5vw) 60px; align-items: start; }
+/* The stat block stops at a readable width; the changes take what's left. */
+.columns { display: grid; grid-template-columns: clamp(270px, 15vw, 360px) minmax(0, calc(90ch + 40px)) minmax(340px, 1fr); gap: 24px; padding: 20px max(16px, 1.5vw) 60px; align-items: start; }
 .panel { background: var(--panel); padding: 16px; }
 .columns > .panel { padding-inline: 4px; }
 .columns > .panel h2 { padding: 0 12px 8px; }
@@ -122,8 +122,10 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 .failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
-.changes .step-more ul { margin: 6px 0 12px; padding-left: 18px; font-size: 14px; }
-.changes .step-more li { display: list-item; border: 0; }
+.choice { margin: 0 0 12px; padding: 0; border: 0; font-size: 15px; }
+.choice legend { padding: 0; }
+.choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
