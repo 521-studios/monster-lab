@@ -101,13 +101,7 @@ func (h creatures) report(w http.ResponseWriter, r *http.Request) {
 	}
 	reason, err := lab.ReportReason(in.Reason)
 	if err == nil {
-		var c lab.Creature
-		if c, err = h.store.Find(r.Context(), chi.URLParam(r, "id")); err == nil && !c.Listed() {
-			err = store.ErrNotFound
-		}
-		if err == nil {
-			err = h.store.Report(r.Context(), c.ID, reason)
-		}
+		err = h.store.Report(r.Context(), chi.URLParam(r, "id"), reason)
 	}
 	if err != nil {
 		reply(w, 0, nil, err)
@@ -135,27 +129,32 @@ func (h creatures) reports(w http.ResponseWriter, r *http.Request) {
 		reply(w, 0, nil, err)
 		return
 	}
-	list, at := []*reported{}, map[string]*reported{}
+	var ids []string
+	about := map[string][]store.Report{}
 	for _, p := range all {
-		if at[p.Creature] == nil {
-			// ponytail: one read for each reported creature; there are few.
-			c, err := h.store.Find(ctx, p.Creature)
-			if errors.Is(err, store.ErrNotFound) || (err == nil && c.Share == nil) { // deleted while it was being reported
-				continue
-			}
-			if err != nil {
-				reply(w, 0, nil, err)
-				return
-			}
-			at[p.Creature] = &reported{Summary: c.Listing(), Shared: c.Share.On, Hidden: c.Share.Hidden}
-			list = append(list, at[p.Creature])
+		if about[p.Creature] == nil {
+			ids = append(ids, p.Creature)
 		}
-		at[p.Creature].Reports = append(at[p.Creature].Reports, p)
+		about[p.Creature] = append(about[p.Creature], p)
 	}
 	for _, s := range hidden {
-		if at[s.ID] == nil {
-			list = append(list, &reported{Summary: s, Shared: true, Hidden: true, Reports: []store.Report{}})
+		if about[s.ID] == nil {
+			ids = append(ids, s.ID)
+			about[s.ID] = []store.Report{}
 		}
+	}
+	list := []reported{}
+	for _, id := range ids {
+		// ponytail: one read for each creature on the list; there are few.
+		c, err := h.store.Find(ctx, id)
+		if errors.Is(err, store.ErrNotFound) { // deleted since the list was read
+			continue
+		}
+		if err != nil {
+			reply(w, 0, nil, err)
+			return
+		}
+		list = append(list, reported{c.Listing(), c.Share.On, c.Share.Hidden, about[id]})
 	}
 	reply(w, http.StatusOK, map[string]any{"creatures": list}, nil)
 }

@@ -6,7 +6,7 @@
 //	LAB#<sub>        / LABCREATURE#<id>      its row in the owner's list
 //	LABSHARED        / LABCREATURE#<id>      its row in the community's list
 //	LABHIDDEN        / LABCREATURE#<id>      the same, once a moderator has hidden it
-//	LABREPORTS       / LABCREATURE#<id>#<n>  one report about it
+//	LABREPORTS       / LABCREATURE#<id>#<n>  one report about it, n from 00 to 19
 package store
 
 import (
@@ -178,16 +178,12 @@ func (s *Store) Delete(ctx context.Context, owner, id string) error {
 		if _, _, err := s.owned(ctx, owner, id); err != nil {
 			return err
 		}
-		reports, err := s.reports(ctx, creaturePrefix+id+"#")
-		if err != nil {
-			return err
-		}
 		items := []types.TransactWriteItem{
 			{Delete: &types.Delete{TableName: &s.table, Key: creatureKey(id), ConditionExpression: aws.String("attribute_exists(pk)")}},
 			s.drop(listKey(owner, id)), s.drop(sharedKey(shared, id)), s.drop(sharedKey(hidden, id)),
 		}
-		for _, r := range reports {
-			items = append(items, s.drop(reportKey(id, r.ID)))
+		for slot := range maxReports { // unread, so one that lands meanwhile goes too
+			items = append(items, s.drop(slotKey(id, slot)))
 		}
 		return s.write(ctx, items...)
 	})

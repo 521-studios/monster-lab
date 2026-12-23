@@ -104,6 +104,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 	t.Setenv("OIDC_AUDIENCE", "lab-web")
 	open := map[string]bool{"GET /api/ml/healthz": true, "GET /api/ml/openapi.yaml": true}
 	shared := map[string]bool{"GET /api/ml/search": true, "GET /api/ml/creatures/{id}/ref": true}
+	admins := map[string]bool{"GET /api/ml/reports": true, "PUT /api/ml/creatures/{id}/hidden": true, "DELETE /api/ml/creatures/{id}/reports/{report}": true}
 	for readers, let := range map[string]bool{"eb-web, rules-web": true, "": false, " , ": false} {
 		t.Setenv("OIDC_READ_AUDIENCES", readers)
 		v, err := Verifier(context.Background())
@@ -126,6 +127,9 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 				if got := rec.Code != http.StatusUnauthorized; got != in {
 					t.Errorf("readers %q: %s with a token for %s = %d", readers, op, aud, rec.Code)
 				}
+				if aud == "lab-web" && (rec.Code == http.StatusForbidden) != admins[op] {
+					t.Errorf("%s for someone who isn't an admin = %d", op, rec.Code)
+				}
 			}
 			for aud, in := range map[string]bool{"monster-lab-staging-svc": shared[op], "monster-lab-production-svc": false} {
 				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route)+"?on_behalf_of=ann", strings.NewReader("{}"))
@@ -136,13 +140,13 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 					t.Errorf("%s with a service token for %s = %d", op, aud, rec.Code)
 				}
 			}
-			if shared[op] {
+			if shared[op] || admins[op] {
 				seen++
 			}
 			return nil
 		})
-		if seen != len(shared) {
-			t.Errorf("only %d of the shared routes are served", seen)
+		if seen != len(shared)+len(admins) {
+			t.Errorf("only %d of the shared and admin routes are served", seen)
 		}
 	}
 }

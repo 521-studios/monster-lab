@@ -66,8 +66,9 @@ type Step struct {
 const StepVersion = 1
 
 const (
-	maxText  = 200
-	maxDepth = 100
+	maxText   = 200
+	maxTraits = 50 // in a list; the published most is 10
+	maxDepth  = 100
 )
 
 // ErrStepNotFound and ErrStepExists are the failures that aren't bad input.
@@ -109,14 +110,16 @@ func (c *Creature) Summary() Summary {
 		} `json:"stat_block"`
 	}
 	_ = json.Unmarshal(c.Finished.JSON, &doc)
-	_ = json.Unmarshal(doc.StatBlock.Type["size"], &s.Size)
+	if json.Unmarshal(doc.StatBlock.Type["size"], &s.Size) != nil || !shortText(s.Size) {
+		s.Size = ""
+	}
 	var traits []json.RawMessage
 	_ = json.Unmarshal(doc.StatBlock.Type["traits"], &traits)
 	for _, raw := range traits {
 		var t struct {
 			Name string `json:"name"`
 		}
-		if json.Unmarshal(raw, &t) == nil && t.Name != "" {
+		if json.Unmarshal(raw, &t) == nil && shortText(t.Name) && len(s.Traits) < maxTraits {
 			s.Traits = append(s.Traits, t.Name)
 		}
 	}

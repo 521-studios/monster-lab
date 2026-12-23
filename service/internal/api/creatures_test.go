@@ -22,7 +22,7 @@ import (
 	"github.com/lestrrat-go/jwx/v2/jwt"
 )
 
-// fakeDynamo holds rows by "pk|sk" and knows the three conditions the store
+// fakeDynamo holds rows by "pk|sk" and knows the conditions the store
 // sends. beforeWrite, when set, runs once ahead of the next write: another
 // request landing in between. The next conflicts writes are canceled because
 // another transaction is running.
@@ -30,6 +30,7 @@ type fakeDynamo struct {
 	rows        map[string]map[string]types.AttributeValue
 	beforeWrite func()
 	conflicts   int
+	down        bool
 }
 
 func str(s string) types.AttributeValue { return &types.AttributeValueMemberS{Value: s} }
@@ -39,6 +40,9 @@ func text(v types.AttributeValue) string { return v.(*types.AttributeValueMember
 func rowKey(k map[string]types.AttributeValue) string { return text(k["pk"]) + "|" + text(k["sk"]) }
 
 func (f *fakeDynamo) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+	if f.down {
+		return nil, errors.New("down")
+	}
 	if len(text(in.Key["pk"])) > 2048 {
 		return nil, errors.New("ValidationException: key too long")
 	}
@@ -50,6 +54,9 @@ func (f *fakeDynamo) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func
 	prefix, after := text(in.ExpressionAttributeValues[":pk"])+"|"+text(in.ExpressionAttributeValues[":sk"]), ""
 	if in.ExclusiveStartKey != nil {
 		after = rowKey(in.ExclusiveStartKey)
+	}
+	if len(prefix) > 1024 {
+		return nil, errors.New("ValidationException: key too long")
 	}
 	next := ""
 	for k := range f.rows {
@@ -76,6 +83,9 @@ func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.Transact
 		f.conflicts--
 		return nil, &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("None")}, {Code: aws.String("TransactionConflict")}}}
 	}
+	if len(in.TransactItems) > 100 {
+		return nil, errors.New("ValidationException: too many items")
+	}
 	holds := func(k, cond map[string]types.AttributeValue, expr *string) bool {
 		cur := f.rows[rowKey(k)]
 		switch aws.ToString(expr) {
@@ -92,6 +102,7 @@ func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.Transact
 	}
 	for _, it := range in.TransactItems {
 		if (it.Put != nil && !holds(it.Put.Item, it.Put.ExpressionAttributeValues, it.Put.ConditionExpression)) ||
+			(it.ConditionCheck != nil && !holds(it.ConditionCheck.Key, nil, it.ConditionCheck.ConditionExpression)) ||
 			(it.Delete != nil && !holds(it.Delete.Key, nil, it.Delete.ConditionExpression)) {
 			return nil, &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("ConditionalCheckFailed")}}}
 		}
@@ -99,7 +110,7 @@ func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.Transact
 	for _, it := range in.TransactItems {
 		if it.Put != nil {
 			f.rows[rowKey(it.Put.Item)] = it.Put.Item
-		} else {
+		} else if it.Delete != nil {
 			delete(f.rows, rowKey(it.Delete.Key))
 		}
 	}

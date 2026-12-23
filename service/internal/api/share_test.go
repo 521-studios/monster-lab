@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
 type sharedJSON struct {
@@ -48,7 +51,7 @@ func TestSharing(t *testing.T) {
 	c.as("ann", "GET", p+"/shared", "", 404)
 	c.as("", "GET", "/nope/ref", "", 401) // the same as one that exists
 	c.as("bob", "PUT", p+"/share", `{"author_name":"Bob"}`, 404)
-	for _, name := range []string{"", "  ", strings.Repeat("a", 101), "ann@example.com", "Ann <ann@example.com>"} {
+	for _, name := range []string{"", "  ", strings.Repeat("é", 101), "ann@example.com", "Ann <ann@example.com>"} {
 		c.as("ann", "PUT", p+"/share", fmt.Sprintf(`{"author_name":%q}`, name), 400)
 	}
 	seen("refused", 404, 401)
@@ -92,6 +95,21 @@ func TestSharing(t *testing.T) {
 	}
 	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
 	seen("again", 200, 200)
+	c.as("ann", "PUT", p+"/share", fmt.Sprintf(`{"author_name":%q}`, strings.Repeat("é", 100)), 200)
+
+	// A stale block that a stranger reads is caught up once, for everyone.
+	c.rules.down = true
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.rules.down = false
+	stale := c.db.rows["LABCREATURE#"+id+"|CREATURE"]["rev"]
+	c.as("", "GET", p+"/shared", "", 200)
+	if c.db.rows["LABCREATURE#"+id+"|CREATURE"]["rev"] == stale {
+		t.Fatal("a stranger's read didn't keep the replay")
+	}
+
+	c.db.down = true
+	c.as("", "GET", p+"/shared", "", 500)
+	c.db.down = false
 	c.do("DELETE", p, "", 204)
 	if community() != "" || len(c.db.rows) != 0 {
 		t.Fatalf("left after deleting: %v", c.db.rows)
@@ -106,6 +124,14 @@ func TestSharingNeedsABlockAndItsCredits(t *testing.T) {
 	if got := share(c.do("POST", "", `{}`, 201).ID, 409); !strings.Contains(got, "no_block") {
 		t.Fatal(got)
 	}
+	// One that can't be replayed yet has a base and no level, and one whose rules
+	// come back is replayed as it's shared.
+	c.rules.down = true
+	late := c.do("POST", "", fromBook, 201).ID
+	share(late, 409)
+	c.rules.down = false
+	share(late, 200)
+
 	id := c.do("POST", "", fromBook, 201).ID
 	for _, target := range []string{"/license", "/license/name", "license", "/sources/0"} {
 		c.do("POST", "/"+id+"/steps", numStep("set", target, `"value":"Mine"`), 400)
@@ -129,6 +155,7 @@ func TestReportsAndHiding(t *testing.T) {
 		return parse[struct{ Creatures []sharedJSON }](t, c.at("admin", "GET", "/api/ml/reports", "", 200)).Creatures
 	}
 	c.as("", "POST", p+"/reports", `{"reason":"rude"}`, 404) // not shared
+	c.as("admin", "PUT", p+"/hidden", `{"hidden":true}`, 404)
 	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
 	for _, reason := range []string{"", " ", strings.Repeat("é", 501)} {
 		c.as("", "POST", p+"/reports", fmt.Sprintf(`{"reason":%q}`, reason), 400)
@@ -155,7 +182,12 @@ func TestReportsAndHiding(t *testing.T) {
 	c.as("", "GET", p+"/ref", "", 401)
 	c.as("bob", "GET", p+"/shared", "", 404)
 	c.as("bob", "POST", p+"/reports", `{"reason":"rude"}`, 404)
-	c.as("admin", "GET", p+"/shared", "", 200) // to look at again
+	if !parse[sharedJSON](t, c.as("admin", "GET", p+"/shared", "", 200)).Hidden { // to look at again
+		t.Fatal("an admin isn't told it's hidden")
+	}
+	if got := list(); len(got) != 1 || len(got[0].Reports) != 2 || !got[0].Hidden || !got[0].Shared {
+		t.Fatalf("hidden and reported: %+v", got)
+	}
 	c.do("PATCH", p, `{"name":"Still mine"}`, 200)
 	// Its owner can't undo it, by any order of sharing and stopping.
 	if got := c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 409); !strings.Contains(string(got), `"hidden"`) {
@@ -165,11 +197,15 @@ func TestReportsAndHiding(t *testing.T) {
 	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 409)
 	c.as("admin", "GET", p+"/shared", "", 404) // withdrawn: not an admin's to read
 
+	if got := list(); len(got) != 1 || got[0].Shared || !got[0].Hidden {
+		t.Fatalf("withdrawn, with reports: %+v", got)
+	}
+
 	// Dismissing takes only the report; a hidden creature stays on the list.
 	for _, r := range list()[0].Reports {
 		c.as("admin", "DELETE", p+"/reports/"+r.ID, "", 204)
 	}
-	if got := list(); len(got) != 1 || !got[0].Hidden || got[0].Reports == nil || len(got[0].Reports) != 0 || got[0].Name != "Still mine" {
+	if got := list(); len(got) != 1 || got[0].Shared || !got[0].Hidden || got[0].Reports == nil || len(got[0].Reports) != 0 || got[0].Name != "Still mine" {
 		t.Fatalf("after dismissing: %+v", got)
 	}
 	c.as("admin", "PUT", p+"/hidden", `{"hidden":false}`, 204)
@@ -180,16 +216,67 @@ func TestReportsAndHiding(t *testing.T) {
 	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
 	c.as("", "GET", p+"/ref", "", 200)
 
-	// Reports stop piling up, and go with the creature.
+	// Reports stop piling up, for that creature only, and go with it. A dismissed
+	// one makes room.
+	other := "/" + c.do("POST", "", fromBook, 201).ID
+	c.as("ann", "PUT", other+"/share", `{"author_name":"Ann"}`, 200)
 	for range 25 {
 		c.as("", "POST", p+"/reports", `{"reason":"spam"}`, 204)
 	}
-	if got := list(); len(got[0].Reports) != 20 {
-		t.Fatalf("%d reports kept", len(got[0].Reports))
+	c.as("", "POST", other+"/reports", `{"reason":"rude"}`, 204)
+	kept := func() string {
+		s := ""
+		for _, r := range list() {
+			s += fmt.Sprintf("%s:%d ", map[string]string{id: "p", other[1:]: "other"}[r.ID], len(r.Reports))
+		}
+		return s
 	}
+	if got := kept(); got != "p:20 other:1 " {
+		t.Fatalf("reports kept: %s", got)
+	}
+	c.as("admin", "DELETE", p+"/reports/"+list()[0].Reports[7].ID, "", 204)
+	c.as("admin", "DELETE", p+"/reports/"+strings.Repeat("x", 3000), "", 204)
+	if got := kept(); got != "p:19 other:1 " {
+		t.Fatalf("after dismissing one: %s", got)
+	}
+	c.as("admin", "DELETE", "/"+strings.Repeat("x", 3000)+"/reports/x", "", 404)
+	// Two at once: both are kept, but not past the limit.
+	c.db.beforeWrite = func() { c.as("", "POST", other+"/reports", `{"reason":"first"}`, 204) }
+	c.as("", "POST", other+"/reports", `{"reason":"second"}`, 204)
+	c.db.beforeWrite = func() { c.as("", "POST", p+"/reports", `{"reason":"first"}`, 204) }
+	c.as("", "POST", p+"/reports", `{"reason":"second"}`, 204)
+	if got := kept(); got != "p:20 other:3 " {
+		t.Fatalf("after two at once: %s", got)
+	}
+
+	c.as("admin", "PUT", p+"/hidden", `{"hidden":true}`, 204)
 	c.do("DELETE", p, "", 204)
+	gone := `{"id":"y","creature":"gone"}` // deleted once the admin's list has begun
+	c.db.rows["LABREPORTS|LABCREATURE#gone#00"] = map[string]types.AttributeValue{"pk": str("LABREPORTS"), "sk": str("LABCREATURE#gone#00"), "payload": str(gone)}
+	if got := kept(); got != "other:3 " {
+		t.Fatalf("after deleting: %s", got)
+	}
+	delete(c.db.rows, "LABREPORTS|LABCREATURE#gone#00")
+	c.as("admin", "PUT", p+"/hidden", `{"hidden":true}`, 404)
+
+	// Deleted while it's being reported, whichever is first.
+	c.db.beforeWrite = func() { c.do("DELETE", other, "", 204) }
+	c.as("", "POST", other+"/reports", `{"reason":"rude"}`, 404)
+	last := "/" + c.do("POST", "", fromBook, 201).ID
+	c.as("ann", "PUT", last+"/share", `{"author_name":"Ann"}`, 200)
+	c.db.beforeWrite = func() { c.as("", "POST", last+"/reports", `{"reason":"rude"}`, 204) }
+	c.do("DELETE", last, "", 204)
 	if len(c.db.rows) != 0 {
 		t.Fatalf("left after deleting: %v", c.db.rows)
 	}
-	c.as("admin", "PUT", p+"/hidden", `{"hidden":true}`, 404)
+}
+
+// A row in a list everyone reads stays small, whatever steps put on the block.
+func TestListRowStaysSmall(t *testing.T) {
+	long := strings.Repeat("x", 300)
+	traits := strings.Repeat(`{"name":"`+long+`"},{"name":"Fire"},`, 60)
+	c := lab.Creature{Finished: lab.Finished{JSON: json.RawMessage(`{"stat_block":{"creature_type":{"size":"` + long + `","traits":[` + traits + `{}]}}}`)}}
+	if s := c.Summary(); s.Size != "" || len(s.Traits) != 50 || s.Traits[0] != "Fire" {
+		t.Fatalf("%+v", s)
+	}
 }
