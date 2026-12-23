@@ -452,3 +452,67 @@ func TestCopiedItemGetsItsOwnID(t *testing.T) {
 		t.Fatalf("items: %+v", e)
 	}
 }
+
+func TestRef(t *testing.T) {
+	c := newClient(t)
+	ref := func(id string) (out struct {
+		GameID        string `json:"game_id"`
+		Version       string
+		Base          *lab.Base
+		Modifications []map[string]any
+		JSON          *struct{ Name, Log string }
+	}, raw string) {
+		t.Helper()
+		b := c.as("ann", "GET", "/"+id+"/ref", "", 200)
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out, string(b)
+	}
+
+	// Nothing changed: the published creature.
+	plain := c.do("POST", "", `{"name":"Goblin","base":{"game_id":"g1","version":"1.4"}}`, 201)
+	if _, raw := ref(plain.ID); raw != "{\"game_id\":\"g1\",\"version\":\"1.4\"}\n" {
+		t.Fatalf("unchanged: %s", raw)
+	}
+
+	// Only renamed: a change of its own.
+	boss := c.do("POST", "", fromBook, 201)
+	got, _ := ref(boss.ID)
+	if len(got.Modifications) != 1 || got.Modifications[0]["kind"] != "set" || got.JSON.Name != "Boss goblin" {
+		t.Fatalf("renamed: %+v", got)
+	}
+
+	// Only what was applied goes, in order, then the name.
+	p := "/" + boss.ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.do("POST", p+"/steps", tmpl("no"), 201)
+	c.do("POST", p+"/steps", `{"kind":"template","on":false,"params":{"game_id":"off","version":"1.0","name":"T"}}`, 201)
+	c.do("POST", p+"/steps", numStep("bonus", "/extra/@gone.0/value", `"amount":1,"on":"value"`), 201)
+	c.do("POST", p+"/steps", tmpl("b"), 201).check(t, "done", "ab", 4, "applied failed off waiting applied")
+	got, raw := ref(boss.ID)
+	var ids []string
+	for _, m := range got.Modifications {
+		params := m["params"].(map[string]any)
+		if id, ok := params["game_id"].(string); ok {
+			ids = append(ids, id)
+		} else {
+			ids = append(ids, params["target"].(string)+"="+params["value"].(string))
+		}
+		if m["id"] == "" || m["v"] != 1.0 || m["on"] != nil {
+			t.Errorf("mod: %v", m)
+		}
+	}
+	if strings.Join(ids, " ") != "a b /name=Boss goblin" || got.GameID != "" || got.Base == nil || got.Base.GameID != "g1" || got.JSON.Log != "ab" {
+		t.Fatalf("changed: %s", raw)
+	}
+
+	c.rules.down = true
+	c.do("POST", p+"/steps", tmpl("c"), 201)
+	c.as("ann", "GET", p+"/ref", "", 503)
+	c.as("bob", "GET", p+"/ref", "", 404)
+	c.rules.down = false
+	c.as("ann", "GET", p+"/ref", "", 200)
+	c.as("ann", "GET", "/"+c.do("POST", "", `{}`, 201).ID+"/ref", "", 409)
+	c.as("ann", "GET", "/"+c.do("POST", "", `{"base":{"game_id":"gone","version":"1.4"}}`, 201).ID+"/ref", "", 409)
+}

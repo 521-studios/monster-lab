@@ -104,6 +104,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
+	r.Get("/api/ml/creatures/{id}/ref", h.ref)
 }
 
 func (h creatures) list(w http.ResponseWriter, r *http.Request) {
@@ -179,6 +180,60 @@ func (h creatures) row(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, row, nil)
+}
+
+// contentRef is what other apps keep of a creature (521-architect content-ref.md).
+// Without modifications it's the published creature itself.
+type contentRef struct {
+	*lab.Base     `json:",omitempty"`
+	From          *lab.Base       `json:"base,omitempty"`
+	Modifications []mod           `json:"modifications,omitempty"`
+	JSON          json.RawMessage `json:"json,omitempty"`
+}
+
+type mod struct {
+	Kind   string          `json:"kind"`
+	ID     string          `json:"id"`
+	V      int             `json:"v"`
+	Params json.RawMessage `json:"params"`
+}
+
+// ref returns the finished creature for another app to keep. Only the steps that
+// were applied are in it, so replaying it gives the same block.
+func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
+	c, err := h.caughtUp(r)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	v := view(c)
+	var block struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(c.Finished.JSON, &block) // before view put the creature's name in
+	switch {
+	case v.Replay != "done":
+		writeError(w, http.StatusServiceUnavailable, "pending", "this couldn't be worked out just now; try again")
+		return
+	case c.Base == nil || v.Level == nil:
+		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block to hand over")
+		return
+	}
+	var mods []mod
+	for i, s := range c.Steps {
+		if v.Results[i].Status == lab.Applied {
+			mods = append(mods, mod{s.Kind, s.ID, s.V, s.Params})
+		}
+	}
+	if c.Name != block.Name { // the name isn't a step
+		params, _ := json.Marshal(map[string]string{"target": "/name", "value": c.Name})
+		mods = append(mods, mod{"set", c.ID, lab.StepVersion, params})
+	}
+	if mods == nil {
+		reply(w, http.StatusOK, contentRef{Base: c.Base}, nil)
+		return
+	}
+	reply(w, http.StatusOK, contentRef{From: c.Base, Modifications: mods, JSON: v.JSON}, nil)
 }
 
 func (h creatures) rename(w http.ResponseWriter, r *http.Request) {
