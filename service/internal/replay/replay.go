@@ -159,7 +159,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	}
 	if done {
 		f.Key, f.JSON = Key(c), doc
-		f.Level, _ = level(doc) // apply refuses a step that breaks it
+		f.Level, _ = level(doc) // the engine refuses a step that breaks it
 	}
 	return f, last, done
 }
@@ -176,11 +176,6 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 		return state{}, ours(ctx, err)
 	case a.Status != lab.Applied:
 		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
-	case !isCreature(a.Creature):
-		return state{}, Refused{Reason: "it would leave no stat block"}
-	}
-	if _, err := level(a.Creature); err != nil {
-		return state{}, Refused{Reason: "the level must be a whole number"}
 	}
 	return state{a.Creature, a.Patches}, nil
 }

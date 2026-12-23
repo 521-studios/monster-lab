@@ -1,6 +1,7 @@
 import { creatureLevel } from '@521studios/pfsrd2-display'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
+import { shown, valueAt } from '../numbers.js'
 import { stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
 
@@ -18,6 +19,11 @@ function effect(step, row) {
   if (!row) return '…'
   if (row.error) return row.refused ? NEEDS : 'not applied'
   if (row.skipped) return 'not shown yet'
+  if (row.waiting) return 'waiting'
+  if (step.kind !== 'template') {
+    const [was, now] = [row.before, row.after].map((c) => valueAt(c, step.params.target))
+    return typeof was === 'number' && typeof now === 'number' && was !== now ? `${shown(was)} → ${shown(now)}` : ''
+  }
   if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
@@ -41,13 +47,13 @@ export default function Changes({ steps, rows, baseName, selected, choicesOf, on
         {off ? `, ${off} off` : ''}
       </h2>
       <p className="mute">
-        {steps.length ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Add a template to change this creature.'}
+        {steps.length ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a template.'}
       </p>
       <ol reversed>
         {steps
           .map((s, i) => [s, i, effect(s, rows?.[i])])
           .map(([s, i, did]) => (
-            <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
+            <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error || rows?.[i]?.waiting ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
               <label className="tick">
                 <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
               </label>
@@ -61,6 +67,7 @@ export default function Changes({ steps, rows, baseName, selected, choicesOf, on
               {s.id === selected ? (
                 <div className="step-more">
                   {rows?.[i]?.refused ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
+                  {rows?.[i]?.waiting ? <p>{rows[i].waiting}. This applies again when it's back.</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
                   <Choices step={s} list={choicesOf(s)} onAnswer={(change) => onEdit(s, change)} />
                   <div className="row">

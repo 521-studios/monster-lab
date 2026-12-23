@@ -1,0 +1,139 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { alsoMoves, parse, parts, shown, signed } from '../numbers.js'
+
+const PAUSE = 800 // ms after the last key or tap before it saves
+const phone = () => window.matchMedia('(max-width: 819px)').matches
+
+// The number's button. Looked up each time: a change to the number can replace it.
+const anchor = () => document.querySelector('.sheet .Monster__edit[aria-expanded="true"]')
+
+// Changes one number. Mounted per number. onChange(by) saves a difference. settled
+// means nothing is being saved or worked out, so number.value is up to date; until
+// then, sent has the total last saved for a target, and outlives the dialog.
+// Closing it any way saves what was typed.
+export default function NumberDialog({ number, creature, base, steps, rows, sent, settled, onChange, onClose }) {
+  const [text, setText] = useState(null) // as typed, until the stat block shows it
+  const root = useRef(null)
+  const timer = useRef(null)
+
+  const now = sent.get(number.target) ?? number.value
+  const typed = text === null ? now : parse(text)
+  const save = () => {
+    clearTimeout(timer.current)
+    timer.current = null
+    const from = sent.get(number.target) ?? number.value // not now: a save may have come since
+    if (typed === null || typed === from) return
+    sent.set(number.target, typed)
+    onChange(typed - from)
+  }
+  const type = (t) => {
+    setText(t)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => latest.current.save(), PAUSE)
+  }
+  const latest = useRef({})
+  latest.current = { save, onClose }
+
+  useEffect(() => {
+    if (settled && !timer.current) setText((t) => (t !== null && parse(t) === null ? t : null))
+  }, [settled, number.value])
+
+  // On a phone it is a modal sheet; on a desktop a popover beside the number.
+  useLayoutEffect(() => {
+    const el = root.current
+    const modal = phone()
+    if (modal) {
+      el.showModal()
+      const at = anchor()?.getBoundingClientRect()
+      const bottom = el.getBoundingClientRect().top - 24
+      const top = document.querySelector('.top').getBoundingClientRect().bottom + 24
+      if (at && (at.bottom > bottom || at.top < top)) window.scrollBy(0, at.top - (top + bottom) / 2)
+    } else {
+      el.popover = 'auto'
+      el.showPopover()
+    }
+    const close = (e) => {
+      if (e.type === 'toggle' && e.newState !== 'closed') return
+      const a = document.activeElement
+      if (a === document.body || el.contains(a)) anchor()?.focus()
+      latest.current.onClose()
+    }
+    el.addEventListener('close', close)
+    el.addEventListener('toggle', close)
+    // It closes on a press outside, but says so only after the click: save before what was clicked runs.
+    const flush = (e) => e.newState === 'closed' && latest.current.save()
+    el.addEventListener('beforetoggle', flush)
+    const field = el.querySelector('input')
+    field.focus({ preventScroll: true })
+    field.select()
+    return () => {
+      el.removeEventListener('beforetoggle', flush)
+      el.removeEventListener('close', close)
+      el.removeEventListener('toggle', close)
+      latest.current.save()
+    }
+  }, [])
+
+  // Beside its number, wherever that moves to.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = root.current
+      const at = anchor()?.getBoundingClientRect()
+      if (!at || !el.popover) return
+      const { width, height } = el.getBoundingClientRect()
+      const below = at.bottom + 8
+      el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
+      el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(8, at.top - height - 8)}px`
+    }
+    place()
+    window.addEventListener('scroll', place)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place)
+      window.removeEventListener('resize', place)
+    }
+  })
+
+  const dismiss = () => (root.current.popover ? root.current.hidePopover() : root.current.close())
+  const step = (by) => type(shown((typed ?? now) + by, number.sign))
+  const made = parts(base, steps, rows, number.target)
+  const own = made.find(([, from]) => from === 'your changes')?.[0]
+  // With no change yet: what each +1 would do.
+  const moves = alsoMoves(creature, number.target, own ? -own : 1)
+  return (
+    <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss()}>
+      <div className="number-body">
+        <div className="number-head">
+          <h2 id="number-name">{number.name}</h2>
+          <button type="button" aria-label="Close" onClick={dismiss}>×</button>
+        </div>
+        <div className="stepper">
+          <button type="button" aria-label={`Lower ${number.name}`} onClick={() => step(-1)}>−</button>
+          <input
+            autoComplete="off"
+            aria-label={number.name}
+            aria-invalid={typed === null}
+            aria-describedby="number-hint"
+            value={text ?? shown(now, number.sign)}
+            onChange={(e) => type(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') save()
+              if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+              e.preventDefault()
+              step(e.key === 'ArrowUp' ? 1 : -1)
+            }}
+          />
+          <button type="button" aria-label={`Raise ${number.name}`} onClick={() => step(1)}>+</button>
+        </div>
+        <p id="number-hint" className="mute" role="status">{typed === null ? 'Whole numbers only' : ''}</p>
+        <p>{made.map(([n, from], i) => `${i ? signed(n) : shown(n, number.sign)} ${from}`).join(', ')}</p>
+        {moves.length ? (
+          <p className="mute">
+            {own ? `Your ${signed(own)} also moves ` : 'Each +1 also moves '}
+            {moves.map(([name, by]) => `${name} ${signed(own ? -by : by)}`).join(', ')}
+          </p>
+        ) : null}
+      </div>
+    </dialog>
+  )
+}
