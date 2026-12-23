@@ -115,14 +115,37 @@ export function staleDC(base, creature, target) {
   const up = /^(.*)\/saving_throw\/[^/]+\/dc$/.exec(target)?.[1]
   const [dc, now] = [valueAt(base, target), valueAt(creature, target)]
   if (!up || dc === undefined || dc === now) return null
-  const ability = valueAt(creature, up)
-  const places = [
-    ['The description', `${ability.text} ${ability.effect}`],
-    ...Object.entries(RESULTS).map(([k, name]) => [`${name}'s text`, ability[k]]),
-    ...(ability.stages || []).map((s) => [`${s.name}'s text`, s.text]),
-  ]
-  const where = places.filter(([, text]) => new RegExp(`\\bDC ${dc}\\b`).test(text)).map(([name]) => name)
-  return where.length ? { dc, where } : null
+  const where = places(valueAt(creature, up)).filter(([, , text]) => new RegExp(`\\bDC ${dc}\\b`).test(text)).map(([, name]) => name)
+  return where.length ? { dc, where: [...new Set(where)] } : null
+}
+// [field, its name, its text][]: where an ability can say a number.
+const places = (ability) => [
+  ['text', 'The description', ability.text],
+  ['effect', 'The description', ability.effect],
+  ...Object.entries(RESULTS).map(([k, name]) => [k, `${name}'s text`, ability[k]]),
+  ...(ability.stages || []).map((s, i) => [`stages/${i}/text`, `${s.name}'s text`, s.text]),
+]
+
+// Where else an ability says its DC or damage, and so changes with it: a name each.
+// The mention that the stat block makes the number's button isn't one.
+export function alsoSays(creature, target, amount) {
+  const [, up, entry] = /^(.*)(\/(?:saving_throw|damage)\/[^/]+)\/(?:dc|formula)$/.exec(target) || []
+  const ability = up && valueAt(creature, up)
+  if (!ability) return []
+  const after = apply(creature, { kind: 'bonus', id: 'try', v: 1, params: { target, amount, on: 'value' } }).creature
+  if (!after) return []
+  const now = valueAt(creature, target)
+  const says = typeof now === 'number' ? `DC ${now}` : now
+  const button = proseSpan(ability, valueAt(creature, up + entry))
+  const then = places(valueAt(after, up))
+  const out = places(ability).flatMap(([field, name, text], i) =>
+    text === then[i][2]
+      ? []
+      : [...text.matchAll(new RegExp(`(?<!\\w)${says.replace('+', '\\+')}(?![\\w+-])`, 'g'))]
+          .filter((m) => field !== button?.field || m.index !== button.start)
+          .map((m) => (/\bEscape $/.test(text.slice(0, m.index)) ? `Escape ${says}` : name.replace('The ', 'the '))),
+  )
+  return [...new Set(out)]
 }
 
 // What the last of steps changed target from, or undefined if the replay ({ steps,

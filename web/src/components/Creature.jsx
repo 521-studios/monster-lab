@@ -5,7 +5,8 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory, levelStep } from '../history.js'
-import { replay, stepLabel } from '../replay.js'
+import { focusTitle } from '../focus.js'
+import { replay, ruledOut, stepLabel } from '../replay.js'
 import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
@@ -124,14 +125,19 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const block = row?.after || shown?.creature
-  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error && !shown.rows[i].refused) : []
+  const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
+  const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
+  const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? shown.base)
+  const against = errors
+    .filter((r) => ruledOut(r.error))
+    .map(({ s, i, error }) => ({ s, error, noTable: s.kind === 'level' && s.params.mode === 'move' ? levelChoice(s.params, null, levelBelow(i), s.params.by).noTable : undefined }))
   const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
   const fix = (s) => {
     flushSync(() => setSelected(s.id))
     const li = document.querySelector('.changes .selected')
     ;(li?.querySelector('.choice input') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
-  const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
+  const again = <button type="button" onClick={() => { focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
@@ -153,7 +159,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
 
   const step = levelStep(creature.steps)
   const stepAt = shown ? shown.steps.findIndex((s) => s.id === step?.id) : -1
-  const levelUnder = stepAt < 0 ? level : levelOf(shown.rows.slice(0, stepAt).findLast((r) => r.after)?.after ?? shown.base)
+  const levelUnder = stepAt < 0 ? level : levelBelow(stepAt)
   const { want, mode, noTable, how } = levelChoice(saving ? null : step?.params, chosen, levelUnder, step?.params.by ?? 0)
   const choose = (to) => {
     setChosen(to)
@@ -206,6 +212,16 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map(stepLabel).join(', ')}. {again}
               </p>
             ) : null}
+            {against.map(({ s, error, noTable }) => (
+              <p className="notice" role="alert" key={s.id}>
+                Shown without {s.kind === 'template' ? 'the ' : ''}{stepLabel(s)}: {noTable === undefined ? errorMessage(error) : `no book table for level ${minus(noTable)}`}.{' '}
+                {noTable === undefined ? (
+                  <button type="button" onClick={() => fix(s)}>See the change</button>
+                ) : (
+                  <button type="button" onClick={() => { document.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+                )}
+              </p>
+            ))}
             {refused.map((s) => (
               <p className="notice" role="alert" key={s.id}>
                 {s.params.name} needs a different choice, so the creature is shown without it.{' '}

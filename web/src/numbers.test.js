@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, levelChoice, levelOf, readLevel, valueAt, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
+import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -154,6 +154,19 @@ test('says what else an attribute moves, and by how much', () => {
   const moves = Object.fromEntries(alsoMoves(wolf, '/stat_block/statistics/str', 2))
   assert.deepEqual(moves, { Athletics: 2, 'Jaws attack': 2, 'Jaws piercing damage': 2 })
   assert.deepEqual(alsoMoves(wolf, '/stat_block/defense/ac/value', 2), [])
+})
+
+test('says where else an ability says its DC, but not the one on the button', () => {
+  const c = tag({ name: 'Worm', stat_block: { creature_type: { level: 5 }, defense: { automatic_abilities: [{
+    name: 'Engulf', subtype: 'ability', text: 'DC 25 Reflex or be engulfed (Escape DC 25).', failure: 'Take a DC 25 flat check. DC 250 is not it.', critical_failure: 'Nothing here.',
+    stages: [{ name: 'Stage 1', text: 'sickened' }, { name: 'Stage 2', text: 'a DC 25 save' }], saving_throw: [{ dc: 25, save_type: 'Ref' }],
+  }, {
+    name: 'Gaze', subtype: 'ability', text: 'A DC 20 Will save.', saving_throw: [{ dc: 20, save_type: 'Will' }],
+  }] } } }, 'base')
+  const says = (i) => alsoSays(c, numberAt(c, `/stat_block/defense/automatic_abilities/${i}/saving_throw/0`).target, 1)
+  assert.deepEqual(says(0), ['the description', 'Escape DC 25', "Failure's text", "Stage 2's text"]) // two in the text: neither is the button
+  assert.deepEqual(says(1), [])
+  assert.deepEqual(alsoSays(c, '/stat_block/defense/ac/value', 1), [])
 })
 
 test('a level step moves the numbers or keeps them, and is a part of its own', async () => {

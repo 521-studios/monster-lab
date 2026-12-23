@@ -3,6 +3,7 @@ import { CreatureStatBlock, Markdown } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
+import { focusTitle } from '../focus.js'
 import Guard from './Guard.jsx'
 
 const maxReason = 500
@@ -48,7 +49,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
     return (
       <div className="alone">
         <p className="error" role="alert">{gone ? "This creature isn't shared, or it doesn't exist." : `Couldn't open it: ${errorMessage(error)}`}</p>
-        {gone ? more : <button type="button" onClick={() => setTries(tries + 1)}>Try again</button>}
+        {gone ? more : <button type="button" onClick={() => { focusTitle(); setTries(tries + 1) }}>Try again</button>}
       </div>
     )
   }
