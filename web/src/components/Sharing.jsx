@@ -76,7 +76,7 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
           <span>Credit as</span>
           <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint" onChange={(e) => setAuthor(e.target.value)} />
         </label>
-        <p id="credit-hint" className="mute">Required. Everyone sees it, so use a name, not an email address.</p>
+        <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
           Anyone will be able to find and read {creature.name}.{base ? ` The licence and credits of ${base.name} go with it${licence ? ` (${licence})` : ''}.` : ''}
         </p>

@@ -48,6 +48,7 @@ export default function App() {
   const [view, setView] = useState(viewInURL)
   const [sharedName, setSharedName] = useState(null)
   const [reports, setReports] = useState(undefined) // null: you're not an admin; undefined: still finding out
+  const [reportsError, setReportsError] = useState(null)
   const [q, setQ] = useState('') // the signed-out search
   const [error, setError] = useState(null)
   const [listError, setListError] = useState(null)
@@ -82,7 +83,10 @@ export default function App() {
   const now = useRef(sub)
   now.current = sub
   const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
-  const loadReports = () => lab.reports().then(mineStill(setReports), mineStill((e) => setError(`Couldn't load the reports: ${errorMessage(e)}`)))
+  const loadReports = () => {
+    setReportsError(null)
+    return lab.me().then((me) => (me.admin ? lab.reports() : null)).then(mineStill(setReports), mineStill((e) => setReportsError(`Couldn't load the reports: ${errorMessage(e)}`)))
+  }
   useEffect(() => {
     setCreatures(null)
     setEmail(null)
@@ -91,7 +95,7 @@ export default function App() {
     if (!sub) return
     let alive = true
     userinfoEmail(user.access_token).then((e) => alive && setEmail(e), () => {}) // the menu does without it
-    lab.me().then((me) => alive && (me.admin ? loadReports() : setReports(null)), () => alive && setReports(null)) // the list says what's wrong
+    loadReports()
     lab.list().then(
       // Keep one made while this loaded.
       (l) => alive && setCreatures((had) => [...(had || []).filter((c) => !l.some((x) => x.id === c.id)), ...l]),
@@ -183,7 +187,14 @@ export default function App() {
           {page ? (
             page
           ) : view.reports ? (
-            reports ? <Reports creatures={reports} onChange={loadReports} onOpen={openShared} /> : <p className="mute alone">{reports === null ? 'Only an admin can see reports.' : 'Loading…'}</p>
+            <div className="alone">
+              {reportsError ? (
+                <p className="error" role="alert">
+                  {reportsError} <button type="button" onClick={loadReports}>Try again</button>
+                </p>
+              ) : null}
+              {reports ? <Reports creatures={reports} onChange={loadReports} onOpen={openShared} /> : reportsError ? null : <p className="mute">{reports === null ? 'Only an admin can see reports.' : 'Loading…'}</p>}
+            </div>
           ) : id ? (
             <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (

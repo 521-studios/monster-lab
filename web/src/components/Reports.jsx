@@ -1,5 +1,4 @@
-import { useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import { lab } from '../api/lab.js'
 import { errorMessage } from '../api/errors.js'
 
@@ -10,6 +9,11 @@ export default function Reports({ creatures, onChange, onOpen }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const root = useRef(null)
+  const [done, setDone] = useState(null) // { id }: the creature just dealt with
+  useEffect(() => {
+    // The button may be gone: go to its creature, or the top if that's gone too.
+    if (done) (root.current.querySelector(`[data-id="${done.id}"]`) || root.current).focus()
+  }, [done])
   const run = async (id, call) => {
     setBusy(true)
     setError(null)
@@ -19,10 +23,8 @@ export default function Reports({ creatures, onChange, onOpen }) {
       setError(`That wasn't saved: ${errorMessage(e)}`)
     }
     await onChange()
-    flushSync(() => setBusy(false))
-    // The button may be gone: go to its creature, or the top if that's gone too.
-    const list = root.current
-    ;(list?.querySelector(`[data-id="${id}"]`) || list)?.focus()
+    setBusy(false)
+    setDone({ id }) // drawn together with the new list
   }
   return (
     <section className="start" ref={root} tabIndex={-1} aria-label="Reports">
