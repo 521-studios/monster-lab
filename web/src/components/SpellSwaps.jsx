@@ -6,11 +6,12 @@ import { nth, rankName, spellsByRank, spellsFor } from '../choices.js'
 // Swaps a creature's spells for ones with a trait, at the same rank. creature is as it was
 // before the template. value: [{ from, replacement_game_id }]; onSave takes a change to it.
 // Choosing the new spell saves. The menus stay, so choosing again changes that swap: in some
-// browsers the arrow keys choose each option they pass.
+// browsers the arrow keys choose each option they pass, so it saves where they stop.
 export default function SpellSwaps({ creature, trait, edition, value, onSave }) {
   const [found, setFound] = useState(null) // { edition: spells }
   const [error, setError] = useState(null)
   const [chosen, setFrom] = useState('')
+  const [pick, setPick] = useState(null) // chosen in For, and not saved yet: { from, to, save, ... }
   const id = useId()
   const first = useRef(null)
   useEffect(() => {
@@ -36,14 +37,29 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
     .map((r) => ({ ...r, spells: r.spells.filter((s) => s.name === from || !value.some((w) => w.from === s.name)) }))
     .filter((r) => r.spells.length)
   const fits = rank === undefined ? [] : Object.entries(found || {}).map(([e, spells]) => [e, spellsFor(rank, spells)]).filter(([, spells]) => spells.length)
-  const to = value.find((w) => w.from === from)?.replacement_game_id || ''
+  const to = pick?.from === from ? pick.to : value.find((w) => w.from === from)?.replacement_game_id || ''
   // The rules API makes swaps in turn, by name, so A to B and then B to C would change both.
   const has = (s) => rankAt(s.name) !== undefined
-  const choose = (gameId) => onSave((now) => {
-    const swap = gameId ? [{ from, replacement_game_id: gameId }] : []
-    const i = now.findIndex((w) => w.from === from)
-    return i < 0 ? [...now, ...swap] : now.toSpliced(i, 1, ...swap)
-  })
+  const choose = (gameId) => {
+    clearTimeout(pick?.timer)
+    const next = { from, to: gameId }
+    next.save = async () => {
+      clearTimeout(next.timer)
+      if (next.saving) return
+      next.saving = true
+      try {
+        await onSave((now) => {
+          const swap = gameId ? [{ from, replacement_game_id: gameId }] : []
+          const i = now.findIndex((w) => w.from === from)
+          return i < 0 ? [...now, ...swap] : now.toSpliced(i, 1, ...swap)
+        })
+      } finally {
+        setPick((p) => (p === next ? null : p)) // show what's saved, also when it failed
+      }
+    }
+    next.timer = setTimeout(next.save, 400)
+    setPick(next)
+  }
   const undo = (name) => {
     onSave((now) => now.filter((w) => w.from !== name))
     if (name === from) setFrom('')
@@ -84,7 +100,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
       {from ? (
         <div className="field">
           <label htmlFor={`${id}to`}>For</label>
-          <select id={`${id}to`} value={to} disabled={!fits.length} onChange={(e) => choose(e.target.value)}>
+          <select id={`${id}to`} value={to} disabled={!fits.length} onChange={(e) => choose(e.target.value)} onBlur={() => pick?.save()}>
             <option value="">{fits.length ? `Choose ${/^[aeiou]/.test(trait) ? 'an' : 'a'} ${trait} spell` : found ? `No ${trait} spells at this rank` : error ? 'Not loaded' : 'Loading…'}</option>
             {fits.map(([e, spells]) => (
               <optgroup key={e} label={`${rankName(rank)}, ${e}`}>
