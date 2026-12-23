@@ -15,7 +15,8 @@ import (
 )
 
 // fakeRules is the rules API: applying a template adds a level and logs its id.
-// The template "no" is refused, and so is the base "gone". "broken" makes it fail.
+// The template "no" is refused, and so is the base "gone". "broken" makes it fail,
+// and "hopeless" always does.
 type fakeRules struct {
 	down  bool
 	slow  time.Duration
@@ -62,7 +63,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "bad selection"})
 		return
 	}
-	if in.Template == "broken" && !f.fixed {
+	if in.Template == "hopeless" || in.Template == "broken" && !f.fixed {
 		writeJSON(w, 500, map[string]string{"error": "internal server error"})
 		return
 	}
@@ -295,4 +296,19 @@ func TestErrorGettingTheBase(t *testing.T) {
 	}
 	c.rules.ill = false
 	c.do("GET", "/"+got.ID, "", 200).check(t, "done", "", 2, "")
+}
+
+// One refused step recovering is kept while another stays refused, and nothing is
+// written when trying again changes nothing.
+func TestOneOfTwoRefusedStepsRecovers(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("broken"), 201)
+	c.do("POST", p+"/steps", tmpl("hopeless"), 201)
+	c.rules.fixed = true
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
+	c.db.beforeWrite = func() { t.Error("wrote the same result again") }
+	c.do("GET", p, "", 200)
+	c.rules.down = true
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
 }

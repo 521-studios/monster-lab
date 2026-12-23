@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
@@ -119,8 +120,8 @@ func (h creatures) caughtUp(r *http.Request) (lab.Creature, error) {
 	if err != nil || current(&c) {
 		return c, err
 	}
-	behind := c.Finished.Key != replay.Key(&c)
-	if !h.finish(ctx, &c) || (c.Finished.Retry && !behind) { // nothing new to keep
+	was := c.Finished
+	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
 		return c, nil
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.
