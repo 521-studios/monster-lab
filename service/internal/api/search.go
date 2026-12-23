@@ -72,7 +72,7 @@ func (h creatures) search(w http.ResponseWriter, r *http.Request) {
 				slog.Error("search: filling in a list row", "creature", s.ID, "err", err) // the next search tries again
 			}
 		}
-		if s.Base != nil && s.Level != nil && *s.Level >= low && *s.Level <= high && hasAll(strings.ToLower(s.Name), words) {
+		if s.Level != nil && *s.Level >= low && *s.Level <= high && hasAll(strings.ToLower(s.Name), words) {
 			found = append(found, s)
 		}
 	}

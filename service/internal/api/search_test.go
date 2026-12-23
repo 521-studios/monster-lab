@@ -66,6 +66,16 @@ func TestSearch(t *testing.T) {
 	if _, _, total := c.search("ann", "limit=1", 200); total != 2 {
 		t.Errorf("total on a short page: %d", total)
 	}
+	made := "/" + c.do("POST", "", `{"name":"Goblin of my own"}`, 201).ID
+	c.do("POST", made+"/steps", `{"kind":"roadmap","params":{"road_map":"brute","level":2}}`, 201)
+	if names, first, _ := c.search("ann", "", 200); names != "Goblin of my own,Goblin Chief,Goblin" || *first.Level != 2 || first.Base != nil {
+		t.Errorf("built from scratch, with a road map: %s, %+v", names, first)
+	}
+	c.as("ann", "PUT", made+"/share", `{"author_name":"Ann"}`, 200)
+	if names, _, _ := c.search("", "scope=community", 200); names != "Goblin of my own" {
+		t.Errorf("shared: %q", names)
+	}
+	c.do("DELETE", made, "", 204)
 	if names, _, _ := c.search("bob", "", 200); names != "" {
 		t.Errorf("someone else sees %s", names)
 	}

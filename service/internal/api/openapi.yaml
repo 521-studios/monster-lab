@@ -39,8 +39,7 @@ info:
     finished block doesn't have them. If the target isn't on the creature, the step
     waits, and applies again when it's back.
 
-    **Not here yet:** `add`, `remove` and `training` steps are kept, with the result
-    `failed`.
+    **Not here yet:** `add` and `remove` steps are kept, with the result `failed`.
 
     **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
     the body: CloudFront signs requests to this API. Unknown fields are refused,
@@ -194,7 +193,8 @@ paths:
         A ContentRef. Its `modifications` are the steps that were applied, so steps
         that are off, waiting or failed aren't in it. If you renamed the creature, the
         last one sets the name. With nothing to modify, it's just the published
-        creature: `game_id` and `version`.
+        creature: `game_id` and `version`. One built from scratch is only `json`, with its
+        id here as `lab`.
       x-scopes: [ml.read]
       parameters:
         - { $ref: "#/components/parameters/OnBehalfOf" }
