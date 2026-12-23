@@ -25,6 +25,56 @@ var readLevel = goja.MustCompile("read_level.js", `(doc) => {
   return some ? engine.calculatedLevel(doc).level : null;
 }`, true)
 
+var tagItems = goja.MustCompile("tag.js", `(doc, origin) => JSON.stringify(engine.tagItems(JSON.parse(doc), origin))`, true)
+
+// TagItems gives every list item that has no lab_id one that starts with origin.
+func TagItems(ctx context.Context, creature json.RawMessage, origin string) (json.RawMessage, error) {
+	return text(run(ctx, tagItems, string(creature), origin))
+}
+
+var untagItems = goja.MustCompile("untag.js", `(doc) => JSON.stringify(engine.untagItems(JSON.parse(doc)))`, true)
+
+// UntagItems takes the lab_ids out again.
+func UntagItems(ctx context.Context, creature json.RawMessage) (json.RawMessage, error) {
+	return text(run(ctx, untagItems, string(creature)))
+}
+
+// Applied is what became of a step. Creature and Patches are set if Status is
+// applied, Reason if not.
+type Applied struct {
+	Status   string          `json:"status"` // applied, waiting or failed
+	Reason   string          `json:"reason"`
+	Creature json.RawMessage `json:"creature"`
+	Patches  json.RawMessage `json:"patches"` // shaped like the rules API's
+}
+
+// Items the step adds are tagged with its id.
+var applyStep = goja.MustCompile("apply.js", `(doc, step) => {
+  doc = JSON.parse(doc);
+  step = JSON.parse(step);
+  const { doc: after, status, reason } = engine.applyStep(doc, step);
+  if (status !== 'applied') return JSON.stringify({ status, reason });
+  const creature = engine.tagItems(after, step.id);
+  return JSON.stringify({ status, creature, patches: { applied_patches: [{ change_category: step.kind, operations: engine.diff(doc, creature) }] } });
+}`, true)
+
+// ApplyStep applies one bonus or set step to a creature whose items are tagged.
+func ApplyStep(ctx context.Context, creature, step json.RawMessage) (a Applied, err error) {
+	out, err := text(run(ctx, applyStep, string(creature), string(step)))
+	if err != nil {
+		return a, err
+	}
+	return a, json.Unmarshal(out, &a)
+}
+
+// text is the JSON text a function returned.
+func text(v goja.Value, err error) (json.RawMessage, error) {
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(v.String()), nil
+}
+
 // ReadLevel is the level creature's numbers read as, or nil if it has none to read.
 func ReadLevel(ctx context.Context, creature json.RawMessage) (*int, error) {
 	v, err := run(ctx, readLevel, string(creature))

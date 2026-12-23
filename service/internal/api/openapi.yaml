@@ -20,8 +20,15 @@ info:
     rules service is down, your change is still saved, `replay` is `pending`, and
     `json` and the levels stay as they were before it; reading the creature tries again.
 
-    **Not here yet:** only `template` steps are applied. The other kinds are kept,
-    with the result `failed`.
+    **Targets.** `bonus` and `set` steps name what they change with a JSON Pointer.
+    An item in a list is `@` and its `lab_id`, never its position:
+    `/stat_block/offense/offensive_actions/@base.jaws.0/name`. Lists of plain values
+    use the position. Read the `lab_id`s from `GET /creatures/{id}/replay`; the
+    finished block doesn't have them. If the target isn't on the creature, the step
+    waits, and applies again when it's back.
+
+    **Not here yet:** `add`, `remove`, `training`, `level` and `roadmap` steps are
+    kept, with the result `failed`.
 
     **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
     the body: CloudFront signs requests to this API. Unknown fields are refused,
@@ -283,7 +290,7 @@ components:
             rest are applied without it. `pending`: not tried, as the rules service is down.
         reason: { type: string }
     Row:
-      description: One step's result, with the creature around it. `before` and `after` are null when there is no creature yet; `patches` is null unless the step was applied.
+      description: One step's result, with the creature around it. `before` and `after` are null when there is no creature yet; `patches` is null unless the step was applied. Every item in a list has a `lab_id`, for a later step to target.
       type: object
       required: [step, status, before, after, patches]
       properties:
@@ -292,7 +299,7 @@ components:
         reason: { type: string }
         before: { type: [object, "null"] }
         after: { type: [object, "null"] }
-        patches: { type: [object, "null"], description: "What the step changed, as pfsrd2's `/templates/apply` returns it" }
+        patches: { type: [object, "null"], description: "What the step changed, in the form pfsrd2's `/templates/apply` uses" }
     StepKind:
       type: string
       enum: [template, bonus, set, add, remove, training, level, roadmap]
@@ -300,8 +307,8 @@ components:
       description: |
         What each kind needs. Other keys are kept. Nested at most 100 deep.
         - `template`: `game_id`, `version` (the template's pfsrd2 schema version) and `name` (strings); `selections` (optional array: the choices made inside the template, as pfsrd2's `/templates/apply` takes them)
-        - `bonus`: `target` (string), `amount` (number), `on` (`value` or `roll`); `note` (optional)
-        - `set`: `target` (string), `value` (anything)
+        - `bonus`: `target` (string), `amount` (number), `on` (`value`, or `roll` for a note beside the number that leaves it as it is); `note` (optional)
+        - `set`: `target` (string), `value` (anything; a number if the target is one)
         - `add`, `remove`: `section` (string), `item` (anything)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`)
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)

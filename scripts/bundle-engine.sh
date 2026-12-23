@@ -16,6 +16,8 @@ trap 'rm -rf "${src:?}"' EXIT
 git -C "$engine" archive "$sha" package.json src pf2e | tar -x -C "$src"
 
 cat > "$src/lab.js" <<'JS'
+export { diff } from './src/index.js';
+export { applyStep, tagItems, untagItems } from './pf2e/apply.js';
 export { levelInputs, calculatedLevel } from './pf2e/level.js';
 JS
 

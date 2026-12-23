@@ -22,11 +22,12 @@ import (
 
 const maxReply = 16 << 20
 
-// Refused is the rules API's own answer that it can't do this one thing. Any
-// other error from Rules means it's down.
+// Refused is the rules API's or the engine's own answer that it can't do this one
+// thing. Any other error from Rules means it's down.
 type Refused struct {
 	Reason string
 	Again  bool // it may answer differently later
+	Waits  bool // what the step changes isn't on the creature
 }
 
 func (r Refused) Error() string { return r.Reason }

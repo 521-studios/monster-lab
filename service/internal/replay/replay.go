@@ -1,6 +1,9 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API. The other kinds wait for 521-engine to be able to apply them.
+// to the rules API, bonus and set to 521-engine. It can't apply the others yet.
+//
+// While it's replayed, every list item in the creature has a lab_id, which later
+// steps target it by. The finished block has none.
 package replay
 
 import (
@@ -11,12 +14,13 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 1
+const version = 2
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -25,6 +29,7 @@ const (
 	notTried    = "waiting for the rules service"
 	unsupported = "this kind of step can't be applied yet"
 	noCreature  = "there is no creature to apply it to yet"
+	broke       = "the Lab had a problem with it"
 )
 
 // Row is one step with the creature before and after it, for the change stack.
@@ -80,6 +85,10 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		key = hash("base", c.Base.GameID, c.Base.Version)
 		s, err := r.cached(key, func() (state, error) {
 			d, err := r.rules.Creature(ctx, *c.Base)
+			if err != nil {
+				return state{}, err
+			}
+			d, err = tag(ctx, d, "base")
 			return state{creature: d}, err
 		})
 		var no Refused
@@ -100,15 +109,22 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			res.Status = lab.Off
 		case !done:
 			res.Status, res.Reason = lab.Pending, notTried
-		case s.Kind != "template":
+		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set":
 			res.Status, res.Reason = lab.Failed, unsupported
 		case doc == nil:
 			res.Status, res.Reason = lab.Waiting, noCreature
 		default:
-			next := hash(key, string(s.Params))
+			next := hash(key, s.Kind, s.ID, string(s.Params)) // its id is in the lab_ids it adds
 			before := doc
 			st, err := r.cached(next, func() (state, error) {
+				if s.Kind != "template" {
+					return apply(ctx, before, s)
+				}
 				after, patches, err := r.rules.Apply(ctx, before, s.Params)
+				if err != nil {
+					return state{}, err
+				}
+				after, err = tag(ctx, after, s.ID)
 				return state{after, patches}, err
 			})
 			var no Refused
@@ -117,9 +133,12 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				res.Status, doc, key, last.Patches = lab.Applied, st.creature, next, st.patches
 			case errors.As(err, &no):
 				res.Status, res.Reason = lab.Failed, no.Reason
+				if no.Waits {
+					res.Status = lab.Waiting
+				}
 				f.Retry = f.Retry || no.Again
 			default:
-				slog.Error("replay: template", "creature", c.ID, "step", s.ID, "err", err)
+				slog.Error("replay: step", "creature", c.ID, "step", s.ID, "err", err)
 				res.Status, res.Reason, done = lab.Pending, down, false
 				f.Error = down
 			}
@@ -128,9 +147,50 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
+		if doc != nil {
+			var err error
+			if doc, err = engine.UntagItems(ctx, doc); err != nil {
+				slog.Error("replay: untag", "creature", c.ID, "err", err)
+				f.Error, done = down, false
+				return f, last, done
+			}
+		}
 		f.Key, f.JSON, f.Level = Key(c), doc, level(doc)
 	}
 	return f, last, done
+}
+
+func tag(ctx context.Context, doc json.RawMessage, origin string) (json.RawMessage, error) {
+	doc, err := engine.TagItems(ctx, doc, origin)
+	return doc, ours(ctx, err)
+}
+
+// apply applies a bonus or set step.
+func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
+	step, err := json.Marshal(s)
+	if err != nil {
+		return state{}, err
+	}
+	a, err := engine.ApplyStep(ctx, doc, step)
+	switch {
+	case err != nil:
+		return state{}, ours(ctx, err)
+	case a.Status != lab.Applied:
+		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
+	case !isCreature(a.Creature):
+		return state{}, Refused{Reason: "it would leave no stat block"}
+	}
+	return state{a.Creature, a.Patches}, nil
+}
+
+// ours turns an engine error into a refusal, so one step that breaks it doesn't
+// stop the rest. Running out of time stays an error.
+func ours(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	slog.Error("replay: engine", "err", err)
+	return Refused{Reason: broke}
 }
 
 // cached returns the state at key, or makes and keeps it.
