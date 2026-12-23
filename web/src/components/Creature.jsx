@@ -143,7 +143,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const fix = (s) => {
     flushSync(() => setSelected(s.id))
     const li = document.querySelector('.changes .selected')
-    ;(li?.querySelector('.choice input') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
+    ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
   const again = <button type="button" onClick={() => { focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps

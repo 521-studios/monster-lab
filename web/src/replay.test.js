@@ -138,3 +138,8 @@ test('adds a skill, and changes the rank of one it has', async () => {
   assert.equal(names('').length, 14)
   assert.deepEqual([names('steal'), names('stealth'), names('nat'), names('old  sailing'), names('Sailing Lore'), names('perception')], [['Steal Lore'], [], ['Nature', 'Nat Lore'], ['Old Sailing Lore'], ['Sailing Lore'], []])
 })
+
+test('a template that changed nothing has no marks', () => {
+  const c = { stat_block: {} }
+  assert.deepEqual(skillMarks({ before: c, after: c, patches: { applied_patches: null } }, c).applied_patches, [{ change_category: 'skills', operations: [] }])
+})

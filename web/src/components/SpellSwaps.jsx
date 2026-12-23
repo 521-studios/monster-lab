@@ -10,7 +10,7 @@ import { nth, rankName, spellsByRank, spellsFor } from '../choices.js'
 export default function SpellSwaps({ creature, trait, edition, value, onSave }) {
   const [found, setFound] = useState(null) // { edition: spells }
   const [error, setError] = useState(null)
-  const [from, setFrom] = useState('')
+  const [chosen, setFrom] = useState('')
   const id = useId()
   const first = useRef(null)
   useEffect(() => {
@@ -27,14 +27,18 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
   }, [trait, edition])
 
   const ranks = spellsByRank(creature)
+  const rankAt = (name) => ranks.find((r) => r.spells.some((s) => s.name.toLowerCase() === name.toLowerCase()))?.rank
+  const from = rankAt(chosen) === undefined ? '' : chosen // an earlier change can take the spell away
+  const rank = rankAt(from)
   const all = Object.values(found || {}).flat()
   const nameOf = (gameId) => all.find((s) => s.game_id === gameId)?.name.toLowerCase() || (found ? 'another spell' : '…')
   const left = ranks
     .map((r) => ({ ...r, spells: r.spells.filter((s) => s.name === from || !value.some((w) => w.from === s.name)) }))
     .filter((r) => r.spells.length)
-  const rank = left.find((r) => r.spells.some((s) => s.name === from))?.rank
   const fits = rank === undefined ? [] : Object.entries(found || {}).map(([e, spells]) => [e, spellsFor(rank, spells)]).filter(([, spells]) => spells.length)
   const to = value.find((w) => w.from === from)?.replacement_game_id || ''
+  // The rules API makes swaps in turn, by name, so A to B and then B to C would change both.
+  const has = (s) => rankAt(s.name) !== undefined
   const choose = (gameId) => onSave((now) => {
     const swap = gameId ? [{ from, replacement_game_id: gameId }] : []
     const i = now.findIndex((w) => w.from === from)
@@ -46,8 +50,8 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
     first.current?.focus()
   }
   const rankOf = (name) => {
-    const at = ranks.find((r) => r.spells.some((s) => s.name === name))
-    return at ? `${at.rank ? nth(at.rank) : 'Cantrip'}: ` : ''
+    const at = rankAt(name)
+    return at === undefined ? '' : `${at ? nth(at) : 'Cantrip'}: `
   }
 
   if (!ranks.length && !value.length) return <p className="mute">It has no spells to swap.</p>
@@ -56,8 +60,8 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
       {value.length ? (
         <ul>
           {value.map((w) => (
-            <li key={w.from}>
-              <span>{rankOf(w.from)}{w.from} → {nameOf(w.replacement_game_id)}</span>
+            <li key={w.from} className={rankAt(w.from) === undefined ? 'stale' : undefined}>
+              <span>{rankOf(w.from)}{w.from} → {nameOf(w.replacement_game_id)}{rankAt(w.from) === undefined ? <b> (it no longer has {w.from}, so undo this)</b> : null}</span>
               <button type="button" aria-label={`Undo the swap of ${w.from}`} onClick={() => undo(w.from)}>Undo</button>
             </li>
           ))}
@@ -85,7 +89,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
             {fits.map(([e, spells]) => (
               <optgroup key={e} label={`${rankName(rank)}, ${e}`}>
                 {spells.map((s) => (
-                  <option key={s.game_id} value={s.game_id}>{label(s, spells)}</option>
+                  <option key={s.game_id} value={s.game_id} disabled={has(s)}>{label(s, spells)}{has(s) ? ' (it has this)' : ''}</option>
                 ))}
               </optgroup>
             ))}
