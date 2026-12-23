@@ -15,7 +15,7 @@ import (
 )
 
 // fakeRules is the rules API: applying a template adds a level and logs its id.
-// "aura" also adds an item. The template "no" is refused, and so is the base "gone". "broken" makes it fail,
+// "aura" also adds an item, and "copy" one with the same lab_id. The template "no" is refused, and so is the base "gone". "broken" makes it fail,
 // and "hopeless" always does.
 type fakeRules struct {
 	down  bool
@@ -76,6 +76,9 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in.Creature.Log += in.Template
 	if in.Template == "aura" {
 		in.Creature.Extra = append(in.Creature.Extra, map[string]any{"name": "Fire Aura", "value": 1})
+	}
+	if in.Template == "copy" {
+		in.Creature.Extra = append(in.Creature.Extra, in.Creature.Extra[0])
 	}
 	in.Creature.StatBlock.Type.Level++
 	mw := multipart.NewWriter(w)
@@ -407,9 +410,11 @@ func TestEngineStepsThatCannotApply(t *testing.T) {
 	p := "/" + c.do("POST", "", fromBook, 201).ID
 	c.do("POST", p+"/steps", numStep("bonus", "/name", `"amount":2,"on":"value"`), 201)
 	c.do("POST", p+"/steps", numStep("set", "/stat_block", `"value":"gone"`), 201)
+	c.do("POST", p+"/steps", numStep("set", "/stat_block/creature_type/level", `"value":2.5`), 201)
 	got := c.do("POST", p+"/steps", tmpl("a"), 201)
-	got.check(t, "done", "a", 3, "failed failed applied")
-	if got.Results[0].Reason != "/name is not a number" || got.Results[1].Reason != "it would leave no stat block" {
+	got.check(t, "done", "a", 3, "failed failed failed applied")
+	if got.Results[0].Reason != "/name is not a number" || got.Results[1].Reason != "it would leave no stat block" ||
+		got.Results[2].Reason != "the level must be a whole number" {
 		t.Fatalf("reasons: %+v", got.Results)
 	}
 }
@@ -425,5 +430,25 @@ func TestStepTheEngineBreaksOn(t *testing.T) {
 	got.check(t, "done", "a", 3, "applied failed applied")
 	if got.Results[1].Reason != "the Lab had a problem with it" {
 		t.Fatalf("reasons: %+v", got.Results)
+	}
+}
+
+// A template that copies an item copies its lab_id. The copy gets its own, so a step
+// on it doesn't change the original.
+func TestCopiedItemGetsItsOwnID(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("aura"), 201)
+	copied := c.do("POST", p+"/steps", tmpl("copy"), 201).Steps[1].ID
+	c.do("POST", p+"/steps", numStep("bonus", "/extra/@"+copied+".fire-aura.0/value", `"amount":4,"on":"value"`), 201).
+		check(t, "done", "auracopy", 4, "applied applied applied")
+	var got struct {
+		JSON struct{ Extra []struct{ Value int } }
+	}
+	if err := json.Unmarshal(c.as("ann", "GET", p, "", 200), &got); err != nil {
+		t.Fatal(err)
+	}
+	if e := got.JSON.Extra; len(e) != 2 || e[0].Value != 1 || e[1].Value != 5 {
+		t.Fatalf("items: %+v", e)
 	}
 }

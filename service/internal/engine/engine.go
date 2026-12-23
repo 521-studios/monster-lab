@@ -25,9 +25,28 @@ var readLevel = goja.MustCompile("read_level.js", `(doc) => {
   return some ? engine.calculatedLevel(doc).level : null;
 }`, true)
 
-var tagItems = goja.MustCompile("tag.js", `(doc, origin) => JSON.stringify(engine.tagItems(JSON.parse(doc), origin))`, true)
+// tag is engine.tagItems for a creature that may hold copies: a template can add a
+// Strike by copying one, lab_id and all. The later of two gets an id of its own.
+var tag = goja.MustCompile("tag.js", `const tag = (doc, origin) => {
+  const walk = (v) => {
+    if (v === null || typeof v !== 'object') return;
+    if (Array.isArray(v)) {
+      const seen = new Set();
+      for (const item of v) {
+        if (seen.has(item?.lab_id)) delete item.lab_id;
+        else if (item?.lab_id !== undefined) seen.add(item.lab_id);
+      }
+    }
+    Object.values(v).forEach(walk);
+  };
+  walk(doc);
+  return engine.tagItems(doc, origin);
+};`, true)
 
-// TagItems gives every list item that has no lab_id one that starts with origin.
+var tagItems = goja.MustCompile("tag_items.js", `(doc, origin) => JSON.stringify(tag(JSON.parse(doc), origin))`, true)
+
+// TagItems gives every list item without a lab_id of its own one that starts with
+// origin.
 func TagItems(ctx context.Context, creature json.RawMessage, origin string) (json.RawMessage, error) {
 	return text(run(ctx, tagItems, string(creature), origin))
 }
@@ -54,7 +73,7 @@ var applyStep = goja.MustCompile("apply.js", `(doc, step) => {
   step = JSON.parse(step);
   const { doc: after, status, reason } = engine.applyStep(doc, step);
   if (status !== 'applied') return JSON.stringify({ status, reason });
-  const creature = engine.tagItems(after, step.id);
+  const creature = tag(after, step.id);
   return JSON.stringify({ status, creature, patches: { applied_patches: [{ change_category: step.kind, operations: engine.diff(doc, creature) }] } });
 }`, true)
 
@@ -94,8 +113,10 @@ func ReadLevel(ctx context.Context, creature json.RawMessage) (*int, error) {
 func run(ctx context.Context, fn *goja.Program, args ...any) (goja.Value, error) {
 	vm := goja.New()
 	defer context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })()
-	if _, err := vm.RunProgram(program); err != nil {
-		return nil, fmt.Errorf("engine: %w", err)
+	for _, p := range []*goja.Program{program, tag} {
+		if _, err := vm.RunProgram(p); err != nil {
+			return nil, fmt.Errorf("engine: %w", err)
+		}
 	}
 	f, err := vm.RunProgram(fn)
 	if err != nil {

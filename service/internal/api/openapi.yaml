@@ -287,7 +287,7 @@ components:
           enum: [applied, "off", waiting, failed, pending]
           description: |
             `waiting`: what it changes isn't on the creature. `failed`: refused, and the
-            rest are applied without it. `pending`: not tried, as the rules service is down.
+            rest are applied without it. `pending`: not tried, as the rules service is down or the replay ran out of time.
         reason: { type: string }
     Row:
       description: One step's result, with the creature around it. `before` and `after` are null when there is no creature yet; `patches` is null unless the step was applied. Every item in a list has a `lab_id`, for a later step to target.
