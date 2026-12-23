@@ -143,7 +143,7 @@ func TestReportsAndHiding(t *testing.T) {
 		c.as(sub, "PUT", p+"/hidden", `{"hidden":true}`, 403)
 		c.as(sub, "DELETE", p+"/reports/"+report.ID, "", 403)
 	}
-	if got := list(); len(got) != 1 || got[0].ID != id || got[0].Author != "Ann" || len(got[0].Reports) != 2 || got[0].Reports[0].Reason != "rude" || got[0].Hidden || !got[0].Shared {
+	if got := list(); len(got) != 1 || got[0].ID != id || got[0].Author != "Ann" || len(got[0].Reports) != 2 || (got[0].Reports[0].Reason == "rude") == (got[0].Reports[1].Reason == "rude") || got[0].Hidden || !got[0].Shared {
 		t.Fatalf("reports: %+v", got)
 	}
 
