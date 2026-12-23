@@ -85,6 +85,7 @@ data "aws_iam_policy_document" "dynamo" {
       "dynamodb:PutItem",
       "dynamodb:UpdateItem",
       "dynamodb:DeleteItem",
+      "dynamodb:ConditionCheckItem",
       "dynamodb:Query",
     ]
     resources = [aws_dynamodb_table.lab.arn]

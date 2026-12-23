@@ -31,6 +31,7 @@ type Creature struct {
 	Base    *Base     `json:"base"` // nil = built from scratch
 	Steps   []Step    `json:"steps"`
 	Updated time.Time `json:"updated"`
+	Share   *Share    `json:"share"` // nil = never shared
 
 	Finished Finished `json:"-"` // stored and returned apart from the rest
 }
@@ -45,6 +46,9 @@ type Summary struct {
 	Level  *int     `json:"level"`
 	Traits []string `json:"traits"`
 	Size   string   `json:"size"`
+
+	Share  *Share `json:"share,omitempty"`       // in your own list
+	Author string `json:"author_name,omitempty"` // in the community's
 
 	Behind bool `json:"-"` // stored before it had what's above
 }
@@ -62,8 +66,9 @@ type Step struct {
 const StepVersion = 1
 
 const (
-	maxText  = 200
-	maxDepth = 100
+	maxText   = 200
+	maxTraits = 20 // in a list; the published most is 10
+	maxDepth  = 100
 )
 
 // ErrStepNotFound and ErrStepExists are the failures that aren't bad input.
@@ -97,7 +102,7 @@ func (c *Creature) Rename(name string) error {
 }
 
 func (c *Creature) Summary() Summary {
-	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}}
+	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}, Share: c.Share}
 	// Read loosely: a set step can put anything here, and what it breaks is left out.
 	var doc struct {
 		StatBlock struct {
@@ -105,14 +110,16 @@ func (c *Creature) Summary() Summary {
 		} `json:"stat_block"`
 	}
 	_ = json.Unmarshal(c.Finished.JSON, &doc)
-	_ = json.Unmarshal(doc.StatBlock.Type["size"], &s.Size)
+	if json.Unmarshal(doc.StatBlock.Type["size"], &s.Size) != nil || !shortText(s.Size) {
+		s.Size = ""
+	}
 	var traits []json.RawMessage
 	_ = json.Unmarshal(doc.StatBlock.Type["traits"], &traits)
 	for _, raw := range traits {
 		var t struct {
 			Name string `json:"name"`
 		}
-		if json.Unmarshal(raw, &t) == nil && t.Name != "" {
+		if json.Unmarshal(raw, &t) == nil && shortText(t.Name) && len(s.Traits) < maxTraits {
 			s.Traits = append(s.Traits, t.Name)
 		}
 	}
@@ -237,6 +244,9 @@ func (s *Step) validate() error {
 		need = "road_map, toughness and level (a whole number)"
 	default:
 		return invalid("unknown kind %q", s.Kind)
+	}
+	if ok && s.changesCredits() {
+		return invalid("the licence and sources can't be changed")
 	}
 	if !ok {
 		return invalid("a %s step's params need %s", s.Kind, need)

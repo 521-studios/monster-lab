@@ -104,10 +104,12 @@ func (h creatures) routes(r chi.Router) {
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
+	r.Put("/api/ml/creatures/{id}/share", h.share)
+	r.Delete("/api/ml/creatures/{id}/share", h.stopSharing)
 }
 
-// sharedRoutes are the ones other apps call with their own sign-in, so nothing here
-// may change a creature. They can save what was worked out from it.
+// sharedRoutes are the ones other apps call with their own sign-in, and anyone can
+// call without, so nothing here may change a creature. They can save what was worked out from it.
 func (h creatures) sharedRoutes(r chi.Router) {
 	r.Get("/api/ml/search", h.search)
 	r.Get("/api/ml/creatures/{id}/ref", h.ref)
@@ -135,24 +137,25 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h creatures) get(w http.ResponseWriter, r *http.Request) {
-	c, err := h.caughtUp(r)
+	c, err := h.store.Get(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"))
+	if err == nil {
+		c = h.caughtUp(r.Context(), c)
+	}
 	reply(w, http.StatusOK, view(c), err)
 }
 
-// caughtUp gets the creature, replaying it if a write couldn't.
-func (h creatures) caughtUp(r *http.Request) (lab.Creature, error) {
-	ctx, sub := r.Context(), auth.Subject(r.Context())
-	c, err := h.store.Get(ctx, sub, chi.URLParam(r, "id"))
-	if err != nil || current(&c) {
-		return c, err
+// caughtUp replays the creature if a write couldn't.
+func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
+	if current(&c) {
+		return c
 	}
 	was := c.Finished
 	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
-		return c, nil
+		return c
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.
 	key := replay.Key(&c)
-	if _, err := h.store.Refresh(ctx, sub, c.ID, func(now *lab.Creature) error {
+	if _, err := h.store.Refresh(ctx, c.Owner, c.ID, func(now *lab.Creature) error {
 		if replay.Key(now) != key {
 			return errChanged
 		}
@@ -161,7 +164,7 @@ func (h creatures) caughtUp(r *http.Request) (lab.Creature, error) {
 	}); err != nil && !errors.Is(err, errChanged) {
 		slog.Error("keeping a replay", "creature", c.ID, "err", err)
 	}
-	return c, nil
+	return c
 }
 
 var errChanged = errors.New("changed since it was replayed")
@@ -207,11 +210,12 @@ type mod struct {
 // ref returns the finished creature for another app to keep. Only the steps that
 // were applied are in it, so replaying it gives the same block.
 func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
-	c, err := h.caughtUp(r)
+	c, err := h.readable(r)
 	if err != nil {
 		reply(w, 0, nil, err)
 		return
 	}
+	c = h.caughtUp(r.Context(), c)
 	v := view(c)
 	var block struct {
 		Name string `json:"name"`
@@ -330,6 +334,12 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_request", bad.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, lab.ErrStepNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, errSignIn):
+		writeError(w, http.StatusUnauthorized, "invalid_token", err.Error())
+	case errors.Is(err, lab.ErrHidden):
+		writeError(w, http.StatusConflict, "hidden", err.Error())
+	case errors.Is(err, lab.ErrNoBlock):
+		writeError(w, http.StatusConflict, "no_block", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())
 	case errors.Is(err, store.ErrBusy):
