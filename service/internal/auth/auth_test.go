@@ -273,6 +273,73 @@ func TestReadMiddleware(t *testing.T) {
 	}
 }
 
+// A service reads for the user it names, on the routes that only read. A user can't
+// name anyone, and a service token gets in nowhere else.
+func TestReadMiddleware_ServiceTokens(t *testing.T) {
+	tp := newTestProvider(t)
+	defer tp.close()
+	cfg := Config{Issuer: tp.issuer, Audience: tp.audience, ReadAudiences: []string{"reader-web"}, APIAudience: "lab-api", APIScope: "ml"}
+	off, err := NewVerifier(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ServiceAudience = "lab-svc"
+	if _, err := NewVerifier(context.Background(), cfg); err == nil {
+		t.Error("a service audience without a scope must be refused")
+	}
+	cfg.ServiceScope = "ml:read"
+	v, err := NewVerifier(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mint := func(aud, scope string, life time.Duration) string {
+		return tp.mint(t, func(b *jwt.Builder) *jwt.Builder {
+			return b.Subject("lets-roll").Audience([]string{aud}).Claim("scope", scope).Expiration(time.Now().Add(life))
+		})
+	}
+	good := mint("lab-svc", "ml:read", 5*time.Minute)
+	spa, pat := mint(tp.audience, "", time.Hour), mint("lab-api", "ml.read", time.Hour)
+	who := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(Subject(r.Context()))) })
+	const svc, user = ServiceTokenHeader, "X-Access-Token"
+	for name, c := range map[string]struct {
+		h       http.Handler
+		headers map[string]string
+		query   string
+		code    int
+		want    string // the user it reads for, or part of the error
+	}{
+		"for a user":                     {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann", 200, "ann"},
+		"5 minutes by a fast clock":      {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 5*time.Minute+20*time.Second)}, "?on_behalf_of=ann", 200, "ann"},
+		"for nobody":                     {v.ReadMiddleware(who), map[string]string{svc: good}, "", 400, "invalid_request"},
+		"for a blank":                    {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=+", 400, "invalid_request"},
+		"for two users":                  {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann&on_behalf_of=bob", 400, "invalid_request"},
+		"without the scope":              {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml.read ml:write", 5*time.Minute)}, "?on_behalf_of=ann", 403, `"scope":"ml:read"`},
+		"another service's":              {v.ReadMiddleware(who), map[string]string{svc: mint("dice-svc", "ml:read", 5*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"living too long":                {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 6*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"expired":                        {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", -time.Hour)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"a user's token as a service's":  {v.ReadMiddleware(who), map[string]string{svc: spa}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"a service's token as a user's":  {v.ReadMiddleware(who), map[string]string{user: good}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"both tokens":                    {v.ReadMiddleware(who), map[string]string{svc: good, user: spa}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"both tokens, as a bearer":       {v.ReadMiddleware(who), map[string]string{svc: good, "Authorization": "Bearer " + spa}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"not configured":                 {off.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"on another route":               {v.Middleware(who), map[string]string{svc: good}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"on another route, as a user's":  {v.Middleware(who), map[string]string{user: good}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"a user naming someone":          {v.ReadMiddleware(who), map[string]string{user: spa}, "?on_behalf_of=ann", 400, "invalid_request"},
+		"an API token naming someone":    {v.ReadMiddleware(who), map[string]string{user: pat}, "?on_behalf_of=ann", 400, "invalid_request"},
+		"another app naming someone":     {v.ReadMiddleware(who), map[string]string{user: mint("reader-web", "", time.Hour)}, "?on_behalf_of=ann", 400, "invalid_request"},
+		"a user naming someone, writing": {v.Middleware(who), map[string]string{user: spa}, "?on_behalf_of=ann", 400, "invalid_request"},
+	} {
+		rec, req := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/"+c.query, nil)
+		for k, h := range c.headers {
+			req.Header.Set(k, h)
+		}
+		c.h.ServeHTTP(rec, req)
+		if body := rec.Body.String(); rec.Code != c.code || (c.code == 200 && body != c.want) || !strings.Contains(body, c.want) {
+			t.Errorf("%s: %d %s, want %d %s", name, rec.Code, body, c.code, c.want)
+		}
+	}
+}
+
 // TestVerify_RejectsAlgNone covers the classic alg=none JWT bypass vector.
 func TestVerify_RejectsAlgNone(t *testing.T) {
 	tp := newTestProvider(t)
