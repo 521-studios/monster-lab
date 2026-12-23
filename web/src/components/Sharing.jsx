@@ -46,7 +46,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const { license } = creature.json || {}
   const books = booksIn(license)
   // As the API decides it: templates are published, so they aren't the GM's.
-  const original = !creature.base || (creature.results || []).some((r) => r.status === 'applied' && creature.steps.find((s) => s.id === r.step)?.kind !== 'template')
+  const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && creature.steps.find((s) => s.id === r.step)?.kind !== 'template')
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
 
   let body

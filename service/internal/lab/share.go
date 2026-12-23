@@ -70,11 +70,12 @@ func (c *Creature) StopSharing() {
 }
 
 // Original reports whether its owner made any of it: it's built from scratch, or has a
-// change that isn't a published template.
+// change that isn't a published template. A pending change counts: the block shown
+// meanwhile is an older one that may have it.
 func (c *Creature) Original() bool {
 	return c.Base == nil || slices.ContainsFunc(c.Finished.Results, func(r Result) bool {
 		i := c.Find(r.Step)
-		return r.Status == Applied && i >= 0 && c.Steps[i].Kind != "template"
+		return (r.Status == Applied || r.Status == Pending) && i >= 0 && c.Steps[i].Kind != "template"
 	})
 }
 

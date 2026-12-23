@@ -743,4 +743,9 @@ func TestSharingCreditsItsOwner(t *testing.T) {
 	if got := lines(licence("", p+"/shared"), ""); len(got) != 1 {
 		t.Fatalf("changed: %q", got)
 	}
+	c.rules.down = true // the block stays as it was, and so does the line
+	c.do("POST", p+"/steps", `{"index":0,`+tmpl("elite")[1:], 201)
+	if got := lines(licence("", p+"/shared"), ""); len(got) != 1 {
+		t.Fatalf("pending: %q", got)
+	}
 }
