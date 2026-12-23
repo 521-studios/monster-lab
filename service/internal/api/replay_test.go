@@ -41,7 +41,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 404, map[string]string{"error": "not found"})
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","stat_block":{"creature_type":{"level":2}}}`)
+		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17}}}}`)
 		return
 	}
 	var in struct {
@@ -52,6 +52,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Type struct {
 					Level int `json:"level"`
 				} `json:"creature_type"`
+				Defense json.RawMessage `json:"defense"`
 			} `json:"stat_block"`
 		} `json:"creature"`
 		Template   string          `json:"template_game_id"`
@@ -92,7 +93,7 @@ func statuses(rs []lab.Result) string {
 
 func (c creatureJSON) check(t *testing.T, replay, log string, level int, results string) {
 	t.Helper()
-	if c.JSON == nil || c.Level == nil {
+	if c.JSON == nil || c.Level == nil || c.ReadLevel == nil {
 		t.Fatalf("no block: %+v", c)
 	}
 	if c.Replay != replay || c.JSON.Log != log || *c.Level != level || statuses(c.Results) != results {
@@ -168,7 +169,7 @@ func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {
 	// Created while down: no block yet, then there is one.
 	c.rules.down = true
 	got = c.do("POST", "", `{"base":{"game_id":"g2","version":"1.4"}}`, 201)
-	if got.Replay != "pending" || got.JSON != nil || got.Level != nil {
+	if got.Replay != "pending" || got.JSON != nil || got.Level != nil || got.ReadLevel != nil {
 		t.Fatalf("created while down: %+v", got)
 	}
 	c.rules.down = false
