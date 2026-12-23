@@ -125,7 +125,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 				req.Header.Set("X-Service-Token", token(aud))
 				rec := httptest.NewRecorder()
 				router.ServeHTTP(rec, req)
-				if got := rec.Code != http.StatusUnauthorized; got != in {
+				if got := rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden; got != in {
 					t.Errorf("%s with a service token for %s = %d", op, aud, rec.Code)
 				}
 			}
