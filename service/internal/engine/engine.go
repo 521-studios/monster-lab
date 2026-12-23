@@ -20,7 +20,7 @@ var program = goja.MustCompile("engine.js", source, true)
 
 // readLevel gives null if the creature has none of the numbers the formula reads.
 var readLevel = goja.MustCompile("read_level.js", `(doc) => {
-  doc = JSON.parse(doc);
+  doc = JSON.parse(doc) ?? {};
   const some = Object.values(engine.levelInputs(doc)).some((v) => v !== undefined);
   return some ? engine.calculatedLevel(doc).level : null;
 }`, true)
