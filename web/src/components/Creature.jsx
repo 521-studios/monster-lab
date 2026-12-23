@@ -5,8 +5,10 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
-import { countNames, replay, stepLabel } from '../replay.js'
+import { replay, stepLabel } from '../replay.js'
+import { numberAt, shown as text } from '../numbers.js'
 import Changes from './Changes.jsx'
+import NumberDialog from './NumberDialog.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
@@ -18,6 +20,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState(null) // the path of the number being changed
+  const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
   const [baseError, setBaseError] = useState(null)
   const [fails, setFails] = useState(0) // failed saves: each resets the name field to what is saved
@@ -110,7 +114,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
   const row = at >= 0 ? shown.rows[at] : null
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.params.name } })))
+  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const block = row?.after || shown?.creature
   const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error && !shown.rows[i].refused) : []
   const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
@@ -121,6 +125,12 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   }
   const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
+  const finished = shown && !row?.after
+  const number = finished && editing ? numberAt(block, editing) : null
+  const change = (n, by) => {
+    setSaving((k) => k + 1)
+    history.run(act.number(n.target, n.name, by)).finally(() => setSaving((k) => k - 1))
+  }
 
   return (
     <div className="lab">
@@ -141,13 +151,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           <>
             {row?.after ? (
               <p className="notice">
-                Just after the {stepLabel(shown.steps[at])}.{' '}
+                Just after {shown.steps[at].kind === 'template' ? 'the ' : ''}{stepLabel(shown.steps[at])}.{' '}
                 <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
               </p>
             ) : null}
             {failed.length ? (
               <p className="notice" role="alert">
-                Shown without {failed.length === 1 ? 'a template' : `${failed.length} templates`} that couldn't be applied: {countNames(failed)}. {again}
+                Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map(stepLabel).join(', ')}. {again}
               </p>
             ) : null}
             {refused.map((s) => (
@@ -157,8 +167,30 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
               </p>
             ))}
             <div className="sheet" aria-busy={waiting}>
-              <CreatureStatBlock data={{ ...block, name: creature.name }} patches={patches} />
+              <CreatureStatBlock
+                data={{ ...block, name: creature.name }}
+                patches={patches}
+                editLabel={(path) => {
+                  const n = finished && numberAt(block, path)
+                  return n ? `${n.name} ${text(n.value, n.sign)}, change` : null
+                }}
+                onEdit={setEditing}
+                editing={editing}
+              />
             </div>
+            {number ? (
+              <NumberDialog
+                key={number.target}
+                number={number}
+                creature={shown.creature}
+                base={shown.base}
+                steps={shown.steps}
+                rows={shown.rows}
+                settled={!saving && !waiting}
+                onChange={(by) => change(number, by)}
+                onClose={() => setEditing((e) => (e === number.path ? null : e))}
+              />
+            ) : null}
           </>
         ) : baseError ? (
           <p className="error" role="alert">

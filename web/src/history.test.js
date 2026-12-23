@@ -115,3 +115,28 @@ test('two edits asked for before the first is saved both land, and undo one at a
   await h.undo()
   assert.equal(now(), 's1+1+3')
 })
+
+test('changes in a row to one number are one step, which goes at zero, and each undoes', async () => {
+  const { h, act, steps } = setup()
+  const now = () => steps().map((s) => `${s.params.name}${s.params.amount}`).join(' ')
+  await h.run(act.number('/ac', 'AC', 2))
+  h.run(act.number('/ac', 'AC', 1)) // asked for before the next is saved
+  await h.run(act.number('/hp', 'HP', 5))
+  assert.equal(now(), 'AC3 HP5')
+  await h.run(act.number('/ac', 'AC', 1)) // not the last step any more
+  assert.equal(now(), 'AC3 HP5 AC1')
+  await h.run(act.number('/ac', 'AC', -1))
+  assert.equal(now(), 'AC3 HP5')
+  for (const s of ['AC3 HP5 AC1', 'AC3 HP5', 'AC3', 'AC2', '']) {
+    await h.undo()
+    assert.equal(now(), s)
+  }
+  for (const s of ['AC2', 'AC3', 'AC3 HP5', 'AC3 HP5 AC1', 'AC3 HP5']) {
+    await h.redo()
+    assert.equal(now(), s)
+  }
+  // One that's switched off is left alone.
+  await h.run(act.toggle(steps().at(-1)))
+  await h.run(act.number('/hp', 'HP', 1))
+  assert.equal(now(), 'AC3 HP5 HP1')
+})

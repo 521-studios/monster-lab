@@ -108,6 +108,20 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 .sheet .Monster__changed--block { background: transparent; }
 .sheet[aria-busy='true'] { opacity: 0.6; }
 
+.sheet :is(.Monster__edit, .Monster__uma-toggle) { min-height: 0; } /* inline: not our 44px buttons */
+.sheet .Monster__edit:focus-visible { outline: 3px solid var(--change); }
+.sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
+.number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px); margin: 0; inset: auto; padding: 0; overflow: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
+.number-body { padding: 8px 16px 14px; }
+.number-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.number-head h2 { overflow-wrap: anywhere; }
+.number-head button { flex: none; width: 44px; padding: 0; border: 0; font-size: 24px; }
+.stepper { display: flex; gap: 4px; }
+.stepper button { flex: none; width: 44px; padding: 0; background: var(--sheet); border-color: var(--muted); font-size: 20px; }
+.number .stepper input { width: 84px; padding: 0; text-align: center; font-size: 19px; font-weight: 700; }
+.number .stepper input[aria-invalid='true'] { border-color: var(--error); }
+.number .mute:empty { display: none; }
+
 .level-line { display: grid; margin: 0 0 12px; }
 .level-line b { font: 700 40px/1 'Roboto Condensed', Roboto, sans-serif; }
 .changes { margin: 20px 0; }
@@ -152,5 +166,8 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
   .menu-list a, .menu-list li > button { min-height: 48px; }
   .columns { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 60px; }
   .lab > .panel { position: static; max-height: none; order: -1; } /* else it sits below the whole stat block */
+  .number { width: 100%; max-width: none; max-height: 58vh; inset: auto 0 0 0; border-width: 2px 0 0; border-color: var(--rule); }
+  .number::backdrop { background: transparent; } /* the number stays in view above it */
+  .columns:has(.number) { padding-bottom: 60vh; }
   .sheet { margin: 0 -16px; padding: 14px 16px 20px; box-shadow: none; }
 }

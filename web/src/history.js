@@ -92,6 +92,23 @@ export function actions(api, id, latest) {
         undo: () => api.editStep(id, step.id, { params: before }),
       }
     },
+    // Adds by to a number. Several in a row to one number are one step, which goes
+    // when they come to nothing (monster-lab.md §1).
+    number(target, name, by) {
+      let action
+      return {
+        do: () => {
+          const last = latest().steps.at(-1)
+          const p = last?.params
+          const same = last?.kind === 'bonus' && last.on && p.target === target && p.on === 'value' && !p.note
+          if (!same) action ??= this.add({ kind: 'bonus', params: { target, name, amount: by, on: 'value' } })
+          else if (p.amount + by === 0) action ??= this.remove(last)
+          else action ??= this.edit(last, (params) => ({ ...params, amount: params.amount + by }))
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
     // by is 1 for one place later, -1 for one earlier.
     move(step, by) {
       let from
