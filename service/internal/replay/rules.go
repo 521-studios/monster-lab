@@ -148,9 +148,11 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		return nil, Refused{Reason: e.Error}
 	case http.StatusNotFound: // or not there just now, while the data is being published
 		return nil, Refused{Reason: e.Error, Again: true}
-	case http.StatusInternalServerError: // it's up, but broke on this request, perhaps every time
-		slog.Error("replay: refused", "err", err)
-		return nil, Refused{Reason: "the rules service had a problem with it", Again: true}
+	case http.StatusInternalServerError:
+		if method == http.MethodPost { // up, but applying this template breaks it, perhaps every time
+			slog.Error("replay: refused", "err", err)
+			return nil, Refused{Reason: "the rules service had a problem with it", Again: true}
+		}
 	}
 	return nil, err
 }

@@ -20,6 +20,7 @@ type fakeRules struct {
 	down  bool
 	slow  time.Duration
 	fixed bool // "broken" works, "gone" is there
+	ill   bool // everything is a 500 with an error, as when its database is away
 	calls int
 }
 
@@ -28,6 +29,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	time.Sleep(f.slow)
 	if f.down {
 		http.Error(w, "<html>bad gateway", http.StatusBadGateway)
+		return
+	}
+	if f.ill {
+		writeJSON(w, 500, map[string]string{"error": "internal error"})
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/entries/") {
@@ -252,4 +257,42 @@ func TestSlowReplayStillSaves(t *testing.T) {
 	if d := time.Since(start); d > 700*time.Millisecond { // 200 replaying, 200 between tries
 		t.Fatalf("took %v", d)
 	}
+}
+
+// Trying a refused step again while the service is down doesn't make a good block
+// look behind, on a read or a rename.
+func TestTryingAgainWhileDown(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.do("POST", p+"/steps", tmpl("broken"), 201)
+	c.rules.down = true
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied failed")
+	c.do("PATCH", p, `{"name":"Grik"}`, 200).check(t, "done", "a", 3, "applied failed")
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied failed")
+}
+
+// Catching up is kept even if one step is still refused.
+func TestCatchingUpWithARefusedStep(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.rules.down = true
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.do("POST", p+"/steps", tmpl("broken"), 201)
+	c.rules.down = false
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied failed")
+	c.rules.down = true
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied failed")
+}
+
+// An error getting the base is the service being down, not a base that's gone.
+func TestErrorGettingTheBase(t *testing.T) {
+	c := newClient(t)
+	c.rules.ill = true
+	got := c.do("POST", "", fromBook, 201)
+	if got.Replay != "pending" {
+		t.Fatalf("got %+v", got)
+	}
+	c.rules.ill = false
+	c.do("GET", "/"+got.ID, "", 200).check(t, "done", "", 2, "")
 }

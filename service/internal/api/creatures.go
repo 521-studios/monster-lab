@@ -55,8 +55,8 @@ func view(c lab.Creature) creatureView {
 // current reports whether there's no need to replay c.
 func current(c *lab.Creature) bool { return c.Finished.Key == replay.Key(c) && !c.Finished.Retry }
 
-// finish replays c if its finished block is behind its steps, and reports whether
-// it's current. If the rules service is down, the last block stays, marked behind.
+// finish replays c if it needs it, and reports whether that worked. If the rules
+// service is down the last block stays, marked behind unless it matches the steps.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	if current(c) {
 		return true
@@ -65,6 +65,9 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	defer cancel()
 	f, done := h.replay.Run(ctx, c)
 	if !done {
+		if c.Finished.Key == replay.Key(c) {
+			return false
+		}
 		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
 	}
 	c.Finished = f
@@ -113,8 +116,12 @@ func (h creatures) get(w http.ResponseWriter, r *http.Request) {
 func (h creatures) caughtUp(r *http.Request) (lab.Creature, error) {
 	ctx, sub := r.Context(), auth.Subject(r.Context())
 	c, err := h.store.Get(ctx, sub, chi.URLParam(r, "id"))
-	if err != nil || current(&c) || !h.finish(ctx, &c) || c.Finished.Retry {
+	if err != nil || current(&c) {
 		return c, err
+	}
+	behind := c.Finished.Key != replay.Key(&c)
+	if !h.finish(ctx, &c) || (c.Finished.Retry && !behind) { // nothing new to keep
+		return c, nil
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.
 	key := replay.Key(&c)
