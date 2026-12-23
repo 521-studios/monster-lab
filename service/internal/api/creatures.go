@@ -351,7 +351,7 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusUnauthorized, "invalid_token", err.Error())
 	case errors.Is(err, lab.ErrHidden):
 		writeError(w, http.StatusConflict, "hidden", err.Error())
-	case errors.Is(err, lab.ErrNoBlock), errors.Is(err, lab.ErrNoBase):
+	case errors.Is(err, lab.ErrNoBlock):
 		writeError(w, http.StatusConflict, "no_block", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())

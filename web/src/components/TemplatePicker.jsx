@@ -4,7 +4,9 @@ import { errorMessage } from '../api/errors.js'
 
 const COMMON = ['Elite', 'Weak'] // listed first
 
-export default function TemplatePicker({ edition, onPick, onClose }) {
+// The list for an edition also has the other's templates that this one has no version of.
+// only: leave those out, so a creature built from scratch keeps to one licence.
+export default function TemplatePicker({ edition, only, onPick, onClose }) {
   const [all, setAll] = useState(null)
   const [q, setQ] = useState('')
   const [error, setError] = useState(null)
@@ -18,7 +20,7 @@ export default function TemplatePicker({ edition, onPick, onClose }) {
       alive = false
     }
   }, [edition])
-  const hits = all?.filter((t) => t.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const hits = all?.filter((t) => (!only || t.edition === edition) && t.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <div className="picker" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a template" aria-label="Find a template" />

@@ -21,7 +21,7 @@ import (
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 7
+const version = 8
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -132,9 +132,16 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				if s.Kind != "template" {
 					return apply(ctx, before, s)
 				}
+				credits, err := r.credits(ctx, s.Params)
+				if err != nil {
+					return state{}, err
+				}
 				after, patches, err := r.rules.Apply(ctx, before, s.Params)
 				if err != nil {
 					return state{}, err
+				}
+				if after, err = credit(after, credits); err != nil {
+					return state{}, ours(ctx, err)
 				}
 				after, err = engine.TagItems(ctx, after, s.ID)
 				return state{after, patches}, ours(ctx, err)
@@ -181,7 +188,33 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 	case a.Status != lab.Applied:
 		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
 	}
+	if s.Kind == "roadmap" {
+		var doc struct {
+			Edition string `json:"edition"`
+		}
+		_ = json.Unmarshal(a.Creature, &doc) // the engine just wrote it
+		from := orc
+		if doc.Edition == "legacy" {
+			from = ogl
+		}
+		if a.Creature, err = credit(a.Creature, from); err != nil {
+			return state{}, ours(ctx, err)
+		}
+	}
 	return state{a.Creature, a.Patches}, nil
+}
+
+// credits is the licence of a template step's template, which goes with the creature.
+func (r *Replayer) credits(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
+	var t lab.Base
+	if err := json.Unmarshal(params, &t); err != nil {
+		return nil, err
+	}
+	s, err := r.cached(hash("credits", t.GameID, t.Version), func() (state, error) {
+		l, err := r.rules.Licence(ctx, t)
+		return state{creature: l}, err
+	})
+	return s.creature, err
 }
 
 // engineError is a failure that isn't the rules service's.

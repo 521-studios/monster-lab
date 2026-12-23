@@ -44,6 +44,32 @@ func NewRules(url string) *Rules {
 
 // Creature gets a published creature.
 func (r *Rules) Creature(ctx context.Context, b lab.Base) (json.RawMessage, error) {
+	doc, err := r.entry(ctx, b)
+	if err == nil && !isCreature(doc) {
+		return nil, Refused{Reason: "it isn't a creature"}
+	}
+	return doc, err
+}
+
+// Licence gets a published entry's licence, with the credits in it. "null" if it has none.
+func (r *Rules) Licence(ctx context.Context, b lab.Base) (json.RawMessage, error) {
+	doc, err := r.entry(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	var e struct {
+		License json.RawMessage `json:"license"`
+	}
+	if err := json.Unmarshal(doc, &e); err != nil {
+		return nil, fmt.Errorf("rules API: the entry: %w", err)
+	}
+	if e.License == nil {
+		return json.RawMessage("null"), nil
+	}
+	return e.License, nil
+}
+
+func (r *Rules) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) {
 	res, err := r.do(ctx, http.MethodGet, "/entries/"+url.PathEscape(b.GameID)+"/full?version="+url.QueryEscape(b.Version), nil)
 	if err != nil {
 		return nil, err
@@ -55,9 +81,6 @@ func (r *Rules) Creature(ctx context.Context, b lab.Base) (json.RawMessage, erro
 	}
 	if !json.Valid(doc) {
 		return nil, errors.New("rules API: the entry isn't JSON")
-	}
-	if !isCreature(doc) {
-		return nil, Refused{Reason: "it isn't a creature"}
 	}
 	return doc, nil
 }

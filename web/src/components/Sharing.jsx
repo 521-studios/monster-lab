@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
+import { booksIn, licencesIn } from '../licence.js'
 import NameField from './NameField.jsx'
 
 const maxAuthor = 100
 
 // Whether everyone can see this creature. onShare(author) and onStop() resolve to the
 // error, if there was one.
-export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
+export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const [asking, setAsking] = useState(false)
   const [author, setAuthor] = useState('')
   const [missing, setMissing] = useState(false) // Share was pressed without a credit
@@ -42,7 +43,9 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
   }
   // Never disabled: pressing it may first save the credit, and it waits its turn.
   const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
-  const licence = base?.license?.license || base?.license?.name
+  const { license } = creature.json || {}
+  const books = booksIn(license)
+  const list = (names) => new Intl.ListFormat('en-GB').format(names)
 
   let body
   if (hidden) {
@@ -65,8 +68,6 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
         </div>
       </>
     )
-  } else if (!creature.base) {
-    body = <p className="mute">Creatures built from scratch can't be shared yet.</p>
   } else if (!Number.isInteger(creature.level)) {
     body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
   } else if (!asking) {
@@ -80,7 +81,7 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
-          Anyone will be able to find and read {creature.name}.{base ? ` The licence and credits of ${base.name} go with it${licence ? ` (${licence})` : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}.` : ''}
         </p>
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>Share it</button>

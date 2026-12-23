@@ -79,7 +79,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           Shared with the community by <b>{creature.author_name}</b>
         </p>
         <p>
-          Based on {base ? base.name : 'a published creature'}{book ? ` (${book.name}${book.page ? ` pg. ${book.page}` : ''})` : ''}, changed in Monster Lab
+          {from ? <>Based on {base ? base.name : 'a published creature'}{book ? ` (${book.name}${book.page ? ` pg. ${book.page}` : ''})` : ''}, changed in Monster Lab</> : `Built from scratch in Monster Lab${{ remastered: ' with GM Core', legacy: ' with the Gamemastery Guide' }[creature.json?.edition] ?? ''}`}
         </p>
         <div className="row">
           {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}
