@@ -111,6 +111,9 @@ func ReadLevel(ctx context.Context, creature json.RawMessage) (*int, error) {
 // run calls the function fn evaluates to, in a new VM: they can't be shared, and
 // one takes 0.2 ms to make. It stops when ctx does.
 func run(ctx context.Context, fn *goja.Program, args ...any) (goja.Value, error) {
+	if err := ctx.Err(); err != nil { // a short run could finish before the interrupt lands
+		return nil, fmt.Errorf("engine: %w", err)
+	}
 	vm := goja.New()
 	defer context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })()
 	for _, p := range []*goja.Program{program, tag} {
