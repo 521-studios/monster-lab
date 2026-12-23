@@ -1,11 +1,11 @@
 // What a creature looks like after its steps. The Lab API works this out too, and its
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
-// bonus and set. Any other kind is kept, and shown as not applied.
+// bonus, set and level. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, tag } from './engine.js'
 import { signed } from './numbers.js'
 
-const CHANGES = ['bonus', 'set']
+const CHANGES = ['bonus', 'set', 'level']
 
 // replay(base, steps, apply, cache) -> { base, creature, rows }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
@@ -68,6 +68,7 @@ function nameOf(target) {
 
 export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`
+  if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
     if (s.kind === 'set') return `${name} changed`

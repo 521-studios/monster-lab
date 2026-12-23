@@ -49,6 +49,9 @@ export function createHistory({ onCreature, onError, onChange = () => {} }) {
   }
 }
 
+// The step that a change of level goes into.
+export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level')
+
 // The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
 // as last saved: an action asked for while another is saving must build on that, not
 // on what was on screen.
@@ -120,6 +123,23 @@ export function actions(api, id, latest) {
           if (!same) action ??= this.add({ kind: 'set', params: { target, name, value: to } })
           else if (under(latest().steps) === to) action ??= this.remove(last)
           else action ??= this.edit(last, (params) => ({ ...params, value: to }))
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
+    // Changes the level by by. how(all) gives the mode for all of a step's change:
+    // its last level step keeps growing, so that a Move reads the numbers under it.
+    // stay adds to it only if it kept the numbers, so none of them moves now.
+    level(by, how, stay) {
+      let action
+      return {
+        do: () => {
+          const step = levelStep(latest().steps)
+          const all = by + (step?.params.by ?? 0)
+          if (!step || (stay && step.params.mode !== 'keep')) action ??= this.add({ kind: 'level', params: { by, ...how(by) } })
+          else if (all === 0) action ??= this.remove(step)
+          else action ??= this.edit(step, () => ({ by: all, ...how(all) }))
           return action.do()
         },
         undo: () => action.undo(),

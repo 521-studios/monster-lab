@@ -405,6 +405,37 @@ func TestEngineSteps(t *testing.T) {
 	c.do("PATCH", p+"/steps/"+aura, `{"on":true}`, 200).check(t, "done", "aura", 3, "applied applied applied applied")
 }
 
+// A level step moves the numbers by the book's tables or keeps them, as the web app
+// works out too.
+func TestLevelStep(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	ac := func() int {
+		t.Helper()
+		var b struct {
+			JSON struct {
+				StatBlock struct {
+					Defense struct{ AC struct{ Value int } }
+				} `json:"stat_block"`
+			}
+		}
+		if err := json.Unmarshal(c.as("ann", "GET", p, "", 200), &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.JSON.StatBlock.Defense.AC.Value
+	}
+	c.do("POST", p+"/steps", `{"kind":"level","params":{"by":2,"mode":"move"}}`, 201).check(t, "done", "", 4, "applied")
+	moved := ac()
+	if moved <= 17 {
+		t.Fatalf("AC after a move up: %d", moved)
+	}
+	c.do("POST", p+"/steps", `{"kind":"level","params":{"by":30,"mode":"keep","auto":true}}`, 201).check(t, "done", "", 34, "applied applied")
+	if ac() != moved {
+		t.Fatalf("keeping changed the AC to %d", ac())
+	}
+	c.do("POST", p+"/steps", `{"kind":"level","params":{"by":1,"mode":"move"}}`, 201).check(t, "done", "", 34, "applied applied failed")
+}
+
 func TestEngineStepsThatCannotApply(t *testing.T) {
 	c := newClient(t)
 	p := "/" + c.do("POST", "", fromBook, 201).ID
