@@ -112,7 +112,7 @@ test('builds a creature from a road map, and changes it', async () => {
 test('adds a skill, and changes the rank of one it has', async () => {
   const road = { id: '01R', kind: 'roadmap', v: 1, on: true, params: { road_map: 'skill_paragon', level: 3 } }
   const train = (id, skill, rank) => ({ id, kind: 'training', v: 1, on: true, params: { skill, rank } })
-  const steps = [road, train('01A', 'Stealth', 'trained'), train('01B', 'stealth', 'expert'), train('01C', 'Baking', 'expert')]
+  const steps = [road, train('01A', 'Stealth', 'trained'), train('01B', 'stealth', 'expert'), train('01C', 'Baking', 'expert'), train('01D', 'arcana', 'trained')]
   const { rows, creature } = await replay(null, steps, null, new Map())
   const [added, raised] = rows.slice(1).map((r) => r.after && numberOf(r.after, 'Stealth'))
   assert.equal(raised, added + 2)
@@ -124,6 +124,8 @@ test('adds a skill, and changes the rank of one it has', async () => {
   assert.deepEqual(['stealth', 'Arcana'].map((s) => skillPath(creature, s)), ['/stat_block/statistics/skills/0/value', null])
   assert.equal(stepLabel(steps[2]), 'Expert in Stealth')
   assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
+
+  assert.deepEqual(creature.stat_block.statistics.skills.map((x) => x.name), ['Arcana', 'Stealth']) // in order, as the books list them
 
   const names = (q) => toAdd(creature, q).map((s) => s.name)
   assert.equal(names('').length, 15)
