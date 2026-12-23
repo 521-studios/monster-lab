@@ -117,17 +117,17 @@ test('adds a skill, and changes the rank of one it has', async () => {
   const [added, raised] = rows.slice(1).map((r) => r.after && numberOf(r.after, 'Stealth'))
   assert.equal(raised, added + 2)
   assert.ok(rows[3].error.rule)
-  const target = numberAt(creature, '/stat_block/statistics/skills/0/value').target
+  const target = numberAt(creature, skillPath(creature, 'stealth')).target
   assert.deepEqual([skillAt(creature, target), rankOf(creature, 'Stealth')], ['Stealth', { rank: 'expert' }])
   assert.deepEqual(parts(rows[0].after, steps.slice(1), rows.slice(1), target), [[added, 'as added'], [2, 'training']])
-  assert.deepEqual([rankOf(creature, 'perception'), rankOf(creature, 'Arcana')], [{ rank: 'expert', usual: true }, undefined])
-  assert.deepEqual(['stealth', 'Arcana'].map((s) => skillPath(creature, s)), ['/stat_block/statistics/skills/0/value', null])
+  assert.deepEqual([rankOf(creature, 'perception'), rankOf(creature, 'Nature')], [{ rank: 'expert', usual: true }, undefined])
+  assert.deepEqual(['stealth', 'Nature'].map((s) => skillPath(creature, s)), ['/stat_block/statistics/skills/1/value', null])
   assert.equal(stepLabel(steps[2]), 'Expert in Stealth')
   assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
 
   assert.deepEqual(creature.stat_block.statistics.skills.map((x) => x.name), ['Arcana', 'Stealth']) // in order, as the books list them
 
   const names = (q) => toAdd(creature, q).map((s) => s.name)
-  assert.equal(names('').length, 15)
-  assert.deepEqual([names('steal'), names('stealth'), names('arc'), names('old  sailing'), names('Sailing Lore'), names('perception')], [['Steal Lore'], [], ['Arcana', 'Arc Lore'], ['Old Sailing Lore'], ['Sailing Lore'], []])
+  assert.equal(names('').length, 14)
+  assert.deepEqual([names('steal'), names('stealth'), names('nat'), names('old  sailing'), names('Sailing Lore'), names('perception')], [['Steal Lore'], [], ['Nature', 'Nat Lore'], ['Old Sailing Lore'], ['Sailing Lore'], []])
 })
