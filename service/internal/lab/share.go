@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -66,6 +67,16 @@ func (c *Creature) StopSharing() {
 		share.On = false
 		c.Share = &share
 	}
+}
+
+// Original reports whether its owner made any of it: it's built from scratch, or has a
+// change that isn't a published template. A pending change counts: the block shown
+// meanwhile is an older one that may have it.
+func (c *Creature) Original() bool {
+	return c.Base == nil || slices.ContainsFunc(c.Finished.Results, func(r Result) bool {
+		i := c.Find(r.Step)
+		return (r.Status == Applied || r.Status == Pending) && i >= 0 && c.Steps[i].Kind != "template"
+	})
 }
 
 // Listing is the creature's row in the community's list. It never names the owner.

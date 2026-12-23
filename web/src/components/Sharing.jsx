@@ -45,6 +45,8 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
   const { license } = creature.json || {}
   const books = booksIn(license)
+  // As the API decides it: templates are published, so they aren't the GM's.
+  const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && creature.steps.find((s) => s.id === r.step)?.kind !== 'template')
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
 
   let body
@@ -81,7 +83,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
-          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>Share it</button>
