@@ -110,14 +110,15 @@ export function actions(api, id, latest) {
       }
     },
     // Changes a damage formula's dice, which a bonus can't. Several in a row are one step.
-    formula(target, name, from, to) {
+    // under(steps) is the formula the last of them changed, or undefined if not known.
+    formula(target, name, to, under) {
       let action
       return {
         do: () => {
           const last = latest().steps.at(-1)
           const same = last?.kind === 'set' && last.on && last.params.target === target
-          if (!same) action ??= this.add({ kind: 'set', params: { target, name, value: to, was: from } })
-          else if (last.params.was === to) action ??= this.remove(last)
+          if (!same) action ??= this.add({ kind: 'set', params: { target, name, value: to } })
+          else if (under(latest().steps) === to) action ??= this.remove(last)
           else action ??= this.edit(last, (params) => ({ ...params, value: to }))
           return action.do()
         },

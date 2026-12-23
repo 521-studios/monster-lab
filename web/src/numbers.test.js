@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt } from './numbers.js'
+import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -71,6 +71,16 @@ test('names Speeds and damage, and an ability wherever it is', () => {
   assert.equal(spanAt(wolf, '/stat_block/offense/offensive_actions/0/attack/damage/0'), null)
 })
 
+test('says where an ability still has the DC it was published with', () => {
+  const curse = { name: 'Curse', subtype: 'ability', saving_throw: [{ dc: 32, text: 'DC 32 Fortitude' }], critical_failure: 'Immobilized (Escape DC 32).', failure: 'DC 320', stages: [{ name: 'Stage 1', text: 'drained 1' }, { name: 'Stage 2', text: 'a DC 32 Fortitude save' }] }
+  const base = tag({ name: 'Augnagar', stat_block: { creature_type: { level: 14 }, interaction_abilities: [curse] } }, 'base')
+  const { target } = numberAt(base, '/stat_block/interaction_abilities/0/saving_throw/0')
+  assert.equal(staleDC(base, base, target), null)
+  const { creature } = apply(base, { kind: 'bonus', id: 'x', v: 1, params: { target, amount: 1, on: 'value' } })
+  assert.deepEqual(staleDC(base, creature, target), { dc: 32, where: ['Critical Failure', 'Stage 2'] })
+  assert.equal(staleDC(wolf, wolf, '/stat_block/defense/ac/value'), null)
+})
+
 test('leaves out what is not a number, not there, or not offered yet', () => {
   for (const p of ['/defense/hitpoints/0/resistances/1', '/defense/hitpoints/0/weaknesses/0', '/creature_type/level', '/offense/offensive_actions/0/attack/damage/1', '/offense/offensive_actions/0/attack/damage/2', '/offense/speed/movement/2', '/creature_type/traits/0'])
     assert.equal(numberAt(wolf, `/stat_block${p}`), null, p)
@@ -95,7 +105,7 @@ test('says what damage is made of, through a change of dice', async () => {
   const steps = [
     { kind: 'bonus', params: { target: '/stat_block/statistics/str', name: 'Strength', amount: 1, on: 'value' } },
     { kind: 'bonus', params: { target, name: 'Jaws', amount: 2, on: 'value' } },
-    { kind: 'set', params: { target, name: 'Jaws', value: '2d8+6', was: '1d6+5' } },
+    { kind: 'set', params: { target, name: 'Jaws', value: '2d8+6' } },
   ].map((s, i) => ({ on: true, v: 1, id: `s${i}`, ...s }))
   const r = await replay(raw, steps, null, new Map())
   assert.deepEqual(r.rows.map((x) => x.after.stat_block.offense.offensive_actions[0].attack.damage[0].formula), ['1d6+3', '1d6+5', '2d8+6'])

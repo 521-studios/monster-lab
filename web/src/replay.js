@@ -70,7 +70,7 @@ export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
-    if (s.kind === 'set') return `${name} set`
+    if (s.kind === 'set') return `${name} changed`
     return `${name} ${s.params.on === 'roll' && s.params.note ? s.params.note : signed(s.params.amount)}`
   }
   return `${s.kind[0].toUpperCase()}${s.kind.slice(1)} step`

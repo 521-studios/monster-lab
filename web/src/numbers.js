@@ -88,6 +88,19 @@ export function parseFormula(text) {
   return joined(`${+m[1]}d${+m[2]}`, (m[3] === '+' ? 1 : -1) * (m[4] || 0))
 }
 export const diceOf = (formula) => /^\d+d\d+/.exec(formula)?.[0] || ''
+
+// Where a save's ability still says the DC it had when published, once that has
+// changed: { dc, where: [name][] } or null. The engine rewrites only text and effect.
+const RESULTS = { critical_success: 'Critical Success', success: 'Success', failure: 'Failure', critical_failure: 'Critical Failure' }
+export function staleDC(base, creature, target) {
+  const up = /^(.*)\/saving_throw\/[^/]+\/dc$/.exec(target)?.[1]
+  const [dc, now] = [valueAt(base, target), valueAt(creature, target)]
+  if (!up || dc === undefined || dc === now) return null
+  const ability = valueAt(creature, up)
+  const places = [...Object.entries(RESULTS).map(([k, name]) => [name, ability[k]]), ...(ability.stages || []).map((s) => [s.name, s.text])]
+  const where = places.filter(([, text]) => new RegExp(`\\bDC ${dc}\\b`).test(text)).map(([name]) => name)
+  return where.length ? { dc, where } : null
+}
 const flat = (formula) => Number(formula.slice(diceOf(formula).length)) || 0
 const joined = (dice, n) => (dice ? `${dice}${n ? (n > 0 ? '+' : '') + n : ''}` : String(n))
 

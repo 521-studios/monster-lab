@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, valueAt } from '../numbers.js'
+import { alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
 const phone = () => window.matchMedia('(max-width: 819px)').matches
@@ -107,7 +107,17 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const unit = number.unit || ''
   const [dice, was] = [number.value, valueAt(base, number.target)].map((v) => (number.formula && v ? diceOf(v) : null))
   const die = number.formula && typed !== null && diceOf(typed).split('d')[1]
-  const hint = number.formula ? 'Dice and a number, such as 2d8+4' : typed === null ? 'Whole numbers only' : ''
+  const hint =
+    typed === null
+      ? number.formula ? `${text.trim() || 'That'} isn't dice and a number yet; not saved` : 'Whole numbers only'
+      : die && !DICE.includes(+die) ? `d${die} isn't a standard die`
+      : number.formula ? 'Dice and a number, such as 2d8+4' : ''
+  const changed = was !== null && dice !== was
+  const part = ([n, from], i) => {
+    if (typeof n === 'string') return changed ? `${dice || 'no dice'}; dice changed from ${n} ${from}` : `${n} ${from}`
+    return `${i || (number.formula && was) ? signed(n) : shown(n, number.sign)}${unit} ${from}`
+  }
+  const stale = staleDC(base, creature, number.target)
   return (
     <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss()}>
       <div className="number-body">
@@ -133,10 +143,12 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
           />
           <button type="button" aria-label={`Raise ${number.name}`} onClick={() => step(1)}>+</button>
         </div>
-        <p id="number-hint" className="mute" role="status">{die && !DICE.includes(+die) ? `d${die} isn't a standard die` : hint}</p>
-        <p>{made.map(([n, from], i) => `${i || (number.formula && typeof n === 'number' && was) ? signed(n) : shown(n, number.sign)}${unit} ${from}`).join(', ')}
-          {was !== null && dice !== was ? `, dice changed from ${was || 'none'}` : ''}
+        <p id="number-hint" className="mute" role="status">{hint}</p>
+        <p>
+          {made.map(part).join(', ')}
+          {changed && typeof made[0][0] === 'number' ? `, dice changed from ${was || 'none'}` : ''}
         </p>
+        {stale ? <p>{stale.where.join(' and ')}'s text still says DC {stale.dc}.</p> : null}
         {moves.length ? (
           <p className="mute">
             {own ? `Your ${signed(own)} also moves ` : `Each +${by} also moves `}

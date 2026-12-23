@@ -6,7 +6,7 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
 import { replay, stepLabel } from '../replay.js'
-import { diceOf, difference, numberAt, shown as text, spanAt } from '../numbers.js'
+import { diceOf, difference, numberAt, shown as text, spanAt, valueAt } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
@@ -28,6 +28,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const cache = useRef(new Map())
+  const replayed = useRef(null) // shown, for a save that runs later
+  replayed.current = shown
   const sent = useRef(new Map()) // totals saved but not shown yet, by target
   const changed = useRef(onChanged)
   changed.current = onChanged
@@ -130,10 +132,16 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
   const number = finished && editing ? numberAt(block, editing) : null
+  // What the last step changed target from, if the replay on screen has these steps under it.
+  const under = (target, steps) => {
+    const r = replayed.current
+    const same = r?.steps.length === steps.length && r.steps.at(-1).id === steps.at(-1).id && JSON.stringify(r.steps.slice(0, -1)) === JSON.stringify(steps.slice(0, -1))
+    return same ? valueAt(r.rows.at(-1).before, target) : undefined
+  }
   const change = (n, from, to) => {
     setSaving((k) => k + 1)
     const dice = n.formula && diceOf(from) !== diceOf(to)
-    history.run(dice ? act.formula(n.target, n.name, from, to) : act.number(n.target, n.name, difference(to, from))).finally(() => setSaving((k) => k - 1))
+    history.run(dice ? act.formula(n.target, n.name, to, (steps) => under(n.target, steps)) : act.number(n.target, n.name, difference(to, from))).finally(() => setSaving((k) => k - 1))
   }
 
   return (
