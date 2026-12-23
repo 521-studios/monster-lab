@@ -276,7 +276,7 @@ func TestListRowStaysSmall(t *testing.T) {
 	long := strings.Repeat("x", 300)
 	traits := strings.Repeat(`{"name":"`+long+`"},{"name":"Fire"},`, 60)
 	c := lab.Creature{Finished: lab.Finished{JSON: json.RawMessage(`{"stat_block":{"creature_type":{"size":"` + long + `","traits":[` + traits + `{}]}}}`)}}
-	if s := c.Summary(); s.Size != "" || len(s.Traits) != 50 || s.Traits[0] != "Fire" {
+	if s := c.Summary(); s.Size != "" || len(s.Traits) != 20 || s.Traits[0] != "Fire" {
 		t.Fatalf("%+v", s)
 	}
 }

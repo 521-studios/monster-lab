@@ -67,7 +67,7 @@ const StepVersion = 1
 
 const (
 	maxText   = 200
-	maxTraits = 50 // in a list; the published most is 10
+	maxTraits = 20 // in a list; the published most is 10
 	maxDepth  = 100
 )
 
