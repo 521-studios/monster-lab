@@ -1,0 +1,80 @@
+// Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
+// { do, undo }: async functions that each make one API call and return the creature.
+// Calls run one at a time, in the order they were asked for.
+export function createHistory({ onCreature, onError, onChange = () => {} }) {
+  const past = []
+  const future = []
+  let queue = Promise.resolve()
+
+  const enqueue = (pick, settle) => {
+    queue = queue.then(async () => {
+      const work = pick()
+      if (!work) return
+      try {
+        const c = await work.call()
+        settle(work.action)
+        onCreature(c)
+      } catch (e) {
+        // Another tab changed the steps under it, so it can never work:
+        // drop it, or it blocks everything under it.
+        if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') work.drop?.()
+        await onError(e)
+      }
+      onChange()
+    })
+    return queue
+  }
+
+  return {
+    run: (action) =>
+      enqueue(
+        () => ({ action, call: action.do }),
+        (a) => {
+          past.push(a)
+          future.length = 0
+        },
+      ),
+    undo: () =>
+      enqueue(
+        () => past.length && { action: past.at(-1), call: past.at(-1).undo, drop: () => past.pop() },
+        (a) => future.push(past.pop() && a),
+      ),
+    redo: () =>
+      enqueue(
+        () => future.length && { action: future.at(-1), call: future.at(-1).do, drop: () => future.pop() },
+        (a) => past.push(future.pop() && a),
+      ),
+    canUndo: () => past.length > 0,
+    canRedo: () => future.length > 0,
+  }
+}
+
+// The actions, each with its opposite. api is ./api/lab.js.
+export function actions(api, id) {
+  return {
+    add(step) {
+      const body = { ...step }
+      return {
+        do: async () => {
+          const c = await api.addStep(id, body)
+          body.id ??= c.steps.at(-1).id // so a redo brings back the same step
+          return c
+        },
+        undo: () => api.removeStep(id, body.id),
+      }
+    },
+    remove: (step, index) => ({
+      do: () => api.removeStep(id, step.id),
+      undo: () => api.addStep(id, { ...step, index }),
+    }),
+    toggle: (step) => ({
+      do: () => api.editStep(id, step.id, { on: !step.on }),
+      undo: () => api.editStep(id, step.id, { on: step.on }),
+    }),
+    move: (step, from, to) => ({
+      do: () => api.editStep(id, step.id, { index: to }),
+      undo: () => api.editStep(id, step.id, { index: from }),
+    }),
+    rename: (from, to) => ({ do: () => api.rename(id, to), undo: () => api.rename(id, from) }),
+  }
+}
