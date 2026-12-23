@@ -1,0 +1,12 @@
+// GM Core's base road maps (p. 116), as the engine names them. The start page has no
+// card for Skill Paragon until skills can be added.
+export const ROAD_MAPS = [
+  ['brute', 'Brute', 'High Strength, Hit Points and damage; low Reflex and Perception'],
+  ['soldier', 'Soldier', 'High AC, Fortitude, attack and damage'],
+  ['skirmisher', 'Skirmisher', 'High Dexterity and Reflex; low Fortitude'],
+  ['sniper', 'Sniper', 'High ranged attack and damage; low Fortitude'],
+  ['magical_striker', 'Magical striker', 'High attack and damage, with moderate spells'],
+  ['spellcaster', 'Spellcaster', 'High spell DC and Will; low Hit Points and attack'],
+]
+export const newName = (key) => `New ${roadMapName(key).toLowerCase()}`
+export const roadMapName = (key) => ROAD_MAPS.find(([k]) => k === key)?.[1] ?? (key[0].toUpperCase() + key.slice(1)).replaceAll('_', ' ')

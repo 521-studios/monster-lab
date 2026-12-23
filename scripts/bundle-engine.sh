@@ -39,10 +39,21 @@ export function tag(doc, origin) {
   return tagItems(out, origin);
 }
 
-// One bonus or set step on a tagged creature: { status, reason } or { status,
+// What a creature built from scratch is before its road map: a fully custom block
+// (521-architect content-ref.md), so it has no game-id and no sources. The road maps
+// leave out Speed and size: 25 feet and Medium are the usual ones, for the GM to change.
+const blank = () => ({
+  name: 'New creature', 'game-obj': 'Monsters', type: 'creature', schema_version: 1.4, sources: [],
+  stat_block: { name: 'New creature', type: 'stat_block', creature_type: { name: 'creature_type', subtype: 'creature_type', type: 'stat_block_section', size: 'Medium', traits: [{ name: 'Medium', classes: ['size'], type: 'trait', 'game-obj': 'Traits' }] },
+    offense: { speed: { subtype: 'speeds', type: 'stat_block_section', movement: [{ name: '25 feet', movement_type: 'walk', value: 25, subtype: 'speed', type: 'stat_block_section' }] } } },
+});
+
+// One bonus, set, level or roadmap step on a tagged creature, which is null for a
+// roadmap: { status, reason } or { status,
 // creature, patches }, with patches shaped like the rules API's. Items the step
 // adds are tagged with its id.
 export function apply(doc, step) {
+  if (doc === null && step.kind === 'roadmap') doc = blank();
   const { doc: after, status, reason } = applyStep(doc, step);
   if (status !== 'applied') return { status, reason };
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

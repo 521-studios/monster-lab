@@ -173,7 +173,7 @@ export const targetOf = (s) => (s.kind === 'level' ? LEVEL : s.kind === 'templat
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what
 // they were. steps and rows are a replay's.
-export function parts(base, steps, rows, target) {
+export function parts(base, steps, rows, target, from = 'as published') {
   const out = []
   const add = (n, from) => {
     const had = out.slice(1).find((p) => p[1] === from)
@@ -181,7 +181,7 @@ export function parts(base, steps, rows, target) {
     else out.push([n, from])
   }
   const first = valueAt(base, target)
-  if (first !== undefined) add(typeof first === 'string' ? flat(first) || first : first, 'as published')
+  if (first !== undefined) add(typeof first === 'string' ? flat(first) || first : first, from)
   steps.forEach((s, i) => {
     if (!rows[i].after) return
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]

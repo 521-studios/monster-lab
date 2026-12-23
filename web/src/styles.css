@@ -107,6 +107,8 @@ h2.label { flex: 0 1 auto; }
 .cards button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; align-content: center; }
 .cards button:hover { background: var(--panel); }
 .cards small { grid-column: 1 / -1; }
+.field { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; align-items: center; margin: 8px 0; font-size: 15px; }
+.field select { width: 100%; min-height: 44px; padding: 0 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--sheet); color: inherit; font: inherit; }
 .search-bar { position: sticky; top: var(--top); z-index: 10; padding: 8px 0; background: var(--bg); }
 .search-bar input { max-width: 40rem; }
 

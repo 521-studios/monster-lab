@@ -240,8 +240,8 @@ func (s *Step) validate() error {
 	case "level":
 		ok, need = filled[int](p, "by") && filled(p, "mode", "keep", "move"), "by (a whole number, not 0) and mode (keep or move)"
 	case "roadmap":
-		ok = filled[string](p, "road_map") && filled[string](p, "toughness") && is[int](p, "level")
-		need = "road_map, toughness and level (a whole number)"
+		ok = filled[string](p, "road_map") && is[int](p, "level") && (p["toughness"] == nil || filled(p, "toughness", "high", "moderate", "low"))
+		need = "road_map, level (a whole number), and toughness (if sent) as high, moderate or low"
 	default:
 		return invalid("unknown kind %q", s.Kind)
 	}

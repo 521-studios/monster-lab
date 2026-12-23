@@ -1,6 +1,7 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API, bonus and set to 521-engine. It can't apply the others yet.
+// to the rules API; bonus, set, level and roadmap to 521-engine. It can't apply the
+// others yet.
 //
 // While it's replayed, every list item in the creature has a lab_id, which later
 // steps target it by. The finished block has none.
@@ -20,7 +21,7 @@ import (
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 6
+const version = 7
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -120,9 +121,9 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			res.Status = lab.Off
 		case !done:
 			res.Status, res.Reason = lab.Pending, notTried
-		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level":
+		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level" && s.Kind != "roadmap":
 			res.Status, res.Reason = lab.Failed, unsupported
-		case doc == nil:
+		case doc == nil && s.Kind != "roadmap":
 			res.Status, res.Reason = lab.Waiting, noCreature
 		default:
 			next := hash(key, s.Kind, s.ID, string(s.Params)) // its id is in the lab_ids it adds
@@ -164,11 +165,14 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	return f, last, done
 }
 
-// apply applies a bonus or set step.
+// apply applies a step the engine runs. doc is nil for a roadmap, which starts one.
 func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
 	step, err := json.Marshal(s)
 	if err != nil {
 		return state{}, err
+	}
+	if doc == nil {
+		doc = json.RawMessage("null")
 	}
 	a, err := engine.ApplyStep(ctx, doc, step)
 	switch {

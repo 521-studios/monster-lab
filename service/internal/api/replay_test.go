@@ -554,3 +554,39 @@ func TestRef(t *testing.T) {
 		}
 	}
 }
+
+func TestFromScratch(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"name":"Mudlark"}`, 201).ID
+	if got := c.do("POST", p+"/steps", bonus, 201); got.Results[0].Status != lab.Waiting || got.Level != nil {
+		t.Fatalf("with nothing to change: %+v", got)
+	}
+	got := c.do("POST", p+"/steps", `{"index":0,"kind":"roadmap","params":{"road_map":"soldier","level":3}}`, 201)
+	if statuses(got.Results)[:7] != "applied" || *got.Level != 3 || got.ReadLevel == nil {
+		t.Fatalf("road map: %+v", got)
+	}
+	road := p + "/steps/" + got.Steps[0].ID
+	if got = c.do("PATCH", road, `{"params":{"road_map":"soldier","level":9}}`, 200); *got.Level != 9 {
+		t.Fatalf("level %d, want 9", *got.Level)
+	}
+	var ref map[string]json.RawMessage
+	var doc struct {
+		Name, Lab string
+		Sources   []any
+		StatBlock struct {
+			Defense struct{ AC struct{ Value int } }
+		} `json:"stat_block"`
+	}
+	b := c.as("ann", "GET", p+"/ref", "", 200)
+	if json.Unmarshal(b, &ref) != nil || len(ref) != 1 || json.Unmarshal(ref["json"], &doc) != nil {
+		t.Fatalf("ref: %s", b)
+	}
+	if doc.Name != "Mudlark" || "/"+doc.Lab != p || doc.StatBlock.Defense.AC.Value < 20 || strings.Contains(string(b), "lab_id") {
+		t.Fatalf("ref: %s", b)
+	}
+	if b := c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 409); !strings.Contains(string(b), "from scratch") {
+		t.Fatalf("share: %s", b)
+	}
+	c.do("PATCH", road, `{"params":{"road_map":"nope","level":9}}`, 200) // kept, but it can't apply
+	c.as("ann", "GET", p+"/ref", "", 409)
+}

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
+import { parts } from './numbers.js'
 import { replay, stepLabel } from './replay.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
@@ -92,4 +93,17 @@ test('refuses what the Lab API refuses: no stat block, no level, or one that is 
   const { rows, creature } = await replay({ ...wolf, stat_block: { ...wolf.stat_block, creature_type: { level: 1 } } }, [set('/stat_block', null), set('/stat_block/creature_type/level', 1.5), set('/stat_block/creature_type', 'x'), set('/stat_block/creature_type', null), set('/stat_block/creature_type/level', 2)], null, new Map())
   assert.deepEqual(rows.map((r) => r.error?.message), ['it would leave no stat block', 'the level must be a whole number', 'the level must be a whole number', 'it would leave the creature without a level', undefined])
   assert.equal(creature.stat_block.creature_type.level, 2)
+})
+
+test('builds a creature from a road map, and changes it', async () => {
+  const road = (params) => ({ id: '01R', kind: 'roadmap', v: 1, on: true, params: { road_map: 'soldier', level: 3, ...params } })
+  const AC = '/stat_block/defense/ac/value'
+  const r = await replay(null, [road(), bonus(AC, 2)], null, new Map())
+  const [ac, now] = [r.rows[0].after, r.creature].map((c) => c.stat_block.defense.ac.value)
+  assert.equal(now, ac + 2)
+  assert.equal(r.creature.stat_block.offense.speed.movement[0].value, 25)
+  assert.deepEqual(parts(r.rows[0].after, [bonus(AC, 2)], r.rows.slice(1), AC, 'to start with'), [[ac, 'to start with'], [2, 'your changes']])
+  const bad = await replay(null, [road({ level: 25 }), bonus(AC, 2)], null, new Map())
+  assert.ok(bad.rows[0].error.rule && bad.rows[1].waiting && bad.creature === null)
+  assert.equal(stepLabel(road({ level: -1 })), 'Soldier road map, level −1')
 })

@@ -1,3 +1,5 @@
+import { newName } from './roadmaps.js'
+
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
 // { do, undo }: async functions that each make one API call and return the creature.
 // A do with nothing to change returns nothing, and leaves no trace.
@@ -160,13 +162,33 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
+    // Changes the road map. The Lab's own name for the creature follows it; the GM's stays.
+    roadMap(step, change) {
+      let edit, name
+      return {
+        do: async () => {
+          const { name: had, steps } = latest()
+          const was = steps[place(step)].params
+          const to = newName(change(was).road_map)
+          edit ??= this.edit(step, change)
+          name ??= had === newName(was.road_map) && had !== to ? this.rename(to) : null
+          const c = await edit.do()
+          return name ? name.do() : c
+        },
+        undo: async () => {
+          await name?.undo()
+          return edit.undo()
+        },
+      }
+    },
     // by is 1 for one place later, -1 for one earlier.
     move(step, by) {
       let from
       return {
         do: () => {
           from = place(step)
-          return api.editStep(id, step.id, { index: Math.min(Math.max(from + by, 0), latest().steps.length - 1) })
+          const first = latest().steps[0].kind === 'roadmap' ? 1 : 0 // which stays first
+          return api.editStep(id, step.id, { index: Math.min(Math.max(from + by, first), latest().steps.length - 1) })
         },
         undo: () => api.editStep(id, step.id, { index: from }),
       }

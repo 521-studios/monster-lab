@@ -12,6 +12,7 @@ import Menu from './components/Menu.jsx'
 import Reports from './components/Reports.jsx'
 import SharedCreature from './components/SharedCreature.jsx'
 import Start, { Community } from './components/Start.jsx'
+import { newName } from './roadmaps.js'
 
 setTokenProvider(getAccessToken)
 
@@ -129,6 +130,16 @@ export default function App() {
     open(c.id)
   }
 
+  const build = async (road_map) => {
+    const { id } = await lab.create({ name: newName(road_map) })
+    const c = await lab.addStep(id, { kind: 'roadmap', params: { road_map, level: 1 } }).catch(async (e) => {
+      await lab.remove(id).catch(() => {}) // don't leave an empty one behind
+      throw e
+    })
+    changed(c)
+    open(c.id)
+  }
+
   const mine = creatures?.find((c) => c.id === id)
   const at = id ? 'mine' : shared ? 'shared' : view.reports ? 'reports' : 'new'
   const name = { mine: mine?.name, shared: sharedName, reports: 'Reports' }[at]
@@ -199,7 +210,7 @@ export default function App() {
           ) : id ? (
             <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (
-            <Start onCreate={create} onOpenShared={openShared} />
+            <Start onCreate={create} onBuild={build} onOpenShared={openShared} />
           )}
         </main>
       )}

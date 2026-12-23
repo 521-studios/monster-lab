@@ -65,6 +65,8 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
         </div>
       </>
     )
+  } else if (!creature.base) {
+    body = <p className="mute">Creatures built from scratch can't be shared yet.</p>
   } else if (!Number.isInteger(creature.level)) {
     body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
   } else if (!asking) {
