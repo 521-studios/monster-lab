@@ -35,3 +35,10 @@ export function stepLabel(s) {
   if (s.kind === 'template') return `${s.template_name || 'Unnamed'} template`
   return `${s.kind[0].toUpperCase()}${s.kind.slice(1)} step`
 }
+
+// "Elite (×2), Air"
+export function countNames(steps) {
+  const n = new Map()
+  for (const s of steps) n.set(s.template_name, (n.get(s.template_name) || 0) + 1)
+  return [...n].map(([name, k]) => (k > 1 ? `${name} (×${k})` : name)).join(', ')
+}

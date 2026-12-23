@@ -5,7 +5,7 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
-import { replay, stepLabel } from '../replay.js'
+import { countNames, replay } from '../replay.js'
 import Changes from './Changes.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
@@ -107,7 +107,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.template_name } })))
   const block = row?.after || shown?.creature
-  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error).map(stepLabel) : []
+  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error) : []
   const again = <button type="button" onClick={() => { setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
 
@@ -136,7 +136,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
             ) : null}
             {failed.length ? (
               <p className="notice" role="alert">
-                Shown without the {failed.join(' and the ')}, which couldn't be applied. {again}
+                Shown without {failed.length === 1 ? 'a template' : `${failed.length} templates`} that couldn't be applied: {countNames(failed)}. {again}
               </p>
             ) : null}
             <div className="sheet" aria-busy={waiting}>

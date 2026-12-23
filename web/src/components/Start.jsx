@@ -4,6 +4,10 @@ import { errorMessage } from '../api/errors.js'
 
 const minus = (n) => String(n).replace('-', '−')
 
+const count = ({ total, rows }) => (
+  <small>{rows.length < total ? `the first ${rows.length} of ${total}, type more to narrow it` : total}</small>
+)
+
 function Rows({ rows, busy, onPick }) {
   return (
     <ul className="cards">
@@ -60,22 +64,24 @@ export default function Start({ onCreate }) {
   return (
     <section className="start">
       <p>Choose a published creature to start from. You get your own copy to change.</p>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
+      <div className="search-bar">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
+      </div>
       {error ? <p className="error" role="alert">{error}</p> : null}
-      {found?.core.length ? (
+      {found?.core.rows.length ? (
         <>
-          <h3>Good starting points</h3>
+          <h3>Good starting points {count(found.core)}</h3>
           <p className="mute">People from NPC Core, made to be adapted</p>
-          <Rows rows={found.core} busy={busy} onPick={pick} />
+          <Rows rows={found.core.rows} busy={busy} onPick={pick} />
         </>
       ) : null}
-      {found?.rest.length ? (
+      {found?.rest.rows.length ? (
         <>
-          <h3>Other creatures</h3>
-          <Rows rows={found.rest} busy={busy} onPick={pick} />
+          <h3>Other creatures {count(found.rest)}</h3>
+          <Rows rows={found.rest.rows} busy={busy} onPick={pick} />
         </>
       ) : null}
-      {found && !found.core.length && !found.rest.length ? <p>No creature matches “{q}”.</p> : null}
+      {found && !found.core.rows.length && !found.rest.rows.length ? <p>No creature matches “{q}”.</p> : null}
       {!found && !error ? <p className="mute">Loading…</p> : null}
     </section>
   )

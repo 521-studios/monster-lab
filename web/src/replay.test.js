@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { replay } from './replay.js'
+import { countNames, replay } from './replay.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
 const step = (n, on = true) => ({ kind: 'template', template_game_id: n, on })
@@ -38,4 +38,8 @@ test('a step that fails waits, the rest still apply, and it is tried again', asy
   assert.deepEqual(r.creature.log, ['b'])
   await replay(base, [step('a'), step('b')], apply, cache)
   assert.deepEqual(calls, ['a', 'b', 'a'])
+})
+
+test('names templates once, with a count', () => {
+  assert.equal(countNames(['Elite', 'Air', 'Elite'].map((n) => ({ template_name: n }))), 'Elite (×2), Air')
 })

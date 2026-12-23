@@ -12,6 +12,12 @@ function effect(step, row) {
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
 }
 
+// Applying a template twice is allowed; say so, so it doesn't look like a slip.
+function repeat(steps, i) {
+  const n = steps.slice(0, i + 1).filter((s) => s.kind === 'template' && s.template_game_id === steps[i].template_game_id).length
+  return n > 1 ? <span className="mute"> (applied {n === 2 ? 'twice' : `${n} times`})</span> : null
+}
+
 // The change stack, newest first. rows is the replay's, or null while it runs.
 export default function Changes({ steps, rows, baseName, selected, onSelect, onToggle, onMove, onRemove }) {
   const off = steps.filter((s) => !s.on).length
@@ -27,12 +33,15 @@ export default function Changes({ steps, rows, baseName, selected, onSelect, onT
       <ol reversed>
         {steps
           .map((s, i) => (
-            <li key={s.id} className={`${s.on ? '' : 'off'} ${s.id === selected ? 'selected' : ''}`}>
+            <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
               <label className="tick">
                 <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
               </label>
               <button type="button" className="step" aria-expanded={s.id === selected} onClick={() => onSelect(s.id)}>
-                <span className="step-name">{stepLabel(s)}</span>
+                <span className="step-name">
+                  {stepLabel(s)}
+                  {repeat(steps, i)}
+                </span>
                 <span className="effect">{effect(s, rows?.[i])}</span>
               </button>
               {s.id === selected ? (

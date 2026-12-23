@@ -12,16 +12,24 @@ export const pfsrd2 = {
 
   templates: (edition) => listTemplates({ get, edition }),
 
-  // Creatures to start from. NPC Core comes first: its people are made to be adapted.
+  // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
   async startingPoints(q) {
-    const find = async (params) => (await get(`/search?${new URLSearchParams({ ...(q ? { q } : {}), limit: '20', ...params })}`)).results || []
+    const find = async (params) => {
+      const r = await get(`/search?${new URLSearchParams({ ...(q ? { q } : {}), limit: '100', ...params })}`)
+      return { total: r.total, rows: r.results || [] }
+    }
+    const none = { total: 0, rows: [] }
     const [core, npcs, monsters] = await Promise.all([
-      find({ type: 'npcs', source: 'NPC Core', ...(q ? {} : { limit: '60' }) }),
-      q ? find({ type: 'npcs' }) : [],
-      q ? find({ type: 'monsters' }) : [],
+      find({ type: 'npcs', source: 'NPC Core', limit: '500' }), // all of them: 265 in 0.3 s
+      q ? find({ type: 'npcs' }) : none,
+      q ? find({ type: 'monsters' }) : none,
     ])
-    const seen = new Set(core.map((r) => r.game_id))
-    return { core, rest: [...npcs, ...monsters].filter((r) => !seen.has(r.game_id)) }
+    const seen = new Set(core.rows.map((r) => r.game_id))
+    return {
+      core,
+      // npcs counts the NPC Core matches too.
+      rest: { total: npcs.total + monsters.total - core.total, rows: [...npcs.rows, ...monsters.rows].filter((r) => !seen.has(r.game_id)) },
+    }
   },
 
   // The creature with one template applied, and the patches that did it.

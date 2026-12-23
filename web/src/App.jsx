@@ -108,15 +108,17 @@ export default function App() {
   const list = <CreatureList creatures={creatures || []} current={id} onOpen={open} onNew={() => open(null)} />
   return (
     <>
-      <BrandBand signedIn={Boolean(user)} email={email} onSignOut={logout} />
-      {user ? (
-        <div className="title-bar">
-          <Menu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
-            {list}
-          </Menu>
-          <div className="actions" ref={setActions} />
-        </div>
-      ) : null}
+      <div className="top">
+        <BrandBand signedIn={Boolean(user)} email={email} onSignOut={logout} />
+        {user ? (
+          <div className="title-bar">
+            <Menu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
+              {list}
+            </Menu>
+            <div className="actions" ref={setActions} />
+          </div>
+        ) : null}
+      </div>
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
       {listError ? (
         <p className="error page-note" role="alert">

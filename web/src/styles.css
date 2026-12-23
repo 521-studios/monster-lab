@@ -2,6 +2,7 @@
    shared orange band and a dark title bar. */
 :root {
   color-scheme: light dark;
+  --top: 104px; /* the band and title bar together */
   --bg: #e9e2d6;
   --fg: #1d1a17;
   --muted: #625a50;
@@ -29,6 +30,7 @@
     --change: #8fc3ff;
   }
 }
+html { scroll-padding-top: calc(var(--top) + 60px); } /* keyboard focus never lands under the headers */
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto, system-ui, sans-serif; }
 h1, h2, h3 { font-family: 'Roboto Condensed', Roboto, sans-serif; line-height: 1.15; margin: 0; }
@@ -49,12 +51,16 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 .notice { background: var(--sheet); border-left: 4px solid var(--org); padding: 8px 12px; margin: 10px 0; }
 .release-tag { font-size: max(12px, 0.6em); font-weight: 400; color: var(--muted); }
 
-.brand-band, .title-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px max(16px, 1.5vw); }
+.top { position: sticky; top: 0; z-index: 40; } /* headers stay put (TEAM.md) */
+.brand-band, .title-bar { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 4px max(16px, 1.5vw); }
 .brand-band { background: var(--org); color: #1d1206; }
 .brand-band h1 { font-size: 21px; }
 .brand-band .menu-trigger .release-tag { color: inherit; }
 .title-bar { background: var(--dark); color: #f3ece1; }
 .title-bar h2 { font-size: 24px; }
+.title-bar > .menu { flex: 0 1 auto; }
+.title-bar .menu-trigger { max-width: 100%; }
+.title-bar .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-bar .actions { display: flex; gap: 8px; }
 .title-bar .actions button { width: 44px; padding: 0; font-size: 20px; }
 .title-bar :focus-visible { outline-color: #8fc3ff; }
@@ -75,18 +81,21 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 .account-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--dark); color: #fff; font-size: 14px; font-weight: 700; }
 
 .page-note { padding: 20px max(16px, 1.5vw); max-width: 70ch; }
-.columns { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 24px; padding: 20px max(16px, 1.5vw) 60px; align-items: start; }
+/* The stat block stops at a readable width; the side columns take what's left. */
+.columns { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(0, calc(90ch + 40px)) minmax(340px, 1fr); gap: 24px; padding: 20px max(16px, 1.5vw) 60px; align-items: start; }
 .panel { background: var(--panel); padding: 16px; }
 .columns > .panel { padding-inline: 4px; }
 .columns > .panel h2 { padding: 0 12px 8px; }
-.lab { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
-.lab > .panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+.lab { display: contents; }
+.start { grid-column: 2 / -1; }
+.columns > .panel, .lab > .panel { position: sticky; top: calc(var(--top) + 12px); max-height: calc(100vh - var(--top) - 24px); overflow: auto; }
 
 .cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 28px; }
 .cards button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; align-content: center; }
 .cards button:hover { background: var(--panel); }
 .cards small { grid-column: 1 / -1; }
-.start > input { max-width: 40rem; margin-top: 8px; }
+.search-bar { position: sticky; top: var(--top); z-index: 10; padding: 8px 0; background: var(--bg); }
+.search-bar input { max-width: 40rem; }
 
 .name-field { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 12px; }
 .sheet { background: var(--sheet); padding: 18px 20px 22px; box-shadow: 0 1px 5px #0003; }
@@ -110,6 +119,7 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 .step { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; padding: 6px 4px; text-align: left; }
 .effect { flex: none; font-size: 14px; color: var(--muted); }
 .selected .step-name { font-weight: 700; }
+.failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
 .changes .step-more ul { margin: 6px 0 12px; padding-left: 18px; font-size: 14px; }
@@ -122,22 +132,18 @@ input:not([type='checkbox']) { width: 100%; min-height: 44px; padding: 0 10px; b
 
 /* No room for the list: the title bar's menu does its job. */
 @media (max-width: 1199px) {
-  .columns { grid-template-columns: minmax(0, 1fr); }
+  .columns { grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); }
+  .start { grid-column: 1 / -1; }
   .columns > nav { display: none; }
-  .lab { grid-template-columns: minmax(0, 1fr) 300px; }
-}
-@media (min-width: 1800px) {
-  .columns { grid-template-columns: 320px minmax(0, 1fr); }
-  .lab { grid-template-columns: minmax(0, 1fr) 400px; }
 }
 @media (max-width: 819px) {
-  .brand-band, .title-bar { position: relative; padding-block: 0; }
+  :root { --top: 96px; }
+  .brand-band, .title-bar { height: 48px; position: relative; padding-block: 0; }
   .account .email { display: none; }
   .menu { position: static; }
   .menu-list, .menu-list.right { left: 0; right: 0; top: 100%; width: auto; }
   .menu-list a, .menu-list li > button { min-height: 48px; }
-  .columns { padding: 12px 16px 60px; }
-  .lab { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .columns { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 60px; }
   .lab > .panel { position: static; max-height: none; order: -1; } /* else it sits below the whole stat block */
   .sheet { margin: 0 -16px; padding: 14px 16px 20px; box-shadow: none; }
 }
