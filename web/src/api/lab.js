@@ -13,4 +13,17 @@ export const lab = {
   addStep: (id, step) => request('POST', `${at(id)}/steps`, { body: step }),
   editStep: (id, step, edit) => request('PATCH', at(id, step), { body: edit }),
   removeStep: (id, step) => request('DELETE', at(id, step)),
+
+  share: (id, author) => request('PUT', `${at(id)}/share`, { body: { author_name: author } }),
+  stopSharing: (id) => request('DELETE', `${at(id)}/share`),
+  // Without signing in too:
+  community: (q, limit) => request('GET', `/api/ml/search?${new URLSearchParams({ scope: 'community', q, limit })}`),
+  shared: (id) => request('GET', `${at(id)}/shared`),
+  report: (id, reason) => request('POST', `${at(id)}/reports`, { body: { reason } }),
+
+  me: () => request('GET', '/api/ml/me'),
+  // For an admin:
+  reports: async () => (await request('GET', '/api/ml/reports')).creatures,
+  dismiss: (id, report) => request('DELETE', `${at(id)}/reports/${encodeURIComponent(report)}`),
+  hide: (id, hidden) => request('PUT', `${at(id)}/hidden`, { body: { hidden } }),
 }

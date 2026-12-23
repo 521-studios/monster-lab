@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 
@@ -27,8 +28,49 @@ function Rows({ rows, busy, onPick }) {
   )
 }
 
+// Creatures that others share. Opening one shows its page; it isn't copied.
+// alone: nothing else on the page answers the search.
+export function Community({ q, alone, onOpen }) {
+  const [found, setFound] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    let alive = true
+    const t = setTimeout(
+      () =>
+        lab.community(q.trim(), q.trim() ? 100 : 6).then(
+          (f) => alive && (setFound({ total: f.total, rows: f.creatures }), setError(null)),
+          (e) => alive && setError(`Couldn't load the community's creatures: ${errorMessage(e)}`),
+        ),
+      q ? 250 : 0,
+    )
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [q])
+  if (error) return <p className="error" role="alert">{error}</p>
+  if (!found?.rows.length) return found && q && alone ? <p>No community creature matches “{q}”.</p> : null
+  return (
+    <>
+      <h3>From the community {count(found)}</h3>
+      <p className="mute">Shared by GMs, to read</p>
+      <ul className="cards">
+        {found.rows.map((c) => (
+          <li key={c.id}>
+            <button type="button" onClick={() => onOpen(c.id)}>
+              <b>{c.name}</b>
+              <span className="level">Creature {minus(c.level)}</span>
+              <small>by {c.author_name}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 // Pick a published creature: the Lab makes your own copy straight away.
-export default function Start({ onCreate }) {
+export default function Start({ onCreate, onOpenShared }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -68,6 +110,7 @@ export default function Start({ onCreate }) {
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
       </div>
       {error ? <p className="error" role="alert">{error}</p> : null}
+      <Community q={q} onOpen={onOpenShared} />
       {found?.core.rows.length ? (
         <>
           <h3>Good starting points {count(found.core)}</h3>
@@ -81,7 +124,7 @@ export default function Start({ onCreate }) {
           <Rows rows={found.rest.rows} busy={busy} onPick={pick} />
         </>
       ) : null}
-      {found && !found.core.rows.length && !found.rest.rows.length ? <p>No creature matches “{q}”.</p> : null}
+      {found && !found.core.rows.length && !found.rest.rows.length ? <p>No published creature matches “{q}”.</p> : null}
       {!found && !error ? <p className="mute">Loading…</p> : null}
     </section>
   )

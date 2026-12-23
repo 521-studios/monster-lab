@@ -77,9 +77,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sub]
+                required: [sub, admin]
                 properties:
                   sub: { type: string }
+                  admin: { type: boolean, description: Whether you can see reports and hide shared creatures. }
         "401": { $ref: "#/components/responses/AuthError" }
         "403": { $ref: "#/components/responses/AuthError" }
   /api/ml/creatures:

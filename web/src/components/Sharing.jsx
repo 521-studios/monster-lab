@@ -1,0 +1,97 @@
+import { useRef, useState } from 'react'
+import { errorMessage } from '../api/errors.js'
+import NameField from './NameField.jsx'
+
+const maxAuthor = 100
+
+// Whether everyone can see this creature. onShare(author) and onStop() resolve to the
+// error, if there was one.
+export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
+  const [asking, setAsking] = useState(false)
+  const [author, setAuthor] = useState('')
+  const [missing, setMissing] = useState(false) // Share was pressed without a credit
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [fails, setFails] = useState(0) // each resets the credit to what is saved
+  const heading = useRef(null)
+  const credit = useRef(null)
+  const { on, hidden } = creature.share || {}
+
+  const run = async (call) => {
+    setBusy(true)
+    setError(null)
+    const e = await call()
+    setBusy(false)
+    if (e) {
+      setFails((n) => n + 1)
+      setError(e.status ? `That wasn't saved: ${errorMessage(e).replace('author_name', 'that name')}.` : 'The connection dropped, so that may not be saved. Reload the page to see.')
+      return false
+    }
+    return true
+  }
+  const finish = async (call) => {
+    if (!(await run(call))) return
+    setAsking(false)
+    heading.current?.focus() // the button that was pressed is gone
+  }
+  const share = (e) => {
+    e.preventDefault()
+    if (author.trim()) return finish(() => onShare(author.trim()))
+    setMissing(true)
+    credit.current.focus()
+  }
+  // Never disabled: pressing it may first save the credit, and it waits its turn.
+  const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
+  const licence = base?.license?.license || base?.license?.name
+
+  let body
+  if (hidden) {
+    body = (
+      <>
+        <p>A moderator has hidden this creature from the community, so only you can see it.</p>
+        {on ? stop : null}
+      </>
+    )
+  } else if (on) {
+    body = (
+      <>
+        <p>
+          Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.
+        </p>
+        <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} onRename={(to) => run(() => onShare(to))} />
+        <div className="row">
+          <button type="button" onClick={onOpen}>See its community page</button>
+          {stop}
+        </div>
+      </>
+    )
+  } else if (!Number.isInteger(creature.level)) {
+    body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
+  } else if (!asking) {
+    body = <button type="button" onClick={() => { setAuthor(creature.share?.author_name || ''); setMissing(false); setError(null); setAsking(true) }}>Share with the community</button>
+  } else {
+    body = (
+      <form className="notice" noValidate onSubmit={share}>
+        <label className="name-field">
+          <span>Credit as</span>
+          <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint" onChange={(e) => setAuthor(e.target.value)} />
+        </label>
+        <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
+        <p>
+          Anyone will be able to find and read {creature.name}.{base ? ` The licence and credits of ${base.name} go with it${licence ? ` (${licence})` : ''}.` : ''}
+        </p>
+        <div className="row">
+          <button type="submit" className="primary" disabled={busy}>Share it</button>
+          <button type="button" disabled={busy} onClick={() => setAsking(false)}>Not now</button>
+        </div>
+      </form>
+    )
+  }
+  return (
+    <section className="sharing" aria-labelledby="sharing">
+      <h3 id="sharing" ref={heading} tabIndex={-1}>Sharing</h3>
+      {body}
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </section>
+  )
+}

@@ -85,9 +85,6 @@ func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux 
 
 	r.Group(func(r chi.Router) {
 		r.Use(v.Middleware)
-		r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
-		})
 		creatures{st, rp}.routes(r)
 		r.With(adminOnly).Group(creatures{st, rp}.adminRoutes)
 	})
