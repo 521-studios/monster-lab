@@ -30,8 +30,9 @@ export async function replay(base, steps, apply, cache) {
       key = `${key}|${JSON.stringify(s.params)}`
     } catch (error) {
       const { selections, ...params } = s.params
-      const plain = error.status === 400 && selections ? await run({ ...s, params }).catch(() => null) : null
-      rows.push(plain ? { error, choices: plain.patches.selections } : { error })
+      // 500: the rules API can break on an answer instead of refusing it.
+      const plain = [400, 500].includes(error.status) && selections ? await run({ ...s, params }).catch(() => null) : null
+      rows.push(plain ? { error, choices: plain.patches?.selections || [] } : { error })
     }
   }
   return { creature, rows }

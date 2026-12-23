@@ -47,11 +47,13 @@ test('names templates once, with a count', () => {
 test('a template refused for its choices says what it asks for, and one that just fails does not', async () => {
   const asks = [{ id: 'c' }]
   const apply = async (creature, s) => {
-    if (s.params.selections) throw Object.assign(new Error('no'), { status: s.params.name === 'Down' ? 502 : 400 })
-    return { creature, patches: { selections: asks } }
+    if (s.params.selections) throw Object.assign(new Error('no'), { status: { Down: 502, Breaks: 500 }[s.params.name] || 400 })
+    return { creature, patches: s.params.name === 'Bare' ? undefined : { selections: asks } }
   }
   const step = (name) => ({ kind: 'template', on: true, params: { name, selections: [{ id: 'c', skill: ';' }] } })
-  const { rows } = await replay({ 'game-id': 'g' }, [step('Corrupt'), step('Down')], apply, new Map())
+  const { rows } = await replay({ 'game-id': 'g' }, [step('Corrupt'), step('Down'), step('Breaks'), step('Bare')], apply, new Map())
   assert.deepEqual(rows[0].choices, asks)
   assert.ok(rows[1].error && !rows[1].choices)
+  assert.deepEqual(rows[2].choices, asks)
+  assert.deepEqual(rows[3].choices, [])
 })
