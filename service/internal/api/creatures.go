@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/lab"
@@ -17,6 +18,10 @@ import (
 )
 
 const maxBody = 64 << 10
+
+// replayTime is how long one request may spend replaying, however many times it
+// has to: the Lambda and CloudFront stop at 30 seconds.
+var replayTime = 12 * time.Second // a var for tests
 
 type creatures struct {
 	store  *store.Store
@@ -47,12 +52,17 @@ func view(c lab.Creature) creatureView {
 	return v
 }
 
+// current reports whether there's no need to replay c.
+func current(c *lab.Creature) bool { return c.Finished.Key == replay.Key(c) && !c.Finished.Retry }
+
 // finish replays c if its finished block is behind its steps, and reports whether
 // it's current. If the rules service is down, the last block stays, marked behind.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
-	if c.Finished.Key == replay.Key(c) {
+	if current(c) {
 		return true
 	}
+	ctx, cancel := context.WithTimeout(ctx, replayTime)
+	defer cancel()
 	f, done := h.replay.Run(ctx, c)
 	if !done {
 		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
@@ -95,15 +105,15 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h creatures) get(w http.ResponseWriter, r *http.Request) {
-	c, err := h.current(r)
+	c, err := h.caughtUp(r)
 	reply(w, http.StatusOK, view(c), err)
 }
 
-// current gets the creature, replaying it if a write couldn't.
-func (h creatures) current(r *http.Request) (lab.Creature, error) {
+// caughtUp gets the creature, replaying it if a write couldn't.
+func (h creatures) caughtUp(r *http.Request) (lab.Creature, error) {
 	ctx, sub := r.Context(), auth.Subject(r.Context())
 	c, err := h.store.Get(ctx, sub, chi.URLParam(r, "id"))
-	if err != nil || c.Finished.Key == replay.Key(&c) || !h.finish(ctx, &c) {
+	if err != nil || current(&c) || !h.finish(ctx, &c) || c.Finished.Retry {
 		return c, err
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.
@@ -134,7 +144,9 @@ func (h creatures) row(w http.ResponseWriter, r *http.Request) {
 		reply(w, 0, nil, lab.ErrStepNotFound)
 		return
 	}
-	row, done := h.replay.Row(r.Context(), &c, i)
+	ctx, cancel := context.WithTimeout(r.Context(), replayTime)
+	defer cancel()
+	row, done := h.replay.Row(ctx, &c, i)
 	if !done {
 		writeError(w, http.StatusServiceUnavailable, "pending", "the rules service couldn't be reached; try again")
 		return
@@ -181,11 +193,13 @@ func (h creatures) deleteStep(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h creatures) update(w http.ResponseWriter, r *http.Request, status int, change func(*lab.Creature) error) {
+	ctx, cancel := context.WithTimeout(r.Context(), replayTime) // for every try together
+	defer cancel()
 	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
 		if err := change(c); err != nil {
 			return err
 		}
-		h.finish(r.Context(), c)
+		h.finish(ctx, c)
 		return nil
 	})
 	reply(w, status, view(c), err)

@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"time"
 
 	"github.com/521studios/monster-lab/internal/lab"
 )
@@ -19,10 +18,7 @@ import (
 // differently, and stored results are worked out again as they're read.
 const version = 1
 
-const (
-	budget    = 12 * time.Second // the Lambda and CloudFront stop at 30
-	maxCached = 200              // states, up to about 270 KB each
-)
+const maxCached = 200 // states, up to about 270 KB each
 
 const (
 	down        = "the rules service couldn't be reached"
@@ -61,7 +57,7 @@ func Key(c *lab.Creature) string {
 	return hash(string(b))
 }
 
-// Run replays c and returns the result. If the rules service can't be reached,
+// Run replays c and returns the result. ctx limits how long it may take. If the rules service can't be reached,
 // done is false and only Results and Error are set.
 func (r *Replayer) Run(ctx context.Context, c *lab.Creature) (f lab.Finished, done bool) {
 	f, _, done = r.run(ctx, c, len(c.Steps))
@@ -76,8 +72,6 @@ func (r *Replayer) Row(ctx context.Context, c *lab.Creature, i int) (row Row, do
 }
 
 func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finished, last Row, done bool) {
-	ctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
 	f.Results = []lab.Result{}
 	done = true
 	var doc json.RawMessage
@@ -91,7 +85,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		var no Refused
 		switch {
 		case errors.As(err, &no):
-			f.Error = "the published creature this starts from: " + no.Error()
+			f.Error, f.Retry = "the published creature this starts from: "+no.Reason, no.Again
 		case err != nil:
 			slog.Error("replay: base", "creature", c.ID, "err", err)
 			f.Error, done = down, false
@@ -122,7 +116,8 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			case err == nil:
 				res.Status, doc, key, last.Patches = lab.Applied, st.creature, next, st.patches
 			case errors.As(err, &no):
-				res.Status, res.Reason = lab.Failed, no.Error()
+				res.Status, res.Reason = lab.Failed, no.Reason
+				f.Retry = f.Retry || no.Again
 			default:
 				slog.Error("replay: template", "creature", c.ID, "step", s.ID, "err", err)
 				res.Status, res.Reason, done = lab.Pending, down, false

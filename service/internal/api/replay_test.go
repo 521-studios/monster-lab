@@ -9,25 +9,29 @@ import (
 	"net/textproto"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
 // fakeRules is the rules API: applying a template adds a level and logs its id.
-// The template "no" is refused, and so is the base "gone".
+// The template "no" is refused, and so is the base "gone". "broken" makes it fail.
 type fakeRules struct {
 	down  bool
+	slow  time.Duration
+	fixed bool // "broken" works, "gone" is there
 	calls int
 }
 
 func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls++
+	time.Sleep(f.slow)
 	if f.down {
 		http.Error(w, "<html>bad gateway", http.StatusBadGateway)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/entries/") {
-		if strings.Contains(r.URL.Path, "gone") {
+		if strings.Contains(r.URL.Path, "gone") && !f.fixed {
 			writeJSON(w, 404, map[string]string{"error": "not found"})
 			return
 		}
@@ -51,6 +55,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	if json.Unmarshal(body, &in) != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
 		writeJSON(w, 400, map[string]string{"error": "bad selection"})
+		return
+	}
+	if in.Template == "broken" && !f.fixed {
+		writeJSON(w, 500, map[string]string{"error": "internal server error"})
 		return
 	}
 	in.Creature.Log += in.Template
@@ -210,4 +218,38 @@ func TestReplayOneStep(t *testing.T) {
 	c.as("ann", "GET", p+"/replay?until=nope", "", 404)
 	c.as("ann", "GET", p+"/replay", "", 404)
 	c.as("bob", "GET", p+"/replay?until="+got.Steps[0].ID, "", 404)
+}
+
+// One template that breaks the rules service doesn't hold up the others, and what
+// may have been a passing problem is tried again.
+func TestReplayTriesAgain(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("broken"), 201)
+	c.do("POST", p+"/steps", tmpl("a"), 201).check(t, "done", "a", 3, "failed applied")
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "failed applied")
+	q := "/" + c.do("POST", "", `{"base":{"game_id":"gone","version":"1.4"}}`, 201).ID
+	c.rules.fixed = true
+	c.do("GET", p, "", 200).check(t, "done", "brokena", 4, "applied applied")
+	c.do("GET", q, "", 200).check(t, "done", "", 2, "")
+	n := c.rules.calls
+	c.do("GET", p, "", 200)
+	c.do("GET", q, "", 200)
+	if c.rules.calls != n {
+		t.Fatal("still trying again")
+	}
+}
+
+// A slow rules service and other writes landing first don't add up: the change is
+// saved within one replay's time.
+func TestSlowReplayStillSaves(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	defer func(d time.Duration) { replayTime = d }(replayTime)
+	replayTime, c.rules.slow, c.db.conflicts = 200*time.Millisecond, 2*time.Second, 4
+	start := time.Now()
+	c.do("POST", p+"/steps", tmpl("a"), 201).check(t, "pending", "", 2, "pending")
+	if d := time.Since(start); d > 700*time.Millisecond { // 200 replaying, 200 between tries
+		t.Fatalf("took %v", d)
+	}
 }

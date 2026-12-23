@@ -6,8 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -20,11 +22,14 @@ import (
 
 const maxReply = 16 << 20
 
-// Refused is the rules API saying no to a request. Asking again won't help,
-// unlike any other error from Rules.
-type Refused string
+// Refused is the rules API's own answer that it can't do this one thing. Any
+// other error from Rules means it's down.
+type Refused struct {
+	Reason string
+	Again  bool // it may answer differently later
+}
 
-func (r Refused) Error() string { return string(r) }
+func (r Refused) Error() string { return r.Reason }
 
 // Rules is the public pfsrd2 rules API (pfsrd2-data-api).
 type Rules struct {
@@ -47,8 +52,11 @@ func (r *Rules) Creature(ctx context.Context, b lab.Base) (json.RawMessage, erro
 	if err != nil {
 		return nil, err
 	}
+	if !json.Valid(doc) {
+		return nil, errors.New("rules API: the entry isn't JSON")
+	}
 	if !isCreature(doc) {
-		return nil, Refused("the base isn't a creature")
+		return nil, Refused{Reason: "it isn't a creature"}
 	}
 	return doc, nil
 }
@@ -131,13 +139,20 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		Error string `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&e)
-	switch res.StatusCode {
-	case http.StatusBadRequest, http.StatusNotFound, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
-		if e.Error != "" { // else it isn't the rules API answering
-			return nil, Refused(e.Error)
-		}
+	err = fmt.Errorf("rules API: %s %s: %d %s", method, path, res.StatusCode, e.Error)
+	if e.Error == "" { // it isn't the rules API answering
+		return nil, err
 	}
-	return nil, fmt.Errorf("rules API: %s %s: %d %s", method, path, res.StatusCode, e.Error)
+	switch res.StatusCode {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+		return nil, Refused{Reason: e.Error}
+	case http.StatusNotFound: // or not there just now, while the data is being published
+		return nil, Refused{Reason: e.Error, Again: true}
+	case http.StatusInternalServerError: // it's up, but broke on this request, perhaps every time
+		slog.Error("replay: refused", "err", err)
+		return nil, Refused{Reason: "the rules service had a problem with it", Again: true}
+	}
+	return nil, err
 }
 
 func isCreature(doc []byte) bool {
