@@ -8,11 +8,13 @@ const maxAuthor = 100
 // error, if there was one.
 export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
   const [asking, setAsking] = useState(false)
-  const [author, setAuthor] = useState(creature.share?.author_name || '')
+  const [author, setAuthor] = useState('')
+  const [missing, setMissing] = useState(false) // Share was pressed without a credit
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [fails, setFails] = useState(0) // each resets the credit to what is saved
   const heading = useRef(null)
+  const credit = useRef(null)
   const { on, hidden } = creature.share || {}
 
   const run = async (call) => {
@@ -23,16 +25,23 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
     if (e) {
       setFails((n) => n + 1)
       setError(e.status ? `That wasn't saved: ${errorMessage(e).replace('author_name', 'that name')}.` : 'The connection dropped, so that may not be saved. Reload the page to see.')
-      return
+      return false
     }
+    return true
+  }
+  const finish = async (call) => {
+    if (!(await run(call))) return
     setAsking(false)
     heading.current?.focus() // the button that was pressed is gone
   }
   const share = (e) => {
     e.preventDefault()
-    if (author.trim()) run(() => onShare(author.trim()))
+    if (author.trim()) return finish(() => onShare(author.trim()))
+    setMissing(true)
+    credit.current.focus()
   }
-  const stop = <button type="button" disabled={busy} onClick={() => run(onStop)}>Stop sharing</button>
+  // Never disabled: pressing it may first save the credit, and it waits its turn.
+  const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
   const licence = base?.license?.license || base?.license?.name
 
   let body
@@ -59,20 +68,20 @@ export default function Sharing({ creature, base, onShare, onStop, onOpen }) {
   } else if (!Number.isInteger(creature.level)) {
     body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
   } else if (!asking) {
-    body = <button type="button" onClick={() => setAsking(true)}>Share with the community</button>
+    body = <button type="button" onClick={() => { setAuthor(creature.share?.author_name || ''); setMissing(false); setError(null); setAsking(true) }}>Share with the community</button>
   } else {
     body = (
-      <form className="notice" onSubmit={share}>
+      <form className="notice" noValidate onSubmit={share}>
         <label className="name-field">
           <span>Credit as</span>
-          <input autoFocus required value={author} maxLength={maxAuthor} aria-describedby="credit-hint" onChange={(e) => setAuthor(e.target.value)} />
+          <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint" onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <p id="credit-hint" className="mute">Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
           Anyone will be able to find and read {creature.name}.{base ? ` The licence and credits of ${base.name} go with it${licence ? ` (${licence})` : ''}.` : ''}
         </p>
         <div className="row">
-          <button type="submit" className="primary" disabled={busy || !author.trim()}>Share it</button>
+          <button type="submit" className="primary" disabled={busy}>Share it</button>
           <button type="button" disabled={busy} onClick={() => setAsking(false)}>Not now</button>
         </div>
       </form>

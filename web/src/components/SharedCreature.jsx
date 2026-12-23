@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CreatureStatBlock, Markdown } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
+import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import Guard from './Guard.jsx'
 
@@ -28,6 +29,18 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
       onName(null)
     }
   }, [id, tries])
+
+  const from = creature?.base
+  const [base, setBase] = useState(null) // the published creature it started from
+  useEffect(() => {
+    if (!from) return
+    let alive = true
+    pfsrd2.entry(from.game_id, from.version).then((b) => alive && setBase(b), () => {}) // the line does without its name
+    return () => {
+      alive = false
+    }
+  }, [from?.game_id, from?.version])
+  const book = base?.sources?.[0]
 
   const more = <button type="button" onClick={onMore}>More creatures</button>
   if (error) {
@@ -63,6 +76,9 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
       <aside className="panel">
         <p>
           Shared with the community by <b>{creature.author_name}</b>
+        </p>
+        <p>
+          Based on {base ? base.name : 'a published creature'}{book ? ` (${book.name}${book.page ? ` pg. ${book.page}` : ''})` : ''}, changed in Monster Lab
         </p>
         <div className="row">
           {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}

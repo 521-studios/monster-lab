@@ -47,7 +47,7 @@ export default function App() {
   const [creatures, setCreatures] = useState(null)
   const [view, setView] = useState(viewInURL)
   const [sharedName, setSharedName] = useState(null)
-  const [reports, setReports] = useState(null) // null unless you're an admin
+  const [reports, setReports] = useState(undefined) // null: you're not an admin; undefined: still finding out
   const [q, setQ] = useState('') // the signed-out search
   const [error, setError] = useState(null)
   const [listError, setListError] = useState(null)
@@ -78,17 +78,20 @@ export default function App() {
     }
   }, [])
 
-  const loadReports = () => lab.reports().then(setReports, (e) => setError(`Couldn't load the reports: ${errorMessage(e)}`))
   const sub = user?.profile?.sub
+  const now = useRef(sub)
+  now.current = sub
+  const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
+  const loadReports = () => lab.reports().then(mineStill(setReports), mineStill((e) => setError(`Couldn't load the reports: ${errorMessage(e)}`)))
   useEffect(() => {
     setCreatures(null)
     setEmail(null)
     setListError(null)
-    setReports(null)
+    setReports(undefined)
     if (!sub) return
     let alive = true
     userinfoEmail(user.access_token).then((e) => alive && setEmail(e), () => {}) // the menu does without it
-    lab.me().then((me) => alive && me.admin && loadReports(), () => {}) // the list shows what's wrong
+    lab.me().then((me) => alive && (me.admin ? loadReports() : setReports(null)), () => alive && setReports(null)) // the list says what's wrong
     lab.list().then(
       // Keep one made while this loaded.
       (l) => alive && setCreatures((had) => [...(had || []).filter((c) => !l.some((x) => x.id === c.id)), ...l]),
@@ -98,6 +101,10 @@ export default function App() {
       alive = false
     }
   }, [sub, listTry])
+
+  useEffect(() => {
+    if (view.reports && reports) loadReports() // there may be new ones
+  }, [view.reports])
 
   const go = (query) => {
     const to = query ? `/?${new URLSearchParams(query)}` : '/'
@@ -175,8 +182,8 @@ export default function App() {
           </nav>
           {page ? (
             page
-          ) : view.reports && reports ? (
-            <Reports creatures={reports} onChange={loadReports} onOpen={openShared} />
+          ) : view.reports ? (
+            reports ? <Reports creatures={reports} onChange={loadReports} onOpen={openShared} /> : <p className="mute alone">{reports === null ? 'Only an admin can see reports.' : 'Loading…'}</p>
           ) : id ? (
             <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (
