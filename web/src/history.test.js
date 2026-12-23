@@ -6,8 +6,8 @@ import { actions, createHistory } from './history.js'
 function setup() {
   let steps = []
   let n = 0
-  let name = ''
-  const c = () => ({ steps: structuredClone(steps) })
+  let name = 'Old'
+  const c = () => ({ name, steps: structuredClone(steps) })
   const api = {
     fail: false,
     async addStep(_, { index = steps.length, ...s }) {
@@ -32,8 +32,9 @@ function setup() {
     },
   }
   const errors = []
-  const h = createHistory({ onCreature: () => {}, onError: (e) => errors.push(e.message) })
-  return { api, h, act: actions(api, 'x'), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name].filter(Boolean).join(' '), steps: () => steps }
+  let latest = { steps: [], name }
+  const h = createHistory({ onCreature: (x) => (latest = x), onError: (e) => errors.push(e.message) })
+  return { api, h, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
 }
 
 test('every action undoes and redoes to the same stack, with the same ids', async () => {
@@ -44,9 +45,9 @@ test('every action undoes and redoes to the same stack, with the same ids', asyn
   const did = [
     [() => act.move(steps()[2], 2, 0), 's3 s1 s2'],
     [() => act.toggle(steps()[1]), 's3 s1- s2'],
-    [() => act.edit(steps()[2], { x: '=5' }), 's3 s1- s2=5'],
+    [() => act.edit(steps()[2], () => ({ x: '=5' })), 's3 s1- s2=5'],
     [() => act.remove(steps()[1], 1), 's3 s2=5'],
-    [() => act.rename('Old', 'New'), 's3 s2=5 New'],
+    [() => act.rename('New'), 's3 s2=5 New'],
   ]
   const states = ['s1 s2 s3']
   for (const [make, after] of did) {
@@ -56,14 +57,14 @@ test('every action undoes and redoes to the same stack, with the same ids', asyn
   }
   for (const s of states.slice(0, -1).reverse()) {
     await h.undo()
-    assert.equal(now().replace(' Old', ''), s)
+    assert.equal(now(), s)
   }
   for (const s of states.slice(1)) {
     await h.redo()
-    assert.equal(now().replace(' Old', ''), s)
+    assert.equal(now(), s)
   }
   for (let i = 0; i < 8; i++) await h.undo()
-  assert.equal(now(), 'Old')
+  assert.equal(now(), '')
   assert.equal(h.canUndo(), false)
 })
 
@@ -97,4 +98,15 @@ test('an undo that can never work is dropped, and the ones under it still work',
   assert.deepEqual(errors, ['gone'])
   await h.undo()
   assert.equal(now(), '')
+})
+
+test('two edits asked for before the first is saved both land, and undo one at a time', async () => {
+  const { h, act, now, steps } = setup()
+  await h.run(act.add({ kind: 'a', params: { x: '' } }))
+  const [step] = steps()
+  h.run(act.edit(step, (p) => ({ x: p.x + '+1' })))
+  await h.run(act.edit(step, (p) => ({ x: p.x + '+2' })))
+  assert.equal(now(), 's1+1+2')
+  await h.undo()
+  assert.equal(now(), 's1+1')
 })

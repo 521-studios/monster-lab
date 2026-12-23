@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, needsChoice, optionName, picked } from './choices.js'
+import { answered, needsChoice, optionName, picked, toggled } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -22,4 +22,14 @@ test('answering one choice keeps the others, and picking nothing clears it', () 
 test('options are named by what they add when they have no name', () => {
   assert.deepEqual(mindless.selection.options.map(optionName), ['Mindless', 'Necril'])
   assert.equal(optionName({ names: ['Howl'] }), 'Howl')
+})
+
+test('ticking adds, takes away, and stops at the most allowed', () => {
+  const two = { id: 't', selection: { min: 0, max: 2, options: [{}, {}, {}] } }
+  let p = toggled(toggled({}, two, 2), two, 0)
+  assert.deepEqual(picked(p, two), [0, 2])
+  assert.equal(toggled(p, two, 1), p)
+  p = toggled(p, two, 0)
+  assert.deepEqual(picked(p, two), [2])
+  assert.deepEqual(picked(toggled({}, water, 1), water), [1])
 })

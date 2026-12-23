@@ -27,12 +27,17 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const changed = useRef(onChanged)
   changed.current = onChanged
 
-  const act = useMemo(() => actions(lab, id), [id])
+  const latest = useRef(null)
+  const show = (c) => {
+    latest.current = c
+    setCreature(c)
+  }
+  const act = useMemo(() => actions(lab, id, () => latest.current), [id])
   const history = useMemo(
     () =>
       createHistory({
         onCreature: (c) => {
-          setCreature(c)
+          show(c)
           setError(null)
           changed.current(c)
         },
@@ -41,7 +46,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           const what = e.status ? `That wasn't saved: ${errorMessage(e)}.` : "The connection dropped, so that may not be saved."
           const now = await lab.get(id).then(
             (c) => {
-              setCreature(c)
+              show(c)
               changed.current(c)
               return 'This is what is saved.'
             },
@@ -59,7 +64,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
     let alive = true
     lab
       .get(id)
-      .then((c) => alive && setCreature(c))
+      .then((c) => alive && show(c))
       .catch((e) => alive && setError(e.status === 404 ? "This creature doesn't exist, or it isn't yours." : `Couldn't open it: ${errorMessage(e)}`))
     return () => {
       alive = false
@@ -122,7 +127,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           titleActions,
         )}
       <div className="sheet-side">
-        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(creature.name, to))} />
+        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
         {error ? <p className="error" role="alert">{error}</p> : null}
         {!creature.base ? (
           <p>This creature was started from scratch. The Lab can't show those yet.</p>
@@ -181,7 +186,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
           choicesOf={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]?.patches?.selections || []}
-          onEdit={(s, params) => history.run(act.edit(s, params))}
+          onEdit={(s, change) => history.run(act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}
           onMove={(s, from, to) => history.run(act.move(s, from, to))}
           onRemove={(s, i) => history.run(act.remove(s, i))}

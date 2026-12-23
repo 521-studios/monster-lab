@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Markdown } from '@521studios/pfsrd2-display'
-import { answered, choiceKind, howMany, optionName, picked, pickedSkill } from '../choices.js'
+import { answered, choiceKind, howMany, onlyOne, optionName, picked, pickedSkill, toggled } from '../choices.js'
 
 const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 'Medicine', 'Nature', 'Occultism', 'Performance', 'Religion', 'Society', 'Survival']
 
@@ -8,7 +8,6 @@ const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 
 export default function Choices({ step, list, onAnswer }) {
   return list.map((c) => {
     const kind = choiceKind(c)
-    const answer = (value) => onAnswer(answered(step.params, c.id, value))
     const text = <Markdown text={c.selection.description.replace(/^- /, '')} />
     if (!kind)
       return (
@@ -21,9 +20,9 @@ export default function Choices({ step, list, onAnswer }) {
       <fieldset className="choice" key={c.id}>
         <legend>{text}</legend>
         {kind === 'skill' ? (
-          <Skill key={pickedSkill(step.params, c)} value={pickedSkill(step.params, c)} onSave={(skill) => answer({ skill })} />
+          <Skill key={pickedSkill(step.params, c)} value={pickedSkill(step.params, c)} onSave={(skill) => onAnswer((params) => answered(params, c.id, { skill }))} />
         ) : (
-          <Options name={`${step.id} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(option_indices) => answer({ option_indices })} />
+          <Options name={`${step.id} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
         )}
       </fieldset>
     )
@@ -31,7 +30,7 @@ export default function Choices({ step, list, onAnswer }) {
 }
 
 function Options({ name, selection, value, onPick }) {
-  const one = selection.min === 1 && selection.max === 1
+  const one = onlyOne(selection)
   const full = value.length >= selection.max
   return (
     <>
@@ -45,7 +44,7 @@ function Options({ name, selection, value, onPick }) {
               name={name}
               checked={on}
               disabled={!one && !on && full}
-              onChange={() => onPick(one ? [i] : on ? value.filter((x) => x !== i) : [...value, i].sort((a, b) => a - b))}
+              onChange={() => onPick(i)}
             />
             {optionName(o)}
             {o.default ? <span className="mute"> (usual)</span> : null}

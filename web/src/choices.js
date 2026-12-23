@@ -45,3 +45,14 @@ export function howMany({ min = 0, max }) {
   if (min === max) return `Choose ${min}`
   return min ? `Choose ${min} to ${max}` : max > 1 ? `Choose up to ${max}, or none` : 'Optional'
 }
+
+export const onlyOne = ({ min, max }) => min === 1 && max === 1
+
+// params with option i picked, or unpicked if it was. Past the most allowed: no change.
+export function toggled(params, choice, i) {
+  const now = picked(params, choice)
+  if (onlyOne(choice.selection)) return answered(params, choice.id, { option_indices: [i] })
+  if (now.includes(i)) return answered(params, choice.id, { option_indices: now.filter((x) => x !== i) })
+  if (now.length >= choice.selection.max) return params
+  return answered(params, choice.id, { option_indices: [...now, i].sort((a, b) => a - b) })
+}
