@@ -1,15 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { rankName, spellsByRank, spellsFor } from '../choices.js'
+import { nth, rankName, spellsByRank, spellsFor } from '../choices.js'
 
 // Swaps a creature's spells for ones with a trait, at the same rank. creature is as it was
 // before the template. value: [{ from, replacement_game_id }]; onSave takes a change to it.
+// Choosing the new spell saves. The menus stay, so choosing again changes that swap: in some
+// browsers the arrow keys choose each option they pass.
 export default function SpellSwaps({ creature, trait, edition, value, onSave }) {
   const [found, setFound] = useState(null) // { edition: spells }
   const [error, setError] = useState(null)
   const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
   const id = useId()
   const first = useRef(null)
   useEffect(() => {
@@ -29,15 +30,24 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
   const all = Object.values(found || {}).flat()
   const nameOf = (gameId) => all.find((s) => s.game_id === gameId)?.name.toLowerCase() || (found ? 'another spell' : '…')
   const left = ranks
-    .map((r) => ({ ...r, spells: r.spells.filter((s) => !value.some((w) => w.from === s.name)) }))
+    .map((r) => ({ ...r, spells: r.spells.filter((s) => s.name === from || !value.some((w) => w.from === s.name)) }))
     .filter((r) => r.spells.length)
   const rank = left.find((r) => r.spells.some((s) => s.name === from))?.rank
   const fits = rank === undefined ? [] : Object.entries(found || {}).map(([e, spells]) => [e, spellsFor(rank, spells)]).filter(([, spells]) => spells.length)
-  const save = (change) => {
-    onSave(change)
-    setFrom('')
-    setTo('')
+  const to = value.find((w) => w.from === from)?.replacement_game_id || ''
+  const choose = (gameId) => onSave((now) => {
+    const swap = gameId ? [{ from, replacement_game_id: gameId }] : []
+    const i = now.findIndex((w) => w.from === from)
+    return i < 0 ? [...now, ...swap] : now.toSpliced(i, 1, ...swap)
+  })
+  const undo = (name) => {
+    onSave((now) => now.filter((w) => w.from !== name))
+    if (name === from) setFrom('')
     first.current?.focus()
+  }
+  const rankOf = (name) => {
+    const at = ranks.find((r) => r.spells.some((s) => s.name === name))
+    return at ? `${at.rank ? nth(at.rank) : 'Cantrip'}: ` : ''
   }
 
   if (!ranks.length && !value.length) return <p className="mute">It has no spells to swap.</p>
@@ -47,8 +57,8 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
         <ul>
           {value.map((w) => (
             <li key={w.from}>
-              <span>{w.from} → {nameOf(w.replacement_game_id)}</span>
-              <button type="button" aria-label={`Undo the swap of ${w.from}`} onClick={() => save((now) => now.filter((x) => x.from !== w.from))}>Undo</button>
+              <span>{rankOf(w.from)}{w.from} → {nameOf(w.replacement_game_id)}</span>
+              <button type="button" aria-label={`Undo the swap of ${w.from}`} onClick={() => undo(w.from)}>Undo</button>
             </li>
           ))}
         </ul>
@@ -56,7 +66,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className="field">
         <label htmlFor={`${id}from`}>Swap</label>
-        <select id={`${id}from`} ref={first} value={from} onChange={(e) => { setFrom(e.target.value); setTo('') }}>
+        <select id={`${id}from`} ref={first} value={from} onChange={(e) => setFrom(e.target.value)}>
           <option value="">{left.length ? 'Choose a spell' : 'Every spell is swapped'}</option>
           {left.map((r) => (
             <optgroup key={r.rank} label={rankName(r.rank)}>
@@ -68,22 +78,19 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
         </select>
       </div>
       {from ? (
-        <>
-          <div className="field">
-            <label htmlFor={`${id}to`}>For</label>
-            <select id={`${id}to`} value={to} disabled={!fits.length} onChange={(e) => setTo(e.target.value)}>
-              <option value="">{fits.length ? `Choose ${/^[aeiou]/.test(trait) ? 'an' : 'a'} ${trait} spell` : found ? `No ${trait} spells at this rank` : error ? 'Not loaded' : 'Loading…'}</option>
-              {fits.map(([e, spells]) => (
-                <optgroup key={e} label={`${rankName(rank)}, ${e}`}>
-                  {spells.map((s) => (
-                    <option key={s.game_id} value={s.game_id}>{label(s, spells)}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-          <button type="button" disabled={!to} onClick={() => save((now) => [...now.filter((w) => w.from !== from), { from, replacement_game_id: to }])}>Swap it</button>
-        </>
+        <div className="field">
+          <label htmlFor={`${id}to`}>For</label>
+          <select id={`${id}to`} value={to} disabled={!fits.length} onChange={(e) => choose(e.target.value)}>
+            <option value="">{fits.length ? `Choose ${/^[aeiou]/.test(trait) ? 'an' : 'a'} ${trait} spell` : found ? `No ${trait} spells at this rank` : error ? 'Not loaded' : 'Loading…'}</option>
+            {fits.map(([e, spells]) => (
+              <optgroup key={e} label={`${rankName(rank)}, ${e}`}>
+                {spells.map((s) => (
+                  <option key={s.game_id} value={s.game_id}>{label(s, spells)}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
       ) : null}
     </div>
   )
