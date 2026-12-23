@@ -18,6 +18,11 @@ export function skillAt(creature, target) {
 }
 
 const entry = (creature, skill) => (same(skill, 'perception') ? valueAt(creature, PERCEPTION) : skills(creature).find((s) => same(s.name, skill)))
+// Where the display library shows a skill's number, or null if the creature hasn't got it.
+export function skillPath(creature, skill) {
+  const i = creature ? skills(creature).findIndex((s) => same(s.name, skill)) : -1
+  return i < 0 ? null : `${SKILLS}/${i}/value`
+}
 export const numberOf = (creature, skill) => entry(creature, skill)?.value
 
 export const usualRank = (skill, level) => defaultRank(same(skill, 'perception') ? 'perception' : 'skill', level)

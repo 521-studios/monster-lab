@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { tag } from './engine.js'
 import { replay, stepLabel } from './replay.js'
 import { creatureUnder, numberAt, parts } from './numbers.js'
-import { numberOf, rankOf, skillAt, toAdd } from './skills.js'
+import { numberOf, rankOf, skillAt, skillPath, toAdd } from './skills.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
 const step = (n, on = true) => ({ kind: 'template', params: { game_id: n }, on })
@@ -121,6 +121,7 @@ test('adds a skill, and changes the rank of one it has', async () => {
   assert.deepEqual([skillAt(creature, target), rankOf(creature, 'Stealth')], ['Stealth', { rank: 'expert' }])
   assert.deepEqual(parts(rows[0].after, steps.slice(1), rows.slice(1), target), [[added, 'as added'], [2, 'training']])
   assert.deepEqual([rankOf(creature, 'perception'), rankOf(creature, 'Arcana')], [{ rank: 'expert', usual: true }, undefined])
+  assert.deepEqual(['stealth', 'Arcana'].map((s) => skillPath(creature, s)), ['/stat_block/statistics/skills/0/value', null])
   assert.equal(stepLabel(steps[2]), 'Expert in Stealth')
   assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
 

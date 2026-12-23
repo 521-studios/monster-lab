@@ -8,7 +8,7 @@ import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
-import { rankOf, skillAt } from '../skills.js'
+import { rankOf, skillAt, skillPath } from '../skills.js'
 import { LEVEL, creatureUnder, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
@@ -29,7 +29,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(null) // 'template' or 'skill'
-  const [editing, setEditing] = useState(null) // the path of the number being changed
+  const [opened, setEditing] = useState(null) // the path of the number being changed, or { skill } for one just added
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
@@ -152,6 +152,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const finished = shown && !row?.after
   const level = shown ? levelOf(shown.creature) : undefined
   const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
+  const editing = opened?.skill ? skillPath(block, opened.skill) : opened
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const save = (action) => {
     setSaving((k) => k + 1)
@@ -267,7 +268,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 sent={sent.current}
                 settled={settled}
                 onChange={(from, to) => change(number, from, to)}
-                onClose={() => setEditing((e) => (e === number.path ? null : e))}
+                onClose={() => setEditing((e) => (e === opened ? null : e))}
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
                 {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
@@ -315,7 +316,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             onPick={(params) => {
               setAdding(null)
               setSelected(null)
-              setEditing(`/stat_block/statistics/skills/${shown.creature.stat_block.statistics?.skills?.length ?? 0}/value`) // where it will be: its box opens then
+              setEditing({ skill: params.skill }) // its box opens once it's there
               save(act.add({ kind: 'training', params }))
             }}
           />
