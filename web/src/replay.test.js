@@ -43,3 +43,15 @@ test('a step that fails waits, the rest still apply, and it is tried again', asy
 test('names templates once, with a count', () => {
   assert.equal(countNames(['Elite', 'Air', 'Elite'].map((name) => ({ params: { name } }))), 'Elite (×2), Air')
 })
+
+test('a template refused for its choices says what it asks for, and one that just fails does not', async () => {
+  const asks = [{ id: 'c' }]
+  const apply = async (creature, s) => {
+    if (s.params.selections) throw Object.assign(new Error('no'), { status: s.params.name === 'Down' ? 502 : 400 })
+    return { creature, patches: { selections: asks } }
+  }
+  const step = (name) => ({ kind: 'template', on: true, params: { name, selections: [{ id: 'c', skill: ';' }] } })
+  const { rows } = await replay({ 'game-id': 'g' }, [step('Corrupt'), step('Down')], apply, new Map())
+  assert.deepEqual(rows[0].choices, asks)
+  assert.ok(rows[1].error && !rows[1].choices)
+})

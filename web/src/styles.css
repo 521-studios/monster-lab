@@ -119,11 +119,16 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 .step { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; padding: 6px 4px; text-align: left; }
 .effect { flex: none; font-size: 14px; color: var(--muted); }
 .selected .step-name { font-weight: 700; }
+.effect.todo { color: var(--fg); font-weight: 700; }
+.effect.todo::before { content: '!' / ''; display: inline-block; width: 18px; margin-right: 6px; border-radius: 50%; background: var(--org); color: #1d1206; line-height: 18px; text-align: center; }
 .failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
 .choice { margin: 0 0 12px; padding: 0; border: 0; font-size: 15px; }
 .choice legend { padding: 0; }
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
+.options p { grid-column: 1 / -1; margin: 6px 0 0; }
+.choice > input { margin-top: 8px; }
 .choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }

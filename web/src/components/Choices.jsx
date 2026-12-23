@@ -16,25 +16,27 @@ export default function Choices({ step, list, onAnswer }) {
           <p className="mute">You can't do this one here yet.</p>
         </div>
       )
+    // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
+    const bare = /^(- )?choose one of:/i.test(c.selection.description)
     return (
       <fieldset className="choice" key={c.id}>
-        <legend>{text}</legend>
+        <legend>{bare ? howMany(c.selection) : text}</legend>
         {kind === 'skill' ? (
           <Skill key={pickedSkill(step.params, c)} value={pickedSkill(step.params, c)} onSave={(skill) => onAnswer((params) => answered(params, c.id, { skill }))} />
         ) : (
-          <Options name={`${step.id} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
+          <Options bare={bare} name={`${step.id} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
         )}
       </fieldset>
     )
   })
 }
 
-function Options({ name, selection, value, onPick }) {
+function Options({ bare, name, selection, value, onPick }) {
   const one = onlyOne(selection)
   const full = value.length >= selection.max
   return (
-    <>
-      <p className="mute">{howMany(selection)}</p>
+    <div className="options">
+      {bare ? null : <p className="mute">{howMany(selection)}</p>}
       {selection.options.map((o, i) => {
         const on = value.includes(i)
         return (
@@ -51,7 +53,7 @@ function Options({ name, selection, value, onPick }) {
           </label>
         )
       })}
-    </>
+    </div>
   )
 }
 
