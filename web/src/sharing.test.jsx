@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Sharing from './components/Sharing.jsx'
+import CreatureList from './components/CreatureList.jsx'
 import RoadMap from './components/RoadMap.jsx'
 import { booksIn, licencesIn } from './licence.js'
 
@@ -33,4 +34,9 @@ test('the edition is remastered until chosen, and locked under a template', () =
   assert.match(draw({ edition: 'legacy' }), /<option value="legacy" selected="">/)
   assert.ok(!draw({}).includes('disabled'))
   assert.match(draw({}, true), /<select disabled=""/)
+})
+
+test('lists each creature with its level, once it has one', () => {
+  const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', name: 'Imp', level: -1, share: { on: true } }, { id: 'b', name: 'Blank', level: null }]} />)
+  assert.match(html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'"), /^Imp · level −1 · sharedBlank\+New creature$/)
 })

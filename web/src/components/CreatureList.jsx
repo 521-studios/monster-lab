@@ -9,6 +9,7 @@ export default function CreatureList({ creatures, current, at, reports, onOpen, 
             <span className="check" aria-hidden="true">{c.id === current ? '✓' : ''}</span>
             <span>
               {c.name}
+              {Number.isInteger(c.level) ? <small> · level {String(c.level).replace('-', '−')}</small> : null}
               {c.share?.on ? <small> · {c.share.hidden ? 'hidden' : 'shared'}</small> : null}
             </span>
           </button>
