@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
+import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -197,4 +197,19 @@ test('says what a level change does, and what the GM asked for', () => {
   assert.deepEqual(pick({ by: 1, mode: 'move' }, 'keep', 24, 1), ['move', 'move', 25])
   const { how } = levelChoice(null, 'move', 24, 0)
   assert.deepEqual([how('move')(1), how('move')(-1), how('keep')(1)], [{ mode: 'keep', auto: true }, { mode: 'move' }, { mode: 'keep' }])
+})
+
+test('counts only the changes of your own in how far the numbers are from the level', async () => {
+  const AC = '/stat_block/defense/ac/value'
+  const template = async (c) => { const creature = structuredClone(c); creature.stat_block.defense.ac.value += 30; return { creature, patches: { applied_patches: [] } } }
+  const elite = { on: true, v: 1, id: 't', kind: 'template', params: { game_id: 'e', name: 'Elite' } }
+  const own = { on: true, v: 1, id: 'b', kind: 'bonus', params: { target: AC, name: 'AC', amount: 30, on: 'value' } }
+  const by = async (...steps) => { const { rows, creature } = await replay(raw, steps, template, new Map()); return [drift(steps, rows), readLevel(creature) - levelOf(creature) - (readLevel(raw) - levelOf(raw))] }
+  const [t, all] = await by(elite)
+  assert.equal(t, 0)
+  assert.ok(all > 0)
+  const [n, same] = await by(own)
+  assert.ok(n > 0 && n === same)
+  assert.ok((await by(elite, own))[0] > 0)
+  assert.equal((await by({ ...own, on: false }))[0], 0)
 })

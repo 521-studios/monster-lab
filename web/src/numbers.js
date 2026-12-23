@@ -60,6 +60,13 @@ export function levelChoice(saved, chosen, under, by) {
 }
 // The level a creature's numbers suggest, or null if it has none to go by.
 export const readLevel = (creature) => (Object.values(levelInputs(creature)).some((v) => v !== undefined) ? calculatedLevel(creature).level : null)
+// How much further the GM's own changes put the level the numbers suggest from the
+// creature's level. Many published creatures are one off, and so are some templates.
+export function drift(steps, rows) {
+  const off = (creature) => (readLevel(creature) ?? NaN) - levelOf(creature)
+  const own = rows.filter((r, i) => r.after && r.before && steps[i].kind !== 'template')
+  return own.reduce((n, r) => n + (off(r.after) - off(r.before) || 0), 0)
+}
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')

@@ -22,7 +22,9 @@ function setup() {
       return c()
     },
     async rename(_, to) {
+      if (api.failRename) throw new Error('offline')
       name = to
+      if (api.loseReply) { api.loseReply = false; throw new Error('offline') }
       return c()
     },
     async removeStep(_, id) {
@@ -226,6 +228,16 @@ test('a road map stays first, and the name follows it until the GM gives one', a
   assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 New brute', 'brute'])
   await h.redo()
   assert.equal(now(), 's1 s3 s2 New magical striker')
+  api.failRename = true
+  await to('soldier') // the road map saves and the name doesn't: neither changes
+  assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 New magical striker', 'magical_striker'])
+  api.failRename = false
+  api.loseReply = true // the name saved, but nobody heard
+  await to('soldier')
+  assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 New magical striker', 'magical_striker'])
+  await h.undo()
+  assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 New brute', 'brute'])
+  await h.redo()
   await h.run(act.rename('Mudlark'))
   await to('sniper')
   assert.deepEqual([now(), steps()[0].params.road_map], ['s1 s3 s2 Mudlark', 'sniper'])

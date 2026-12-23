@@ -189,7 +189,15 @@ export function actions(api, id, latest) {
           edit ??= this.edit(step, change)
           name ??= had === newName(was.road_map) && had !== to ? this.rename(to) : null
           const c = await edit.do()
-          return name ? name.do() : c
+          if (!name) return c
+          try {
+            return await name.do()
+          } catch (e) {
+            // Both or neither. The name too: it may have saved and only the reply been lost.
+            await name.undo().catch(() => {})
+            await edit.undo().catch(() => {})
+            throw e
+          }
         },
         undo: async () => {
           await name?.undo()
@@ -203,7 +211,7 @@ export function actions(api, id, latest) {
       return {
         do: () => {
           from = place(step)
-          const first = latest().steps[0].kind === 'roadmap' ? 1 : 0 // which stays first
+          const first = latest().steps[0]?.kind === 'roadmap' ? 1 : 0 // which stays first
           return api.editStep(id, step.id, { index: Math.min(Math.max(from + by, first), latest().steps.length - 1) })
         },
         undo: () => api.editStep(id, step.id, { index: from }),

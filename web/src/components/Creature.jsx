@@ -9,7 +9,7 @@ import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
 import { rankOf, skillAt, skillIdAt, skillMarks, skillPath } from '../skills.js'
-import { LEVEL, creatureUnder, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
+import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import Guard from './Guard.jsx'
@@ -192,9 +192,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     await history.run({ do: quietly })
     return failed
   }
-  // Many published creatures read a level off, so only a gap that the changes made is said.
   const reads = shown?.creature ? readLevel(shown.creature) : null
-  const gap = reads !== null && Number.isInteger(level) && reads !== level && reads - level !== readLevel(start) - levelOf(start)
+  const gap = reads !== null && Number.isInteger(level) && reads !== level && drift(shown.steps, shown.rows) !== 0
 
   return (
     <div className="lab">
