@@ -89,11 +89,10 @@ func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux 
 			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
 		})
 		creatures{st, rp}.routes(r)
+		r.With(adminOnly).Group(creatures{st, rp}.adminRoutes)
 	})
-	r.Group(func(r chi.Router) {
-		r.Use(v.ReadMiddleware)
-		creatures{st, rp}.sharedRoutes(r)
-	})
+	r.With(auth.AllowAnonymous(v.Middleware)).Group(creatures{st, rp}.publicRoutes)
+	r.With(auth.AllowAnonymous(v.ReadMiddleware)).Group(creatures{st, rp}.sharedRoutes)
 	return r
 }
 

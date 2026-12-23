@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,16 +32,25 @@ func (h creatures) search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch {
-	case q.Get("scope") != "" && q.Get("scope") != "mine":
-		reply(w, 0, nil, lab.InvalidError("scope must be mine"))
+	case !slices.Contains([]string{"", "mine", "community"}, q.Get("scope")):
+		reply(w, 0, nil, lab.InvalidError("scope must be mine or community"))
 		return
 	case limit < 1 || limit > maxPage || offset < 0:
 		reply(w, 0, nil, lab.InvalidError("limit must be 1 to "+strconv.Itoa(maxPage)+", and offset 0 or more"))
 		return
 	}
 	ctx, sub := r.Context(), auth.Subject(r.Context())
-	// ponytail: reads your whole list and filters it here; an index when lists reach thousands.
-	list, err := h.store.List(ctx, sub)
+	// ponytail: reads the whole list and filters it here; an index when lists reach thousands.
+	var list []lab.Summary
+	var err error
+	switch {
+	case q.Get("scope") == "community":
+		list, err = h.store.Community(ctx)
+	case sub == "":
+		err = errSignIn
+	default:
+		list, err = h.store.List(ctx, sub)
+	}
 	if err != nil {
 		reply(w, 0, nil, err)
 		return
