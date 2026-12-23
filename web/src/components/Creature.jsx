@@ -6,7 +6,7 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory, levelStep } from '../history.js'
 import { replay, stepLabel } from '../replay.js'
-import { LEVEL, diceOf, difference, inTables, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
+import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import LevelMode from './LevelMode.jsx'
@@ -141,24 +141,20 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   }
   const change = (n, from, to) => {
     if (n.target === LEVEL) {
-      setChosen(mode)
-      return save(act.level(to - from, how(mode)))
+      setChosen(want)
+      return save(act.level(to - from, how(want)))
     }
     const dice = n.formula && diceOf(from) !== diceOf(to)
     save(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from)))
   }
 
-  // auto: the Lab kept the numbers, as no table has the level. Moving them comes back
-  // with a level that has one.
   const step = levelStep(creature.steps)
-  const mode = step && !saving ? (step.params.auto ? 'move' : step.params.mode) : chosen
   const stepAt = shown ? shown.steps.findIndex((s) => s.id === step?.id) : -1
   const levelUnder = stepAt < 0 ? level : levelOf(shown.rows.slice(0, stepAt).findLast((r) => r.after)?.after ?? shown.base)
-  const outside = (by) => [levelUnder, levelUnder + by].find((l) => !inTables(l))
-  const how = (want) => (by) => (want === 'move' && outside(by) !== undefined ? { mode: 'keep', auto: true } : { mode: want })
-  const choose = (want) => {
-    setChosen(want)
-    if (step) save(act.edit(step, ({ by }) => ({ by, ...how(want)(by) })))
+  const { want, mode, noTable, how } = levelChoice(saving ? null : step?.params, chosen, levelUnder, step?.params.by ?? 0)
+  const choose = (to) => {
+    setChosen(to)
+    if (step || saving) save(act.levelMode(how(to))) // saving: there may be a step by the time it runs
   }
   // Many published creatures read a level off, so only a gap that the changes made is said.
   const reads = shown ? readLevel(shown.creature) : null
@@ -226,7 +222,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 onChange={(from, to) => change(number, from, to)}
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
               >
-                {number.target === LEVEL ? <LevelMode mode={mode} noTable={outside(step?.params.by ?? 0)} reads={gap ? reads : null} onChoose={choose} /> : null}
+                {number.target === LEVEL ? <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} /> : null}
               </NumberDialog>
             ) : null}
           </>
@@ -242,7 +238,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
         {shown ? (
           <p className="level-line">
             {Number.isInteger(level) ? (
-              <button type="button" className="level-edit" aria-label={`Level ${minus(level)}, change`} aria-haspopup="dialog" aria-expanded={editing === LEVEL} onClick={() => { setSelected(null); setChosen(mode); setEditing(LEVEL) }}>
+              <button type="button" className="level-edit" aria-label={`Level ${minus(level)}, change`} aria-haspopup="dialog" aria-expanded={editing === LEVEL} onClick={() => { setSelected(null); setChosen(want); setEditing(LEVEL) }}>
                 Level {minus(level)}
               </button>
             ) : (
@@ -256,7 +252,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
         {gap ? (
           <p className="reads">
             Its numbers read as level {minus(reads)}.{' '}
-            <button type="button" onClick={() => save(act.level(reads - level, () => ({ mode: 'keep' }), true))}>Set level to {minus(reads)}, numbers stay</button>
+            <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
           </p>
         ) : null}
         <button type="button" className="primary" aria-expanded={adding} disabled={!base} onClick={() => setAdding(!adding)}>

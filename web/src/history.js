@@ -145,6 +145,18 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
+    // Changes what the level step does, if there is one by then.
+    levelMode(how) {
+      let action
+      return {
+        do: async () => {
+          const step = levelStep(latest().steps)
+          if (step) action ??= this.edit(step, ({ by }) => ({ by, ...how(by) }))
+          return action ? action.do() : latest()
+        },
+        undo: async () => (action ? action.undo() : latest()),
+      }
+    },
     // by is 1 for one place later, -1 for one earlier.
     move(step, by) {
       let from

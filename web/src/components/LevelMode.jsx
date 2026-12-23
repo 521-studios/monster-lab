@@ -1,11 +1,13 @@
+const minus = (n) => String(n).replace('-', '−')
+
 // What a change of level does to the numbers. noTable is a level GM Core has no
-// numbers for, when that stops them moving. reads is the level they suggest, if it
-// needs saying.
+// numbers for, when that stops them moving; a Move saved before then isn't applied.
+// reads is the level they suggest, if it needs saying.
 export default function LevelMode({ mode, noTable, reads, onChoose }) {
-  const shown = noTable === undefined ? mode : 'keep'
+  const none = noTable !== undefined
   const option = (value, label) => (
     <label>
-      <input type="radio" name="level-mode" checked={shown === value} disabled={value === 'move' && noTable !== undefined} onChange={() => onChoose(value)} />
+      <input type="radio" name="level-mode" checked={mode === value} disabled={value === 'move' && none} onChange={() => onChoose(value)} />
       {label}
     </label>
   )
@@ -13,9 +15,12 @@ export default function LevelMode({ mode, noTable, reads, onChoose }) {
     <fieldset className="level-mode">
       <legend>Its numbers</legend>
       {option('move', 'Move its numbers to match')}
+      <p className="mute" role="status">
+        {none ? `No book table for level ${minus(noTable)}; ${mode === 'move' ? 'keep the numbers to change the level' : 'numbers kept'}` : ''}
+      </p>
       {option('keep', 'Keep its numbers as they are')}
       <p className="mute" role="status">
-        {noTable !== undefined ? `No book table for level ${String(noTable).replace('-', '−')}; numbers kept` : shown === 'keep' && reads !== null ? `Its numbers read as level ${String(reads).replace('-', '−')}` : ''}
+        {mode === 'keep' && !none && reads !== null ? `Its numbers read as level ${minus(reads)}` : ''}
       </p>
     </fieldset>
   )

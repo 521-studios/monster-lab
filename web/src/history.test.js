@@ -188,3 +188,17 @@ test('level changes go into one step, except one that keeps the numbers after a 
   for (let i = 0; i < 5; i++) await h.undo()
   assert.deepEqual(all(), ['level 11 keep auto', 'template undefined undefined'])
 })
+
+test('a mode chosen while the level is still saving goes to its step', async () => {
+  const { h, act, steps } = setup()
+  const mode = (m) => () => ({ mode: m })
+  await h.run(act.levelMode(mode('keep'))) // nothing to change
+  assert.equal(steps().length, 0)
+  h.run(act.level(1, mode('move')))
+  await h.run(act.levelMode(mode('keep')))
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'keep' }])
+  await h.undo()
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'move' }])
+  await h.redo()
+  assert.deepEqual(steps().map((s) => s.params), [{ by: 1, mode: 'keep' }])
+})

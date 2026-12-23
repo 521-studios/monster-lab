@@ -45,7 +45,19 @@ const speedName = ({ movement_type: type }) => (!type || type === 'walk' ? 'Spee
 
 export const LEVEL = '/stat_block/creature_type/level'
 export const levelOf = (creature) => valueAt(creature, LEVEL)
-export const inTables = (level) => level >= -1 && level <= 24 // GM Core's by-level tables
+const inTables = (level) => level >= -1 && level <= 24 // GM Core's by-level tables
+
+// What a level change does to the numbers. saved is the level step's params, chosen the
+// GM's choice until there are some, under the level below the step, by its change.
+// { want: what the GM asked for, mode: what is so, noTable: the level without a table,
+//   if any, how(want)(by): the params for a change }. auto marks a Keep that the Lab
+// chose for want of a table, so that Move comes back with a level that has one.
+export function levelChoice(saved, chosen, under, by) {
+  const outside = (by) => [under, under + by].find((l) => !inTables(l))
+  const how = (want) => (by) => (want === 'move' && outside(by) !== undefined ? { mode: 'keep', auto: true } : { mode: want })
+  const want = saved ? (saved.auto ? 'move' : saved.mode) : chosen
+  return { want, mode: saved ? saved.mode : how(chosen)(by).mode, noTable: outside(by), how }
+}
 // The level a creature's numbers suggest, or null if it has none to go by.
 export const readLevel = (creature) => (Object.values(levelInputs(creature)).some((v) => v !== undefined) ? calculatedLevel(creature).level : null)
 
