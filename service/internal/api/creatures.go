@@ -52,7 +52,7 @@ func view(c lab.Creature) creatureView {
 	if json.Unmarshal(v.JSON, &doc) == nil && doc != nil {
 		doc["name"], _ = json.Marshal(c.Name)
 		v.JSON, _ = json.Marshal(doc)
-		if c.Share != nil && c.Share.On {
+		if c.Share != nil && c.Share.On && c.Original() {
 			credited, err := replay.CreditOwner(v.JSON, c.Name, c.Share.Author, c.Updated.Year())
 			if err != nil {
 				slog.Error("credit owner", "creature", c.ID, "err", err)

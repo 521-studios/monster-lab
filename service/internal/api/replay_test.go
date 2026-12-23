@@ -731,4 +731,16 @@ func TestSharingCreditsItsOwner(t *testing.T) {
 	if got := lines(licence("ann", p), ""); got != nil {
 		t.Fatalf("after sharing stops: %q", got)
 	}
+
+	// A published creature with only a template on it has nothing of theirs.
+	p = "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("old"), 201)
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
+	if got := lines(licence("", p+"/shared"), ""); got != nil {
+		t.Fatalf("nothing of theirs: %q", got)
+	}
+	c.do("POST", p+"/steps", numStep("bonus", "/stat_block/defense/ac/value", `"amount":1,"on":"value"`), 201)
+	if got := lines(licence("", p+"/shared"), ""); len(got) != 1 {
+		t.Fatalf("changed: %q", got)
+	}
 }
