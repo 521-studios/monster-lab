@@ -182,6 +182,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
 .swaps { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .swaps :is(ul, .field) { width: 100%; }
+.swaps p { margin: 0; }
 .swaps ul { list-style: none; margin: 0; padding: 0; }
 .swaps li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
 .swaps li button { flex: none; }

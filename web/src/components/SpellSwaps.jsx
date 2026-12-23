@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { nth, rankName, spellsByRank, spellsFor } from '../choices.js'
+import { nth, rankName, rankOfSpell, spellsByRank, spellsFor } from '../choices.js'
 
 // Swaps a creature's spells for ones with a trait, at the same rank. creature is as it was
 // before the template. value: [{ from, replacement_game_id }]; onSave takes a change to it.
@@ -67,8 +67,9 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
     if (name === from) setFrom('')
     first.current?.focus()
   }
-  const rankOf = (name) => {
-    const at = rankAt(name)
+  // A swap keeps the rank, so the new spell has it too when the old one is gone.
+  const rankOf = (w) => {
+    const at = rankAt(w.from) ?? rankOfSpell(all.find((s) => s.game_id === w.replacement_game_id))
     return at === undefined ? '' : `${at ? nth(at) : 'Cantrip'}: `
   }
 
@@ -79,13 +80,14 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
         <ul>
           {value.map((w) => (
             <li key={w.from} className={rankAt(w.from) === undefined ? 'stale' : undefined}>
-              <span>{rankOf(w.from)}{w.from} → {nameOf(w.replacement_game_id)}{rankAt(w.from) === undefined ? <b> (it no longer has {w.from}, so undo this)</b> : null}</span>
+              <span>{rankOf(w)}{w.from} → {nameOf(w.replacement_game_id)}{rankAt(w.from) === undefined ? <b> (it no longer has {w.from}, so undo this)</b> : null}</span>
               <button type="button" aria-label={`Undo the swap of ${w.from}`} onClick={() => undo(w.from)}>Undo</button>
             </li>
           ))}
         </ul>
       ) : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
+      {saved ? <p className="mute">Change this swap, or choose another spell.</p> : null}
       <div className="field">
         <label htmlFor={`${id}from`}>Swap</label>
         <select id={`${id}from`} ref={first} value={from} onChange={(e) => setFrom(e.target.value)}>

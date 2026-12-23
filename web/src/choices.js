@@ -83,6 +83,9 @@ export function spellsByRank(creature) {
 export const nth = (n) => `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th'}` // ranks stop at 10
 export const rankName = (rank) => (rank ? `Rank ${rank}` : 'Cantrips')
 
-// The found spells that can go in a slot of this rank. A cantrip has a rank of its own in the data.
+// A found spell's rank, as spellsByRank has it. A cantrip has a rank of its own in the data.
+export const rankOfSpell = (s) => (s?.attrs?.traits?.includes('Cantrip') ? 0 : s?.level)
+
+// The found spells that can go in a slot of this rank.
 export const spellsFor = (rank, found) =>
-  found.filter((s) => (s.attrs?.traits?.includes('Cantrip') ? rank === 0 : s.level === rank)).sort((a, b) => a.name.localeCompare(b.name))
+  found.filter((s) => rankOfSpell(s) === rank).sort((a, b) => a.name.localeCompare(b.name))
