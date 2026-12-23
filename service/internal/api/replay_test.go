@@ -1,0 +1,213 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"strings"
+	"testing"
+
+	"github.com/521studios/monster-lab/internal/lab"
+)
+
+// fakeRules is the rules API: applying a template adds a level and logs its id.
+// The template "no" is refused, and so is the base "gone".
+type fakeRules struct {
+	down  bool
+	calls int
+}
+
+func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.calls++
+	if f.down {
+		http.Error(w, "<html>bad gateway", http.StatusBadGateway)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/entries/") {
+		if strings.Contains(r.URL.Path, "gone") {
+			writeJSON(w, 404, map[string]string{"error": "not found"})
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","stat_block":{"creature_type":{"level":2}}}`)
+		return
+	}
+	var in struct {
+		Creature struct {
+			Name      string `json:"name"`
+			Log       string `json:"log"`
+			StatBlock struct {
+				Type struct {
+					Level int `json:"level"`
+				} `json:"creature_type"`
+			} `json:"stat_block"`
+		} `json:"creature"`
+		Template   string          `json:"template_game_id"`
+		Version    string          `json:"template_version"`
+		Selections json.RawMessage `json:"selections"`
+	}
+	body, _ := io.ReadAll(r.Body)
+	if json.Unmarshal(body, &in) != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
+		writeJSON(w, 400, map[string]string{"error": "bad selection"})
+		return
+	}
+	in.Creature.Log += in.Template
+	in.Creature.StatBlock.Type.Level++
+	mw := multipart.NewWriter(w)
+	w.Header().Set("Content-Type", "multipart/mixed; boundary="+mw.Boundary())
+	for name, v := range map[string]any{"creature": in.Creature, "patches": map[string]string{"by": in.Template}} {
+		p, _ := mw.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`inline; name="` + name + `"`}})
+		_ = json.NewEncoder(p).Encode(v)
+	}
+	_ = mw.Close()
+}
+
+func tmpl(id string) string {
+	return `{"kind":"template","params":{"game_id":"` + id + `","version":"1.0","name":"T"}}`
+}
+
+func statuses(rs []lab.Result) string {
+	var s []string
+	for _, r := range rs {
+		s = append(s, r.Status)
+	}
+	return strings.Join(s, " ")
+}
+
+func (c creatureJSON) check(t *testing.T, replay, log string, level int, results string) {
+	t.Helper()
+	if c.JSON == nil || c.Level == nil {
+		t.Fatalf("no block: %+v", c)
+	}
+	if c.Replay != replay || c.JSON.Log != log || *c.Level != level || statuses(c.Results) != results {
+		t.Fatalf("got %s %q level %d (%s), want %s %q level %d (%s)", c.Replay, c.JSON.Log, *c.Level, statuses(c.Results), replay, log, level, results)
+	}
+}
+
+func TestReplay(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("GET", p, "", 200).check(t, "done", "", 2, "")
+	c.do("POST", p+"/steps", tmpl("a"), 201).check(t, "done", "a", 3, "applied")
+	c.do("POST", p+"/steps", tmpl("no"), 201).check(t, "done", "a", 3, "applied failed")
+	got := c.do("POST", p+"/steps", tmpl("b"), 201)
+	got.check(t, "done", "ab", 4, "applied failed applied")
+	if got.Results[1].Reason != "bad selection" || got.Results[1].Step != got.Steps[1].ID {
+		t.Fatalf("refused step: %+v", got.Results[1])
+	}
+	if got.JSON.Name != "Boss goblin" {
+		t.Fatalf("the block is called %q", got.JSON.Name)
+	}
+
+	// Off steps are skipped, and what comes after is worked out again.
+	a := p + "/steps/" + got.Steps[0].ID
+	c.do("PATCH", a, `{"on":false}`, 200).check(t, "done", "b", 3, "off failed applied")
+	// Going back uses what is already worked out.
+	n := c.rules.calls
+	c.do("PATCH", a, `{"on":true}`, 200).check(t, "done", "ab", 4, "applied failed applied")
+	if c.rules.calls != n+1 { // the refused one is asked again
+		t.Fatalf("%d calls to go back, want 1", c.rules.calls-n)
+	}
+
+	// Reading and renaming replay nothing, and the new name is in the block.
+	n = c.rules.calls
+	if got := c.do("PATCH", p, `{"name":"Grik"}`, 200); got.JSON.Name != "Grik" {
+		t.Fatalf("renamed block is called %q", got.JSON.Name)
+	}
+	c.do("GET", p, "", 200)
+	if c.rules.calls != n {
+		t.Fatalf("%d calls to read and rename", c.rules.calls-n)
+	}
+
+	// Kinds that need the engine don't stop the rest.
+	c.do("POST", p+"/steps", bonus, 201).check(t, "done", "ab", 4, "applied failed applied failed")
+}
+
+func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.rules.down = true
+	got := c.do("POST", p+"/steps", tmpl("b"), 201)
+	got.check(t, "pending", "a", 3, "applied pending") // the edit is saved; the last block stays
+	c.do("POST", p+"/steps", tmpl("c"), 201).check(t, "pending", "a", 3, "applied pending pending")
+	got = c.do("GET", p, "", 200)
+	got.check(t, "pending", "a", 3, "applied pending pending")
+	if got.ReplayError == "" || len(got.Steps) != 3 {
+		t.Fatalf("while down: %+v", got)
+	}
+	c.as("ann", "GET", p+"/replay?until="+got.Steps[1].ID, "", 503)
+
+	// The next read catches up and keeps the result, without counting as a change.
+	c.rules.down = false
+	back := c.do("GET", p, "", 200)
+	back.check(t, "done", "abc", 5, "applied applied applied")
+	n := c.rules.calls
+	again := c.do("GET", p, "", 200)
+	again.check(t, "done", "abc", 5, "applied applied applied")
+	if c.rules.calls != n || !again.Updated.Equal(got.Updated) {
+		t.Fatalf("second read: %d calls, updated %v, was %v", c.rules.calls-n, again.Updated, got.Updated)
+	}
+
+	// Created while down: no block yet, then there is one.
+	c.rules.down = true
+	got = c.do("POST", "", `{"base":{"game_id":"g2","version":"1.4"}}`, 201)
+	if got.Replay != "pending" || got.JSON != nil || got.Level != nil {
+		t.Fatalf("created while down: %+v", got)
+	}
+	c.rules.down = false
+	c.do("GET", "/"+got.ID, "", 200).check(t, "done", "", 2, "")
+}
+
+func TestReplayWithNothingToStartFrom(t *testing.T) {
+	c := newClient(t)
+	for body, reason := range map[string]string{
+		`{"base":{"game_id":"gone","version":"1.4"}}`: "the published creature this starts from: not found",
+		`{}`: "",
+	} {
+		p := "/" + c.do("POST", "", body, 201).ID
+		got := c.do("POST", p+"/steps", tmpl("a"), 201)
+		if got.Replay != "done" || got.JSON != nil || got.ReplayError != reason || statuses(got.Results) != "waiting" {
+			t.Fatalf("%s: %+v", body, got)
+		}
+	}
+}
+
+// A creature that changes while a read is catching up isn't given the old result.
+func TestCatchingUpLosesToAChange(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.rules.down = true
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.rules.down = false
+	c.db.beforeWrite = func() { c.do("POST", p+"/steps", tmpl("b"), 201) }
+	c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied")
+	n := c.rules.calls
+	c.do("GET", p, "", 200).check(t, "done", "ab", 4, "applied applied")
+	if c.rules.calls != n {
+		t.Fatal("the newer result was lost")
+	}
+}
+
+func TestReplayOneStep(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	got := c.do("POST", p+"/steps", tmpl("b"), 201)
+	var row struct {
+		Step, Status  string
+		Before, After struct{ Log string }
+		Patches       struct{ By string }
+	}
+	if err := json.Unmarshal(c.as("ann", "GET", p+"/replay?until="+got.Steps[0].ID, "", 200), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.Step != got.Steps[0].ID || row.Status != "applied" || row.Before.Log != "" || row.After.Log != "a" || row.Patches.By != "a" {
+		t.Fatalf("row: %+v", row)
+	}
+	c.as("ann", "GET", p+"/replay?until=nope", "", 404)
+	c.as("ann", "GET", p+"/replay", "", 404)
+	c.as("bob", "GET", p+"/replay?until="+got.Steps[0].ID, "", 404)
+}

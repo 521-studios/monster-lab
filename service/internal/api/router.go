@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/521studios/monster-lab/internal/store"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -58,8 +59,17 @@ func Store(ctx context.Context) (*store.Store, error) {
 	return store.New(dynamodb.NewFromConfig(cfg), table), nil
 }
 
+// Replayer applies steps with the rules API at PFSRD2_API_URL.
+func Replayer() (*replay.Replayer, error) {
+	u := os.Getenv("PFSRD2_API_URL")
+	if u == "" {
+		return nil, errors.New("PFSRD2_API_URL is required")
+	}
+	return replay.New(replay.NewRules(u)), nil
+}
+
 // NewRouter wires the routes, served by both cmd/lambda and cmd/local.
-func NewRouter(v *auth.Verifier, st *store.Store) *chi.Mux {
+func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(requestLogger)
 
@@ -73,7 +83,7 @@ func NewRouter(v *auth.Verifier, st *store.Store) *chi.Mux {
 		r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"sub": auth.Subject(r.Context())})
 		})
-		creatures{st}.routes(r)
+		creatures{st, rp}.routes(r)
 	})
 	return r
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/521studios/monster-lab/internal/store"
 	"github.com/521studios/monster-lab/internal/ulid"
 	"github.com/go-chi/chi/v5"
@@ -16,7 +18,48 @@ import (
 
 const maxBody = 64 << 10
 
-type creatures struct{ store *store.Store }
+type creatures struct {
+	store  *store.Store
+	replay *replay.Replayer
+}
+
+// creatureView is a creature as the API returns it: with its finished block.
+type creatureView struct {
+	lab.Creature
+	Replay  string          `json:"replay"` // done, or pending: json and level are behind the steps
+	Error   string          `json:"replay_error,omitempty"`
+	Results []lab.Result    `json:"results"`
+	Level   *int            `json:"level"`
+	JSON    json.RawMessage `json:"json"`
+}
+
+func view(c lab.Creature) creatureView {
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, JSON: c.Finished.JSON}
+	if c.Finished.Key != replay.Key(&c) {
+		v.Replay = lab.Pending
+	}
+	// The block carries the name you gave it. Renaming doesn't need a replay.
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(v.JSON, &doc) == nil && doc != nil {
+		doc["name"], _ = json.Marshal(c.Name)
+		v.JSON, _ = json.Marshal(doc)
+	}
+	return v
+}
+
+// finish replays c if its finished block is behind its steps, and reports whether
+// it's current. If the rules service is down, the last block stays, marked behind.
+func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
+	if c.Finished.Key == replay.Key(c) {
+		return true
+	}
+	f, done := h.replay.Run(ctx, c)
+	if !done {
+		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
+	}
+	c.Finished = f
+	return done
+}
 
 func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/creatures", h.list)
@@ -27,6 +70,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
+	r.Get("/api/ml/creatures/{id}/replay", h.row)
 }
 
 func (h creatures) list(w http.ResponseWriter, r *http.Request) {
@@ -44,14 +88,58 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := lab.New(auth.Subject(r.Context()), in.Name, in.Base)
 	if err == nil {
+		h.finish(r.Context(), &c)
 		c, err = h.store.Create(r.Context(), c)
 	}
-	reply(w, http.StatusCreated, c, err)
+	reply(w, http.StatusCreated, view(c), err)
 }
 
 func (h creatures) get(w http.ResponseWriter, r *http.Request) {
+	c, err := h.current(r)
+	reply(w, http.StatusOK, view(c), err)
+}
+
+// current gets the creature, replaying it if a write couldn't.
+func (h creatures) current(r *http.Request) (lab.Creature, error) {
+	ctx, sub := r.Context(), auth.Subject(r.Context())
+	c, err := h.store.Get(ctx, sub, chi.URLParam(r, "id"))
+	if err != nil || c.Finished.Key == replay.Key(&c) || !h.finish(ctx, &c) {
+		return c, err
+	}
+	// Keep it, unless the creature has changed since. Failing to is only slower next time.
+	key := replay.Key(&c)
+	if _, err := h.store.Refresh(ctx, sub, c.ID, func(now *lab.Creature) error {
+		if replay.Key(now) != key {
+			return errChanged
+		}
+		now.Finished = c.Finished
+		return nil
+	}); err != nil && !errors.Is(err, errChanged) {
+		slog.Error("keeping a replay", "creature", c.ID, "err", err)
+	}
+	return c, nil
+}
+
+var errChanged = errors.New("changed since it was replayed")
+
+// row returns one step with the creature before and after it.
+func (h creatures) row(w http.ResponseWriter, r *http.Request) {
 	c, err := h.store.Get(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"))
-	reply(w, http.StatusOK, c, err)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	i := c.Find(r.URL.Query().Get("until"))
+	if i < 0 {
+		reply(w, 0, nil, lab.ErrStepNotFound)
+		return
+	}
+	row, done := h.replay.Row(r.Context(), &c, i)
+	if !done {
+		writeError(w, http.StatusServiceUnavailable, "pending", "the rules service couldn't be reached; try again")
+		return
+	}
+	reply(w, http.StatusOK, row, nil)
 }
 
 func (h creatures) rename(w http.ResponseWriter, r *http.Request) {
@@ -93,8 +181,14 @@ func (h creatures) deleteStep(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h creatures) update(w http.ResponseWriter, r *http.Request, status int, change func(*lab.Creature) error) {
-	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), change)
-	reply(w, status, c, err)
+	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
+		if err := change(c); err != nil {
+			return err
+		}
+		h.finish(r.Context(), c)
+		return nil
+	})
+	reply(w, status, view(c), err)
 }
 
 // readJSON decodes the body into v, or answers the request and returns false.

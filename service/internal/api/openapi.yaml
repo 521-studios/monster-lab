@@ -15,8 +15,13 @@ info:
     from scratch) plus an ordered stack of steps. Every write saves at once and
     returns the whole creature. You only ever see your own; anyone else's is a 404.
 
-    **Not here yet:** the finished stat block and its level, which come from
-    applying the steps. Until then the API stores steps but doesn't apply them.
+    **The finished stat block** is `json`, with its `level`: the base with the steps
+    that are on applied in order. `results` says what became of each step. If the
+    rules service is down, your change is still saved, `replay` is `pending`, and
+    `json` and `level` stay as they were before it; reading the creature tries again.
+
+    **Not here yet:** only `template` steps are applied. The other kinds are kept,
+    with the result `failed`.
 
     **Requests with a body** also need `x-amz-content-sha256`, the hex SHA-256 of
     the body: CloudFront signs requests to this API. Unknown fields are refused,
@@ -120,6 +125,21 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/replay:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: until, in: query, required: true, description: A step's id, schema: { type: string } }
+    get:
+      summary: The creature before and after one step
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Row" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}/steps:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -189,8 +209,8 @@ components:
     Error:
       description: |
         `invalid_request` (400), `not_found` (404), `step_exists` or `busy` (409; on
-        `busy`, try again), or `too_big` (413: a request over 64 KB, or a creature
-        over 380 KB)
+        `busy`, try again), `too_big` (413: a request over 64 KB, or a creature
+        over 380 KB), or `pending` (503: the rules service is down; try again)
       content:
         application/json:
           schema:
@@ -236,7 +256,7 @@ components:
         creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
     Creature:
       type: object
-      required: [id, owner, name, base, steps, updated]
+      required: [id, owner, name, base, steps, updated, replay, results, level, json]
       properties:
         id: { type: string }
         owner: { type: string, description: The owner's `sub` }
@@ -244,6 +264,34 @@ components:
         base: { $ref: "#/components/schemas/Base" }
         steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
         updated: { type: string, format: date-time }
+        replay: { type: string, enum: [done, pending], description: "`pending`: the rules service was down, so `json` and `level` are behind the steps" }
+        replay_error: { type: string, description: "Why there is no block, or why it's behind" }
+        results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }
+        level: { type: [integer, "null"], description: The block's level }
+        json: { type: [object, "null"], description: "The finished creature, as a pfsrd2 entry with your name for it. Null if there is nothing to build on: no base, or a base that isn't published any more." }
+    Result:
+      type: object
+      required: [step, status]
+      properties:
+        step: { type: string, description: The step's id }
+        status:
+          type: string
+          enum: [applied, "off", waiting, failed, pending]
+          description: |
+            `waiting`: what it changes isn't on the creature. `failed`: refused, and the
+            rest are applied without it. `pending`: not tried, as the rules service is down.
+        reason: { type: string }
+    Row:
+      description: One step's result, with the creature around it. `before` and `after` are null when there is no creature yet; `patches` is null unless the step was applied.
+      type: object
+      required: [step, status, before, after, patches]
+      properties:
+        step: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        before: { type: [object, "null"] }
+        after: { type: [object, "null"] }
+        patches: { type: [object, "null"], description: "What the step changed, as pfsrd2's `/templates/apply` returns it" }
     StepKind:
       type: string
       enum: [template, bonus, set, add, remove, training, level, roadmap]

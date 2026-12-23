@@ -20,6 +20,7 @@ func main() {
 		"LAB_TABLE":                 "monster-lab-local",
 		"AWS_ENDPOINT_URL_DYNAMODB": "http://localhost:8000", // DynamoDB Local; see the README
 		"AWS_REGION":                "us-east-2",
+		"PFSRD2_API_URL":            "https://monsterlab.staging.521studios.com/api/pfsrd2",
 		"AWS_ACCESS_KEY_ID":         "local",
 		"AWS_SECRET_ACCESS_KEY":     "local",
 	} {
@@ -37,6 +38,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("startup: %v", err)
 	}
+	rp, err := api.Replayer()
+	if err != nil {
+		log.Fatalf("startup: %v", err)
+	}
 	log.Print("monster-lab listening on http://localhost:8094")
-	log.Fatal(http.ListenAndServe("localhost:8094", api.NewRouter(v, st)))
+	log.Fatal(http.ListenAndServe("localhost:8094", api.NewRouter(v, st, rp)))
 }

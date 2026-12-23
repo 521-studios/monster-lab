@@ -19,7 +19,7 @@ func testRouter(t *testing.T) *chi.Mux {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewRouter(v, store.New(nil, ""))
+	return NewRouter(v, store.New(nil, ""), nil)
 }
 
 func TestPublicAndPrivateRoutes(t *testing.T) {
