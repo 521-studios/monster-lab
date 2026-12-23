@@ -36,7 +36,14 @@ func TestPublicAndPrivateRoutes(t *testing.T) {
 		"/api/ml/me":              http.StatusUnauthorized,
 		"/api/ml/creatures":       http.StatusUnauthorized,
 		"/api/ml/search":          http.StatusUnauthorized,
+		"/api/ml/reports":         http.StatusUnauthorized,
 		"/api/ml/creatures/x/ref": http.StatusUnauthorized,
+
+		"/api/ml/creatures/x/shared":                  http.StatusUnauthorized,
+		"/api/ml/creatures/x/ref?on_behalf_of=ann":    http.StatusUnauthorized,
+		"/api/ml/search?scope=mine":                   http.StatusUnauthorized,
+		"/api/ml/search?scope=community&limit=101":    http.StatusBadRequest, // got in without a token
+		"/api/ml/search?scope=community&on_behalf_of": http.StatusUnauthorized,
 	} {
 		rec := httptest.NewRecorder()
 		testRouter(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

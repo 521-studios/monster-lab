@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/go-chi/chi/v5"
+	"github.com/lestrrat-go/jwx/v2/jwt"
 )
 
 // fakeDynamo holds rows by "pk|sk" and knows the three conditions the store
@@ -30,6 +31,8 @@ type fakeDynamo struct {
 	beforeWrite func()
 	conflicts   int
 }
+
+func str(s string) types.AttributeValue { return &types.AttributeValueMemberS{Value: s} }
 
 func text(v types.AttributeValue) string { return v.(*types.AttributeValueMemberS).Value }
 
@@ -141,7 +144,13 @@ func newClient(t *testing.T) client {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.WithSubject(r.Context(), r.Header.Get("Test-Sub"))))
+			sub := r.Header.Get("Test-Sub")
+			ctx := auth.WithSubject(r.Context(), sub)
+			if sub == "admin" {
+				tok, _ := jwt.NewBuilder().Subject(sub).Claim("roles", []any{"admin"}).Build()
+				ctx = auth.WithToken(ctx, tok)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
 	rules := &fakeRules{}
@@ -150,13 +159,20 @@ func newClient(t *testing.T) client {
 	h := creatures{store.New(db, "lab"), replay.New(replay.NewRules(srv.URL))}
 	h.routes(r)
 	h.sharedRoutes(r)
+	h.publicRoutes(r)
+	r.With(adminOnly).Group(h.adminRoutes)
 	return client{t, db, r, rules}
 }
 
 // as sends a request as sub, checks the status and returns the raw body.
 func (c client) as(sub, method, path, body string, want int) []byte {
 	c.t.Helper()
-	req := httptest.NewRequest(method, "/api/ml/creatures"+path, strings.NewReader(body))
+	return c.at(sub, method, "/api/ml/creatures"+path, body, want)
+}
+
+func (c client) at(sub, method, path, body string, want int) []byte {
+	c.t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Test-Sub", sub)
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)

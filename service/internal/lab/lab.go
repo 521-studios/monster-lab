@@ -31,6 +31,7 @@ type Creature struct {
 	Base    *Base     `json:"base"` // nil = built from scratch
 	Steps   []Step    `json:"steps"`
 	Updated time.Time `json:"updated"`
+	Share   *Share    `json:"share"` // nil = never shared
 
 	Finished Finished `json:"-"` // stored and returned apart from the rest
 }
@@ -45,6 +46,9 @@ type Summary struct {
 	Level  *int     `json:"level"`
 	Traits []string `json:"traits"`
 	Size   string   `json:"size"`
+
+	Share  *Share `json:"share,omitempty"`       // in your own list
+	Author string `json:"author_name,omitempty"` // in the community's
 
 	Behind bool `json:"-"` // stored before it had what's above
 }
@@ -97,7 +101,7 @@ func (c *Creature) Rename(name string) error {
 }
 
 func (c *Creature) Summary() Summary {
-	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}}
+	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}, Share: c.Share}
 	// Read loosely: a set step can put anything here, and what it breaks is left out.
 	var doc struct {
 		StatBlock struct {
@@ -237,6 +241,9 @@ func (s *Step) validate() error {
 		need = "road_map, toughness and level (a whole number)"
 	default:
 		return invalid("unknown kind %q", s.Kind)
+	}
+	if ok && s.changesCredits() {
+		return invalid("the licence and sources can't be changed")
 	}
 	if !ok {
 		return invalid("a %s step's params need %s", s.Kind, need)

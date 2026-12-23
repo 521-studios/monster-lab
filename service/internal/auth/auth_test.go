@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -270,6 +271,51 @@ func TestReadMiddleware(t *testing.T) {
 				t.Errorf("%s, handler %d: %d %s, want %d", aud, i, rec.Code, rec.Body, want[i])
 			}
 		}
+	}
+}
+
+// Without a token a request goes through as nobody. A bad token never does.
+func TestAllowAnonymous(t *testing.T) {
+	tp := newTestProvider(t)
+	defer tp.close()
+	who := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, "%q admin=%v", Subject(r.Context()), Admin(r.Context()))
+	})
+	h := AllowAnonymous(tp.verifier(t).Middleware)(who)
+	roles := func(roles []string, act bool) string {
+		return tp.mint(t, func(b *jwt.Builder) *jwt.Builder {
+			if act {
+				b = b.Claim("act", map[string]any{"sub": "1"})
+			}
+			return b.Claim("roles", roles)
+		})
+	}
+	for name, c := range map[string]struct {
+		header, token, want string
+		code                int
+	}{
+		"no token":              {"", "", `"" admin=false`, 200},
+		"a user":                {"X-Access-Token", tp.mint(t, nil), `"42" admin=false`, 200},
+		"another role":          {"X-Access-Token", roles([]string{"impersonator"}, false), `"42" admin=false`, 200},
+		"an admin":              {"X-Access-Token", roles([]string{"impersonator", "admin"}, false), `"42" admin=true`, 200},
+		"impersonating":         {"X-Access-Token", roles([]string{"admin"}, true), `"42" admin=false`, 200},
+		"a bad token":           {"X-Access-Token", "junk", "invalid_token", 401},
+		"a bad bearer":          {"Authorization", "Bearer junk", "invalid_token", 401},
+		"a refused kind of one": {ServiceTokenHeader, "junk", "invalid_token", 401},
+	} {
+		rec, req := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)
+		if c.header != "" {
+			req.Header.Set(c.header, c.token)
+		}
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	// A service's token doesn't make its user an admin.
+	tok, _ := jwt.NewBuilder().Subject("lets-roll").Claim("roles", []any{"admin"}).Build()
+	if Admin(WithSubject(WithToken(context.Background(), tok), "42")) {
+		t.Error("a service passed for an admin")
 	}
 }
 

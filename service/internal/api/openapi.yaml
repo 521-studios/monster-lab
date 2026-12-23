@@ -19,7 +19,12 @@ info:
 
     **Creatures.** A creature is a base (a catalog creature, or none when built
     from scratch) plus an ordered stack of steps. Every write saves at once and
-    returns the whole creature. You only ever see your own; anyone else's is a 404.
+    returns the whole creature. You only see your own and shared ones; any other is a 404.
+
+    **Sharing.** A shared creature can be found and read by anyone, signed in or not,
+    with `GET /search?scope=community`, `GET /creatures/{id}/shared` and
+    `GET /creatures/{id}/ref`. It's credited to the name its owner typed. Only its
+    owner can change it. A moderator can hide it.
 
     **The finished stat block** is `json`, with its `level`: the base with the steps
     that are on applied in order. `read_level` is the level its numbers read as.
@@ -157,15 +162,16 @@ paths:
   /api/ml/search:
     get:
       summary: Find creatures to show in another app
-      security: [{ accessToken: [] }, { serviceToken: [] }]
+      security: [{}, { accessToken: [] }, { serviceToken: [] }]
       description: |
-        Your creatures that have a finished stat block, last changed first. Get the
-        block itself from `GET /creatures/{id}/ref`.
+        Your creatures, or with `scope=community` everyone's shared ones (no token
+        needed), that have a finished stat block, last changed first. Get the block
+        itself from `GET /creatures/{id}/ref`.
       x-scopes: [ml.read]
       parameters:
         - { $ref: "#/components/parameters/OnBehalfOf" }
         - { name: q, in: query, description: Words that are all in the name, schema: { type: string } }
-        - { name: scope, in: query, description: Whose creatures, schema: { type: string, enum: [mine], default: mine } }
+        - { name: scope, in: query, description: Whose creatures, schema: { type: string, enum: [mine, community], default: mine } }
         - { name: level_min, in: query, schema: { type: integer } }
         - { name: level_max, in: query, schema: { type: integer } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
@@ -182,7 +188,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       summary: The finished creature, for another app to keep
-      security: [{ accessToken: [] }, { serviceToken: [] }]
+      security: [{}, { accessToken: [] }, { serviceToken: [] }]
       description: |
         A ContentRef. Its `modifications` are the steps that were applied, so steps
         that are off, waiting or failed aren't in it. If you renamed the creature, the
@@ -201,6 +207,133 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/share:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Share a creature with everyone, or change its credit
+      description: |
+        It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator
+        has hidden it.
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [author_name]
+              properties:
+                author_name: { type: string, minLength: 1, maxLength: 100, description: The name shown with it. An email address is refused. }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Stop sharing
+      description: Copies other apps already keep stay as they are.
+      x-scopes: [ml.write]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/shared:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: A shared creature, as its page shows it
+      security: [{}, { accessToken: [] }]
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/SharedCreature" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/reports:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Report a shared creature to the moderators
+      description: A creature keeps its first 20 reports. More are accepted, and not kept.
+      security: [{}, { accessToken: [] }]
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "204": { description: Sent }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+  /api/ml/reports:
+    get:
+      summary: "Admins only: creatures that were reported or are hidden"
+      description: Needs an admin's own sign-in. A personal API token doesn't carry the role.
+      x-scopes: [ml.read]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/ReportList" } } }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+  /api/ml/creatures/{id}/reports/{report}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: report, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: "Admins only: dismiss a report"
+      x-scopes: [ml.write]
+      responses:
+        "204": { description: Dismissed, or gone already }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/hidden:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: "Admins only: hide a creature from the community, or let it back"
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}/steps:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -264,7 +397,7 @@ components:
       schema: { type: string }
   responses:
     AuthError:
-      description: "`invalid_token` (401) or `insufficient_scope` (403, with the `scope` needed)"
+      description: "`invalid_token` (401) `insufficient_scope` (403, with the `scope` needed) or `forbidden` (403: admins only)"
       content:
         application/json:
           schema:
@@ -276,8 +409,9 @@ components:
               scope: { type: string }
     Error:
       description: |
-        `invalid_request` (400), `not_found` (404), `step_exists`, `busy` or `no_block`
-        (409; on `busy`, try again; `no_block`: there is no finished stat block),
+        `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`
+        or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
+        block; `hidden`: a moderator has hidden it),
         `too_big` (413: a request over 64 KB, or a creature over 380 KB), or `pending`
         (503: it couldn't be worked out just now; try again)
       content:
@@ -321,6 +455,50 @@ components:
         level: { type: [integer, "null"], description: "The finished block's level. Null if there is no block. Creatures last saved before 2026-12-23 may also have null here until they're saved or searched for." }
         traits: { type: array, items: { type: string } }
         size: { type: string, description: "Such as `Large`, or empty" }
+        share: { $ref: "#/components/schemas/Share", description: "In your own list, if it was ever shared" }
+        author_name: { type: string, description: "With `scope=community`: who it's credited to" }
+    Share:
+      type: [object, "null"]
+      description: Null if it was never shared
+      required: [on, author_name, hidden]
+      properties:
+        on: { type: boolean, description: Whether its owner shares it }
+        author_name: { type: string }
+        hidden: { type: boolean, description: "A moderator has hidden it, so it isn't listed even if `on`" }
+    SharedCreature:
+      allOf:
+        - { $ref: "#/components/schemas/CreatureSummary" }
+        - type: object
+          required: [author_name, mine, hidden, replay, json]
+          properties:
+            mine: { type: boolean, description: "It's yours" }
+            hidden: { type: boolean, description: Only its owner and admins get a hidden one }
+            replay: { type: string, enum: [done, pending], description: "As on `Creature`" }
+            json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`" }
+    ReportList:
+      type: object
+      required: [creatures]
+      properties:
+        creatures:
+          type: array
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/CreatureSummary" }
+              - type: object
+                required: [author_name, shared, hidden, reports]
+                properties:
+                  shared: { type: boolean, description: "False: its owner has stopped sharing it" }
+                  hidden: { type: boolean }
+                  reports:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, creature, reason, at]
+                      properties:
+                        id: { type: string }
+                        creature: { type: string, description: The creature's id }
+                        reason: { type: string }
+                        at: { type: string, format: date-time }
     SearchResult:
       type: object
       required: [creatures, total]
@@ -334,7 +512,7 @@ components:
         creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
     Creature:
       type: object
-      required: [id, owner, name, base, steps, updated, replay, results, level, read_level, json]
+      required: [id, owner, name, base, steps, updated, share, replay, results, level, read_level, json]
       properties:
         id: { type: string }
         owner: { type: string, description: The owner's `sub` }
@@ -342,6 +520,7 @@ components:
         base: { $ref: "#/components/schemas/Base" }
         steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
         updated: { type: string, format: date-time }
+        share: { $ref: "#/components/schemas/Share" }
         replay: { type: string, enum: [done, pending], description: "`pending`: the replay couldn't finish, usually as the rules service was down, so `json` and the levels are behind the steps" }
         replay_error: { type: string, description: "Why there is no block, or why it's behind" }
         results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }
@@ -404,7 +583,7 @@ components:
         What each kind needs. Other keys are kept. Nested at most 100 deep.
         - `template`: `game_id`, `version` (the template's pfsrd2 schema version) and `name` (strings); `selections` (optional array: the choices made inside the template, as pfsrd2's `/templates/apply` takes them)
         - `bonus`: `target` (string), `amount` (number), `on` (`value`, or `roll` for a note beside the number that leaves it as it is); `note` (optional)
-        - `set`: `target` (string), `value` (anything; a number if the target is one)
+        - `set`: `target` (string), `value` (anything; a number if the target is one). `/license` and `/sources` can't be changed.
         - `add`, `remove`: `section` (string), `item` (anything)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`)
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)

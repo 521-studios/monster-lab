@@ -272,6 +272,25 @@ func (v *Verifier) ReadMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// AllowAnonymous runs mw only on a request that carries a token. Without one the
+// Subject is "", and the handler decides what anyone may see. A token that mw
+// refuses is still refused.
+func AllowAnonymous(mw func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		signedIn := mw(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case bearerToken(r) != "" || r.Header.Get(ServiceTokenHeader) != "":
+				signedIn.ServeHTTP(w, r)
+			case r.URL.Query().Has(onBehalfOf):
+				writeUnauthorized(w, "on_behalf_of needs a service token")
+			default:
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
+}
+
 // ServiceTokenHeader carries a service's own (client-credentials) token. It never
 // rides in X-Access-Token or Authorization, nor a user's token here
 // (521-architect auth-service.md, "Service tokens").
@@ -448,6 +467,17 @@ func Actor(tok jwt.Token) string {
 	m, _ := v.(map[string]interface{})
 	s, _ := m["sub"].(string)
 	return s
+}
+
+// Admin reports whether the request is an admin's own: not a service's, and not
+// someone impersonating one. Personal API tokens carry no roles.
+func Admin(ctx context.Context) bool {
+	tok := Token(ctx)
+	if tok == nil || Actor(tok) != "" || tok.Subject() != Subject(ctx) {
+		return false
+	}
+	roles, _ := tok.PrivateClaims()["roles"].([]any)
+	return slices.Contains(roles, any("admin"))
 }
 
 // WithToken seeds the verified token the middleware sets, for tests of

@@ -69,7 +69,7 @@ func TestSearch(t *testing.T) {
 	if names, _, _ := c.search("bob", "", 200); names != "" {
 		t.Errorf("someone else sees %s", names)
 	}
-	for _, query := range []string{"scope=community", "level_min=x", "limit=0", "limit=101", "offset=-1"} {
+	for _, query := range []string{"scope=theirs", "level_min=x", "limit=0", "limit=101", "offset=-1"} {
 		c.search("ann", query, 400)
 	}
 
