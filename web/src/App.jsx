@@ -129,6 +129,16 @@ export default function App() {
     open(c.id)
   }
 
+  const build = async (road_map, name) => {
+    const { id } = await lab.create({ name: `New ${name.toLowerCase()}` })
+    const c = await lab.addStep(id, { kind: 'roadmap', params: { road_map, level: 1 } }).catch(async (e) => {
+      await lab.remove(id).catch(() => {}) // don't leave an empty one behind
+      throw e
+    })
+    changed(c)
+    open(c.id)
+  }
+
   const mine = creatures?.find((c) => c.id === id)
   const at = id ? 'mine' : shared ? 'shared' : view.reports ? 'reports' : 'new'
   const name = { mine: mine?.name, shared: sharedName, reports: 'Reports' }[at]
@@ -199,7 +209,7 @@ export default function App() {
           ) : id ? (
             <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (
-            <Start onCreate={create} onOpenShared={openShared} />
+            <Start onCreate={create} onBuild={build} onOpenShared={openShared} />
           )}
         </main>
       )}

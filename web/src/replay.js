@@ -1,12 +1,14 @@
 // What a creature looks like after its steps. The Lab API works this out too, and its
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
-// bonus, set and level. Any other kind is kept, and shown as not applied.
+// bonus, set, level and roadmap. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, tag } from './engine.js'
 import { signed } from './numbers.js'
+import { roadMapName } from './roadmaps.js'
 
-const CHANGES = ['bonus', 'set', 'level']
+const CHANGES = ['bonus', 'set', 'level', 'roadmap']
 
+// base is null for a creature built from scratch: a roadmap step starts it.
 // replay(base, steps, apply, cache) -> { base, creature, rows }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
@@ -16,8 +18,8 @@ const CHANGES = ['bonus', 'set', 'level']
 // A step that fails is left out and the rest still run. cache is a Map the caller
 // keeps, so a change at step n only runs from n.
 export async function replay(base, steps, apply, cache) {
-  let creature = tag(base, 'base') // items get the lab_ids that steps name them by
-  let key = `${base['game-id']}@${base.schema_version}`
+  let creature = base && tag(base, 'base') // items get the lab_ids that steps name them by
+  let key = base ? `${base['game-id']}@${base.schema_version}` : 'scratch'
   const tagged = creature
   const rows = []
   const keyOf = (s) => `${key}|${s.id}|${s.kind}|${JSON.stringify(s.params)}`
@@ -38,6 +40,10 @@ export async function replay(base, steps, apply, cache) {
   for (const s of steps) {
     if (!s.on || (s.kind !== 'template' && !CHANGES.includes(s.kind))) {
       rows.push({ skipped: true })
+      continue
+    }
+    if (!creature && s.kind !== 'roadmap') {
+      rows.push({ waiting: 'There is no creature to change yet' })
       continue
     }
     try {
@@ -71,6 +77,7 @@ export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 
 export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`
+  if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)

@@ -12,14 +12,19 @@ const DICE = [4, 6, 8, 10, 12, 20]
 // Changes one number, or damage formula. Mounted per number. onChange(from, to) saves. settled
 // means nothing is being saved or worked out, so number.value is up to date; until
 // then, sent has the total last saved for a target, and outlives the dialog.
-// Closing it any way saves what was typed. children is more to choose, under the number.
-export default function NumberDialog({ number, creature, base, steps, rows, sent, settled, children, onChange, onClose }) {
+// Closing it any way saves what was typed. base is what the number started on, and
+// from says so. number.range is the least and most it can be, if it has limits. children is more to choose, under the number.
+export default function NumberDialog({ number, creature, base, from, steps, rows, sent, settled, children, onChange, onClose }) {
   const [text, setText] = useState(null) // as typed, until the stat block shows it
   const root = useRef(null)
   const timer = useRef(null)
 
   const now = sent.get(number.target) ?? number.value
-  const read = number.formula ? parseFormula : parse
+  const [least, most] = number.range || [-Infinity, Infinity]
+  const read = (t) => {
+    const n = (number.formula ? parseFormula : parse)(t)
+    return !number.formula && (n < least || n > most) ? null : n
+  }
   const typed = text === null ? now : read(text)
   const save = () => {
     clearTimeout(timer.current)
@@ -100,7 +105,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const dismiss = () => (root.current.popover ? root.current.hidePopover() : root.current.close())
   const by = number.step || 1
   const step = (n) => type(shown(plus(typed ?? now, n * by), number.sign))
-  const made = parts(base, steps, rows, number.target)
+  const made = parts(base, steps, rows, number.target, from)
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
   const moves = number.target === LEVEL ? [] : alsoMoves(creature, number.target, own ? -own : by) // a level's choice says what moves
@@ -110,7 +115,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const die = number.formula && typed !== null && diceOf(typed).split('d')[1]
   const hint =
     typed === null
-      ? number.formula ? `${text.trim() || 'That'} isn't dice and a number yet; not saved` : 'Whole numbers only'
+      ? number.formula ? `${text.trim() || 'That'} isn't dice and a number yet; not saved` : number.range ? `Whole numbers from ${shown(least)} to ${shown(most)}` : 'Whole numbers only'
       : die && !DICE.includes(+die) ? `d${die} isn't a standard die`
       : number.formula ? 'Dice and a number, such as 2d8+4' : ''
   const changed = was !== null && dice !== was

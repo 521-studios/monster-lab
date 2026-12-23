@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
+import { ROAD_MAPS } from '../roadmaps.js'
 
 const minus = (n) => String(n).replace('-', '−')
 
@@ -69,8 +70,8 @@ export function Community({ q, alone, onOpen }) {
   )
 }
 
-// Pick a published creature: the Lab makes your own copy straight away.
-export default function Start({ onCreate, onOpenShared }) {
+// Pick a published creature, or a road map: the Lab makes your own straight away.
+export default function Start({ onCreate, onBuild, onOpenShared }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -92,24 +93,42 @@ export default function Start({ onCreate, onOpenShared }) {
     }
   }, [q])
 
-  const pick = async (r) => {
-    setBusy(r.game_id)
+  const make = async (key, call, failed) => {
+    setBusy(key)
     setError(null)
     try {
-      await onCreate(r)
+      await call()
     } catch (e) {
-      setError(`Couldn't copy ${r.name}: ${errorMessage(e)}`)
+      setError(`${failed}: ${errorMessage(e)}`)
       setBusy(null)
     }
   }
+  const pick = (r) => make(r.game_id, () => onCreate(r), `Couldn't copy ${r.name}`)
 
   return (
     <section className="start">
-      <p>Choose a published creature to start from. You get your own copy to change.</p>
+      <p>Choose a published creature to start from, or build one from scratch. It's your own to change.</p>
       <div className="search-bar">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
       </div>
       {error ? <p className="error" role="alert">{error}</p> : null}
+      {q.trim() ? null : (
+        <>
+          <h3>Build from scratch</h3>
+          <p className="mute">GM Core's road maps fill in the numbers for a level</p>
+          <ul className="cards roads">
+            {ROAD_MAPS.map(([key, name, line]) => (
+              <li key={key}>
+                <button type="button" disabled={Boolean(busy)} onClick={() => make(key, () => onBuild(key, name), `Couldn't build a ${name.toLowerCase()}`)}>
+                  <b>{name}</b>
+                  {busy === key ? <span className="level">Building…</span> : null}
+                  <small>{line}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <Community q={q} onOpen={onOpenShared} />
       {found?.core.rows.length ? (
         <>

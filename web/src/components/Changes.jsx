@@ -4,6 +4,7 @@ import { needsChoice } from '../choices.js'
 import { parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
+import RoadMap from './RoadMap.jsx'
 
 const NEEDS = 'needs a choice'
 
@@ -20,6 +21,7 @@ function effect(step, row) {
   if (row.error) return row.refused ? NEEDS : 'not applied'
   if (row.skipped) return 'not shown yet'
   if (row.waiting) return 'waiting'
+  if (step.kind === 'roadmap') return ''
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
@@ -39,25 +41,29 @@ function repeat(steps, i) {
 
 // The change stack, newest first. rows is the replay's, or null while it runs.
 // choicesOf(step) lists the choices its template asks for, also while it runs.
-export default function Changes({ steps, rows, baseName, selected, choicesOf, onSelect, onToggle, onEdit, onMove, onRemove }) {
+export default function Changes({ steps, rows, origin, selected, choicesOf, onSelect, onToggle, onEdit, onMove, onRemove }) {
+  const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
+  const count = steps.length - road
   const off = steps.filter((s) => !s.on).length
   return (
     <section className="changes">
       <h2>
-        {steps.length} {steps.length === 1 ? 'change' : 'changes'}
+        {count} {count === 1 ? 'change' : 'changes'}
         {off ? `, ${off} off` : ''}
       </h2>
       <p className="mute">
-        {steps.length ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a template.'}
+        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a template.'}
       </p>
       <ol reversed>
         {steps
           .map((s, i) => [s, i, effect(s, rows?.[i])])
           .map(([s, i, did]) => (
             <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error || rows?.[i]?.waiting ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
-              <label className="tick">
-                <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
-              </label>
+              {s.kind === 'roadmap' ? <span /> : (
+                <label className="tick">
+                  <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
+                </label>
+              )}
               <button type="button" className="step" aria-expanded={s.id === selected} onClick={() => onSelect(s.id)}>
                 <span className="step-name">
                   {stepLabel(s)}
@@ -71,21 +77,21 @@ export default function Changes({ steps, rows, baseName, selected, choicesOf, on
                   {rows?.[i]?.waiting ? <p>{rows[i].waiting}. This applies again when it's back.</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
                   <Choices step={s} list={choicesOf(s)} onAnswer={(change) => onEdit(s, change)} />
-                  <div className="row">
+                  {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : <div className="row">
                     {rows?.[i]?.choices ? (
                       <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>
                     ) : null}
                     <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, 1)}>Apply later</button>
-                    <button type="button" disabled={i === 0} onClick={() => onMove(s, -1)}>Apply earlier</button>
+                    <button type="button" disabled={i === road} onClick={() => onMove(s, -1)}>Apply earlier</button>
                     <button type="button" onClick={() => onRemove(s)}>Delete</button>
-                  </div>
+                  </div>}
                 </div>
               ) : null}
             </li>
           ))
           .reverse()}
       </ol>
-      {baseName ? <p className="base">Started from {baseName}</p> : null}
+      {origin ? <p className="base">{origin}</p> : null}
     </section>
   )
 }

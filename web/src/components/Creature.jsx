@@ -99,7 +99,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   }, [from?.game_id, from?.version, tries])
 
   useEffect(() => {
-    if (!base || !creature) return
+    if (!creature || (creature.base && !base)) return
     let alive = true
     replay(base, creature.steps, pfsrd2.applyTemplate, cache.current).then((r) => alive && setShown({ ...r, steps: creature.steps }))
     return () => {
@@ -119,15 +119,19 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
 
+  const scratch = !creature.base
+  const road = scratch && shown?.steps[0]?.kind === 'roadmap' ? shown.steps[0] : null
+  const start = scratch ? shown?.rows[0]?.after : shown?.base // what the changes are made to
+
   // Choosing a step shows the creature just after it, with only its changes marked.
   const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
   const row = at >= 0 ? shown.rows[at] : null
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: r.patches, template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const block = row?.after || shown?.creature
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
-  const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? shown.base)
+  const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? start)
   const against = errors
     .filter((r) => ruledOut(r.error))
     .map(({ s, i, error }) => ({ s, error, noTable: s.kind === 'level' && s.params.mode === 'move' ? levelChoice(s.params, null, levelBelow(i), s.params.by).noTable : undefined }))
@@ -143,12 +147,14 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
   const level = shown ? levelOf(shown.creature) : undefined
-  const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level } : numberAt(block, editing)
+  const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
+  const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const save = (action) => {
     setSaving((k) => k + 1)
     history.run(action).finally(() => setSaving((k) => k - 1))
   }
   const change = (n, from, to) => {
+    if (n.target === LEVEL && road) return save(act.edit(road, (p) => ({ ...p, level: p.level + to - from })))
     if (n.target === LEVEL) {
       setChosen(want)
       return save(act.level(to - from, how(want)))
@@ -181,8 +187,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     return failed
   }
   // Many published creatures read a level off, so only a gap that the changes made is said.
-  const reads = shown ? readLevel(shown.creature) : null
-  const gap = reads !== null && Number.isInteger(level) && reads !== level && reads - level !== readLevel(shown.base) - levelOf(shown.base)
+  const reads = shown?.creature ? readLevel(shown.creature) : null
+  const gap = reads !== null && Number.isInteger(level) && reads !== level && reads - level !== readLevel(start) - levelOf(start)
 
   return (
     <div className="lab">
@@ -197,13 +203,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
       <div className="sheet-side">
         <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {!creature.base ? (
-          <p>This creature was started from scratch. The Lab can't show those yet.</p>
+        {scratch && shown && !block ? (
+          <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
         ) : block ? (
           <>
             {row?.after ? (
               <p className="notice">
-                Just after {shown.steps[at].kind === 'template' ? 'the ' : ''}{stepLabel(shown.steps[at])}.{' '}
+                Just after {['template', 'roadmap'].includes(shown.steps[at].kind) ? 'the ' : ''}{stepLabel(shown.steps[at])}.{' '}
                 <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
               </p>
             ) : null}
@@ -243,20 +249,22 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
+            {scratch ? <p className="mute">Skills, traits, abilities and more Strikes can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={number.target}
                 number={number}
                 creature={shown.creature}
-                base={shown.base}
-                steps={shown.steps}
-                rows={shown.rows}
+                base={start}
+                from={scratch ? 'to start with' : undefined}
+                steps={road ? shown.steps.slice(1) : shown.steps}
+                rows={road ? shown.rows.slice(1) : shown.rows}
                 sent={sent.current}
                 settled={settled}
                 onChange={(from, to) => change(number, from, to)}
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
               >
-                {number.target === LEVEL ? <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} /> : null}
+                {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
               </NumberDialog>
             ) : null}
           </>
@@ -269,7 +277,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         )}
       </div>
       <aside className="panel">
-        {shown ? (
+        {shown?.creature ? (
           <p className="level-line">
             {Number.isInteger(level) ? (
               <button type="button" className="level-edit" aria-label={`Level ${minus(level)}, change`} aria-haspopup="dialog" aria-expanded={editing === LEVEL} onClick={() => { setSelected(null); setChosen(want); setEditing(LEVEL) }}>
@@ -278,9 +286,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             ) : (
               <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
             )}
-            <span className="mute">
-              {base.name} is level {minus(creatureLevel(base) ?? '?')} in the book
-            </span>
+            {base ? <span className="mute">{base.name} is level {minus(creatureLevel(base) ?? '?')} in the book</span> : null}
           </p>
         ) : null}
         {gap ? (
@@ -289,12 +295,12 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
           </p>
         ) : null}
-        <button type="button" className="primary" aria-expanded={adding} disabled={!base} onClick={() => setAdding(!adding)}>
+        <button type="button" className="primary" aria-expanded={adding} disabled={!shown?.creature} onClick={() => setAdding(!adding)}>
           Add a template
         </button>
         {adding ? (
           <TemplatePicker
-            edition={base.edition}
+            edition={base ? base.edition : 'remastered'}
             onClose={() => setAdding(false)}
             onPick={(t) => {
               setAdding(false)
@@ -306,7 +312,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         <Changes
           steps={creature.steps}
           rows={waiting ? null : shown.rows}
-          baseName={base?.name}
+          origin={scratch ? 'Built from scratch' : base && `Started from ${base.name}`}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
           choicesOf={(s) => {
