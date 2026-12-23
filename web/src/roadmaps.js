@@ -8,4 +8,5 @@ export const ROAD_MAPS = [
   ['magical_striker', 'Magical striker', 'High attack and damage, with moderate spells'],
   ['spellcaster', 'Spellcaster', 'High spell DC and Will; low Hit Points and attack'],
 ]
+export const newName = (key) => `New ${roadMapName(key).toLowerCase()}`
 export const roadMapName = (key) => ROAD_MAPS.find(([k]) => k === key)?.[1] ?? (key[0].toUpperCase() + key.slice(1)).replaceAll('_', ' ')

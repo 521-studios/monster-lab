@@ -1,10 +1,17 @@
+import { useEffect, useState } from 'react'
 import { ROAD_MAPS, roadMapName } from '../roadmaps.js'
 
 // What a creature built from scratch starts from. Each choice saves as it's made. onEdit
-// runs its function later, when the select may be back on the old value.
+// runs its function later.
 export default function RoadMap({ params, onEdit }) {
-  const { road_map: map, toughness } = params
-  const pick = (key) => ({ target: { value } }) => onEdit(({ [key]: _, ...p }) => (value ? { ...p, [key]: value } : p))
+  const [shown, setShown] = useState(params) // what was picked, until it's saved
+  useEffect(() => setShown(params), [params])
+  const { road_map: map, toughness } = shown
+  const pick = (key) => ({ target: { value } }) => {
+    const change = ({ [key]: _, ...p }) => (value ? { ...p, [key]: value } : p)
+    setShown(change)
+    onEdit(change)
+  }
   const keys = ROAD_MAPS.map(([key]) => key)
   return (
     <>

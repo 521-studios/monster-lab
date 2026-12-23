@@ -249,7 +249,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
-            {scratch ? <p className="mute">Skills, traits, abilities and more Strikes can't be added yet.</p> : null}
+            {scratch ? <p className="mute">Skills, traits, abilities, spells and more Strikes can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={number.target}
@@ -319,7 +319,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             const r = shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]
             return r?.choices || r?.patches?.selections || []
           }}
-          onEdit={(s, change) => history.run(act.edit(s, change))}
+          onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}
           onMove={(s, by) => history.run(act.move(s, by))}
           onRemove={(s) => history.run(act.remove(s))}

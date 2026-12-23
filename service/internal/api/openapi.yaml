@@ -558,6 +558,7 @@ components:
         - type: object
           description: A creature built from scratch
           required: [json]
+          not: { required: [base] }
           properties:
             json: { type: object, description: "The finished creature. `lab` is its id here." }
     Result:

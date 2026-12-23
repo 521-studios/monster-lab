@@ -121,7 +121,7 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
           <ul className="cards roads">
             {ROAD_MAPS.map(([key, name, line]) => (
               <li key={key}>
-                <button type="button" disabled={Boolean(busy)} onClick={() => make(key, () => onBuild(key, name), `Couldn't build a ${name.toLowerCase()}`)}>
+                <button type="button" disabled={Boolean(busy)} onClick={() => make(key, () => onBuild(key), `Couldn't build a ${name.toLowerCase()}`)}>
                   <b>{name}</b>
                   {busy === key ? <span className="level">Building…</span> : null}
                   <small>{line}</small>

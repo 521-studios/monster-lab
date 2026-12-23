@@ -12,6 +12,7 @@ import Menu from './components/Menu.jsx'
 import Reports from './components/Reports.jsx'
 import SharedCreature from './components/SharedCreature.jsx'
 import Start, { Community } from './components/Start.jsx'
+import { newName } from './roadmaps.js'
 
 setTokenProvider(getAccessToken)
 
@@ -129,8 +130,8 @@ export default function App() {
     open(c.id)
   }
 
-  const build = async (road_map, name) => {
-    const { id } = await lab.create({ name: `New ${name.toLowerCase()}` })
+  const build = async (road_map) => {
+    const { id } = await lab.create({ name: newName(road_map) })
     const c = await lab.addStep(id, { kind: 'roadmap', params: { road_map, level: 1 } }).catch(async (e) => {
       await lab.remove(id).catch(() => {}) // don't leave an empty one behind
       throw e
