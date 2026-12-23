@@ -164,7 +164,7 @@ test('says where else an ability says its DC, but not the one on the button', ()
     name: 'Gaze', subtype: 'ability', text: 'A DC 20 Will save.', saving_throw: [{ dc: 20, save_type: 'Will' }],
   }] } } }, 'base')
   const says = (i) => alsoSays(c, numberAt(c, `/stat_block/defense/automatic_abilities/${i}/saving_throw/0`).target, 1)
-  assert.deepEqual(says(0), ['the description', 'Escape DC 25', "Failure's text", "Stage 2's text"]) // two in the text: neither is the button
+  assert.deepEqual(says(0), ['Escape DC 25', "Failure's text", "Stage 2's text"]) // the first in the text is the button
   assert.deepEqual(says(1), [])
   assert.deepEqual(alsoSays(c, '/stat_block/defense/ac/value', 1), [])
 })

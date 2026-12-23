@@ -163,7 +163,7 @@ func TestReplay(t *testing.T) {
 	}
 
 	// A kind that can't be applied yet doesn't stop the rest.
-	c.do("POST", p+"/steps", `{"kind":"training","params":{"skill":"stealth","rank":"expert"}}`, 201).check(t, "done", "ab", 4, "applied failed applied failed")
+	c.do("POST", p+"/steps", `{"kind":"add","params":{"section":"skills","item":{}}}`, 201).check(t, "done", "ab", 4, "applied failed applied failed")
 }
 
 func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {
@@ -583,6 +583,28 @@ func TestFromScratch(t *testing.T) {
 	road := p + "/steps/" + got.Steps[0].ID
 	if got = c.do("PATCH", road, `{"params":{"road_map":"soldier","level":9}}`, 200); *got.Level != 9 {
 		t.Fatalf("level %d, want 9", *got.Level)
+	}
+	skills := func() string {
+		t.Helper()
+		b := c.as("ann", "GET", p, "", 200)
+		return fmt.Sprint(parse[struct {
+			JSON struct {
+				StatBlock struct {
+					Statistics struct {
+						Skills []struct {
+							Name  string
+							Value int
+						}
+					}
+				} `json:"stat_block"`
+			}
+		}](t, b).JSON.StatBlock.Statistics.Skills)
+	}
+	trained := c.do("POST", p+"/steps", `{"kind":"training","params":{"skill":"sailing lore","rank":"trained"}}`, 201)
+	was := skills()
+	c.do("PATCH", p+"/steps/"+trained.Steps[len(trained.Steps)-1].ID, `{"params":{"skill":"sailing lore","rank":"expert"}}`, 200)
+	if now := skills(); !strings.HasPrefix(was, "[{Sailing Lore ") || now == was {
+		t.Fatalf("a skill, trained then expert: %s, %s", was, now)
 	}
 	var ref map[string]json.RawMessage
 	var doc struct {

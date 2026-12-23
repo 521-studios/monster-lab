@@ -133,6 +133,22 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
+    // Sets the rank of a skill, or of Perception. Several in a row are one step.
+    // under(steps) is its rank under the last of them, or undefined if not known.
+    rank(skill, to, under) {
+      let action
+      return {
+        do: () => {
+          const last = latest().steps.at(-1)
+          const same = last?.kind === 'training' && last.on && last.params.skill.toLowerCase() === skill.toLowerCase()
+          if (!same) action ??= this.add({ kind: 'training', params: { skill, rank: to } })
+          else if (under(latest().steps) === to) action ??= this.remove(last)
+          else action ??= this.edit(last, (params) => ({ ...params, rank: to }))
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
     // Changes the level by by. how(all) gives the mode for all of a step's change:
     // its last level step keeps growing, so that a Move reads the numbers under it.
     // stay adds to it only if it kept the numbers, so none of them moves now.

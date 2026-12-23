@@ -18,7 +18,8 @@ cat > "$src/lab.js" <<'JS'
 import { diff } from './src/index.js';
 import { applyStep, tagItems } from './pf2e/apply.js';
 export { proseSpan, untagItems } from './pf2e/apply.js';
-export { levelInputs, calculatedLevel } from './pf2e/level.js';
+export { levelInputs, calculatedLevel, defaultRank } from './pf2e/level.js';
+export { RANKS, SKILL_ATTRIBUTES } from './pf2e/rules.js';
 
 // tagItems for a creature that may hold copies: a template can add a Strike by
 // copying one, lab_id and all. The later of two gets an id of its own.
@@ -49,7 +50,7 @@ const blank = (edition = 'remastered') => ({
     offense: { speed: { subtype: 'speeds', type: 'stat_block_section', movement: [{ name: '25 feet', movement_type: 'walk', value: 25, subtype: 'speed', type: 'stat_block_section' }] } } },
 });
 
-// One bonus, set, level or roadmap step on a tagged creature, which is null for a
+// One bonus, set, level, training or roadmap step on a tagged creature, which is null for a
 // roadmap: { status, reason } or { status,
 // creature, patches }, with patches shaped like the rules API's. Items the step
 // adds are tagged with its id.

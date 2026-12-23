@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { parts } from './numbers.js'
 import { replay, stepLabel } from './replay.js'
+import { creatureUnder, numberAt, parts } from './numbers.js'
+import { numberOf, rankOf, skillAt, skillIdAt, skillMarks, skillPath, toAdd } from './skills.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
 const step = (n, on = true) => ({ kind: 'template', params: { game_id: n }, on })
@@ -106,4 +107,34 @@ test('builds a creature from a road map, and changes it', async () => {
   const bad = await replay(null, [road({ level: 25 }), bonus(AC, 2)], null, new Map())
   assert.ok(bad.rows[0].error.rule && bad.rows[1].waiting && bad.creature === null)
   assert.equal(stepLabel(road({ level: -1 })), 'Soldier road map, level −1')
+})
+
+test('adds a skill, and changes the rank of one it has', async () => {
+  const road = { id: '01R', kind: 'roadmap', v: 1, on: true, params: { road_map: 'skill_paragon', level: 3 } }
+  const train = (id, skill, rank) => ({ id, kind: 'training', v: 1, on: true, params: { skill, rank } })
+  const steps = [road, train('01A', 'Stealth', 'trained'), train('01B', 'stealth', 'expert'), train('01C', 'Baking', 'expert'), train('01D', 'arcana', 'trained')]
+  const { rows, creature } = await replay(null, steps, null, new Map())
+  const [added, raised] = rows.slice(1).map((r) => r.after && numberOf(r.after, 'Stealth'))
+  assert.equal(raised, added + 2)
+  assert.ok(rows[3].error.rule)
+  const target = numberAt(creature, skillPath(creature, 'stealth')).target
+  assert.deepEqual([skillAt(creature, target), rankOf(creature, 'Stealth')], ['Stealth', { rank: 'expert' }])
+  assert.deepEqual(parts(rows[0].after, steps.slice(1), rows.slice(1), target), [[added, 'as added'], [2, 'training']])
+  assert.deepEqual([rankOf(creature, 'perception'), rankOf(creature, 'Nature')], [{ rank: 'expert', usual: true }, undefined])
+  assert.deepEqual(['stealth', 'Nature'].map((s) => skillPath(creature, s)), ['/stat_block/statistics/skills/1/value', null])
+  assert.equal(stepLabel(steps[2]), 'Expert in Stealth')
+  assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
+
+  assert.deepEqual(creature.stat_block.statistics.skills.map((x) => x.name), ['Arcana', 'Stealth']) // in order, as the books list them
+
+  // Arcana went in before Stealth: the marks are on the skills they were made to.
+  const marks = (i, on = creature) => skillMarks(rows[i], on).applied_patches.flatMap((g) => g.operations).map((o) => `${o.op} ${o.path.split('/skills/')[1]}`)
+  assert.deepEqual([marks(1), marks(2), marks(4)], [['add 1'], ['replace 1/value', 'replace 1/rank'], ['add 0']])
+  assert.deepEqual([marks(1, rows[1].after), marks(4, rows[2].after)], [['add 0'], []])
+  const id = skillIdAt(creature, '/stat_block/statistics/skills/1/value')
+  assert.deepEqual([skillPath(rows[2].after, id), skillIdAt(creature, '/stat_block/defense/ac/value')], ['/stat_block/statistics/skills/0/value', undefined])
+
+  const names = (q) => toAdd(creature, q).map((s) => s.name)
+  assert.equal(names('').length, 14)
+  assert.deepEqual([names('steal'), names('stealth'), names('nat'), names('old  sailing'), names('Sailing Lore'), names('perception')], [['Steal Lore'], [], ['Nature', 'Nat Lore'], ['Old Sailing Lore'], ['Sailing Lore'], []])
 })

@@ -2,6 +2,7 @@ import { creatureLevel } from '@521studios/pfsrd2-display'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
 import { parseFormula, shown, targetOf, valueAt } from '../numbers.js'
+import { numberOf } from '../skills.js'
 import { stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
@@ -22,6 +23,10 @@ function effect(step, row) {
   if (row.skipped) return 'not shown yet'
   if (row.waiting) return 'waiting'
   if (step.kind === 'roadmap') return ''
+  if (step.kind === 'training') {
+    const [was, now] = [row.before, row.after].map((c) => numberOf(c, step.params.skill))
+    return was === undefined ? shown(now, true) : was === now ? '' : `${shown(was, true)} → ${shown(now, true)}`
+  }
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
@@ -52,7 +57,7 @@ export default function Changes({ steps, rows, origin, selected, choicesOf, onSe
         {off ? `, ${off} off` : ''}
       </h2>
       <p className="mute">
-        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a template.'}
+        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a skill or a template.'}
       </p>
       <ol reversed>
         {steps

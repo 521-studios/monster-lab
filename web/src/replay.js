@@ -1,12 +1,12 @@
 // What a creature looks like after its steps. The Lab API works this out too, and its
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
-// bonus, set, level and roadmap. Any other kind is kept, and shown as not applied.
+// bonus, set, level, training and roadmap. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, tag } from './engine.js'
 import { signed } from './numbers.js'
 import { roadMapName } from './roadmaps.js'
 
-const CHANGES = ['bonus', 'set', 'level', 'roadmap']
+const CHANGES = ['bonus', 'set', 'level', 'training', 'roadmap']
 
 // base is null for a creature built from scratch: a roadmap step starts it.
 // replay(base, steps, apply, cache) -> { base, creature, rows }. rows[i] belongs to
@@ -79,6 +79,7 @@ export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
+  if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
     if (s.kind === 'set') return `${name} changed`

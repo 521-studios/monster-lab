@@ -150,10 +150,14 @@ export function alsoSays(creature, target, amount) {
 
 // What the last of steps changed target from, or undefined if the replay ({ steps,
 // rows }) isn't of the same steps under it, or one of them failed and may yet apply.
-export function valueUnder(replay, steps, target) {
+export const valueUnder = (replay, steps, target) => {
+  const creature = creatureUnder(replay, steps)
+  return creature && valueAt(creature, target)
+}
+export function creatureUnder(replay, steps) {
   const under = (list) => JSON.stringify([...list.slice(0, -1), list.at(-1)?.id])
   if (!replay || under(replay.steps) !== under(steps) || replay.rows.some((r) => r.error)) return undefined
-  return valueAt(replay.rows.at(-1).before, target)
+  return replay.rows.at(-1).before
 }
 const flat = (formula) => Number(formula.slice(diceOf(formula).length)) || 0
 const joined = (dice, n) => (dice ? `${dice}${n ? (n > 0 ? '+' : '') + n : ''}` : String(n))
@@ -168,7 +172,7 @@ export function parse(text) {
   return m && (m[1] && m[1] !== '+' ? 0 - Number(m[2]) : Number(m[2]))
 }
 
-export const targetOf = (s) => (s.kind === 'level' ? LEVEL : s.kind === 'template' ? null : s.params.target)
+export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training'].includes(s.kind) ? null : s.params.target)
 
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what
@@ -187,7 +191,7 @@ export function parts(base, steps, rows, target, from = 'as published') {
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]
     if (now === undefined || now === was) return
     const own = targetOf(s) === target
-    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : s.params.name || 'another change')
+    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : s.kind === 'training' ? (was === undefined ? 'as added' : 'training') : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
 }
