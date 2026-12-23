@@ -55,5 +55,6 @@ test('a template refused for its choices says what it asks for, and one that jus
   assert.deepEqual(rows[0].choices, asks)
   assert.ok(rows[1].error && !rows[1].choices)
   assert.deepEqual(rows[2].choices, asks)
+  assert.deepEqual([rows[0].refused, rows[2].refused], [true, false])
   assert.deepEqual(rows[3].choices, [])
 })

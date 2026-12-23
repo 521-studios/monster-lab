@@ -112,8 +112,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([, r]) => r.patches).map(([s, r]) => ({ patches: r.patches, template: { name: s.params.name } })))
   const block = row?.after || shown?.creature
-  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error && !shown.rows[i].choices) : []
-  const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].choices) : []
+  const failed = shown ? shown.steps.filter((_, i) => shown.rows[i].error && !shown.rows[i].refused) : []
+  const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
   const fix = (s) => {
     flushSync(() => setSelected(s.id))
     const li = document.querySelector('.changes .selected')
