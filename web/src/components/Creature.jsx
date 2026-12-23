@@ -338,10 +338,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           origin={scratch ? `Built from scratch, ${editionOf(creature.steps)}` : base && `Started from ${base.name}`}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
-          choicesOf={(s) => {
-            const r = shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]
-            return r?.choices || r?.patches?.selections || []
-          }}
+          edition={base ? base.edition : editionOf(creature.steps)}
+          lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
           onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}
           onMove={(s, by) => history.run(act.move(s, by))}

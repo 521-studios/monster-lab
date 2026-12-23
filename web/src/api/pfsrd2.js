@@ -10,6 +10,9 @@ export const pfsrd2 = {
   entry: (gameId, version) =>
     get(`/entries/${encodeURIComponent(gameId).replace(/%3A/gi, ':')}/full${version ? `?version=${encodeURIComponent(version)}` : ''}`),
 
+  // Every spell with a trait, in one edition: about 50 at most.
+  spells: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
+
   templates: (edition) => listTemplates({ get, edition }),
 
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.

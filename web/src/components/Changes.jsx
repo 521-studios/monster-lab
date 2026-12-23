@@ -45,8 +45,9 @@ function repeat(steps, i) {
 }
 
 // The change stack, newest first. rows is the replay's, or null while it runs.
-// choicesOf(step) lists the choices its template asks for, also while it runs.
-export default function Changes({ steps, rows, origin, selected, choicesOf, onSelect, onToggle, onEdit, onMove, onRemove }) {
+// lastRow(step) is its row from the last replay that finished, so the choices its
+// template asks for stay put while a new one runs.
+export default function Changes({ steps, rows, origin, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = steps.length - road
   const off = steps.filter((s) => !s.on).length
@@ -81,7 +82,7 @@ export default function Changes({ steps, rows, origin, selected, choicesOf, onSe
                   {rows?.[i]?.refused ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
                   {rows?.[i]?.waiting ? <p>{rows[i].waiting}. This applies again when it's back.</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
-                  <Choices step={s} list={choicesOf(s)} onAnswer={(change) => onEdit(s, change)} />
+                  <Choices step={s} row={lastRow(s)} edition={edition} onAnswer={(change) => onEdit(s, change)} />
                   {s.kind === 'roadmap' ? <RoadMap params={s.params} locked={steps.some((x) => x.kind === 'template')} onEdit={(change) => onEdit(s, change)} /> : <div className="row">
                     {rows?.[i]?.choices ? (
                       <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>

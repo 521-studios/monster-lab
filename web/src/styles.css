@@ -180,6 +180,10 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .choice > input { margin-top: 8px; }
 .choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
+.swaps { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
+.swaps :is(ul, .field) { width: 100%; }
+.swaps ul { list-style: none; margin: 0; padding: 0; }
+.swaps li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
