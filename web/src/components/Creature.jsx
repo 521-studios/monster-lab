@@ -6,7 +6,7 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory } from '../history.js'
 import { replay, stepLabel } from '../replay.js'
-import { numberAt, shown as text } from '../numbers.js'
+import { diceOf, difference, numberAt, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
@@ -28,6 +28,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const cache = useRef(new Map())
+  const replayed = useRef(null) // shown, for a save that runs later
+  replayed.current = shown
   const sent = useRef(new Map()) // totals saved but not shown yet, by target
   const changed = useRef(onChanged)
   changed.current = onChanged
@@ -130,9 +132,10 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
   const number = finished && editing ? numberAt(block, editing) : null
-  const change = (n, by) => {
+  const change = (n, from, to) => {
     setSaving((k) => k + 1)
-    history.run(act.number(n.target, n.name, by)).finally(() => setSaving((k) => k - 1))
+    const dice = n.formula && diceOf(from) !== diceOf(to)
+    history.run(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from))).finally(() => setSaving((k) => k - 1))
   }
 
   return (
@@ -176,8 +179,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                   patches={patches}
                   editLabel={(path) => {
                     const n = finished && numberAt(block, path)
-                    return n ? `${n.name} ${text(n.value, n.sign)}, change` : null
+                    return n ? `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change` : null
                   }}
+                  editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
                   onEdit={setEditing}
                   editing={editing}
                 />
@@ -193,7 +197,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
                 rows={shown.rows}
                 sent={sent.current}
                 settled={settled}
-                onChange={(by) => change(number, by)}
+                onChange={(from, to) => change(number, from, to)}
                 onClose={() => setEditing((e) => (e === number.path ? null : e))}
               />
             ) : null}

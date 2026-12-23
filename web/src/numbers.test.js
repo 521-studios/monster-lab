@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tag } from './engine.js'
-import { alsoMoves, numberAt, parse, parts, shown } from './numbers.js'
+import { apply, tag } from './engine.js'
+import { alsoMoves, difference, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -15,7 +15,8 @@ const raw = {
       saves: { fort: { name: 'Fort', value: 6 }, ref: { name: 'Ref', value: 9 }, will: { name: 'Will', value: 5 } },
       hitpoints: [{ hp: 24, resistances: [{ name: 'fire', value: 5 }, { name: 'physical' }] }],
     },
-    offense: { offensive_actions: [{ name: 'Melee', offensive_action_type: 'attack', attack: { name: 'Melee', weapon: 'jaws', attack_type: 'melee', bonus: { bonuses: [9, 4, -1] }, damage: [{ formula: '1d6+2', damage_type: 'piercing' }] } }] },
+    offense: { offensive_actions: [{ name: 'Melee', offensive_action_type: 'attack', attack: { name: 'Melee', weapon: 'jaws', attack_type: 'melee', bonus: { bonuses: [9, 4, -1] }, damage: [{ formula: '1d6+2', damage_type: 'piercing' }, { effect: 'Knockdown' }, { formula: '+2', damage_type: 'piercing', notes: 'Elite' }, { formula: '1', damage_type: 'fire', persistent: true }] } }],
+      speed: { movement: [{ name: '35 feet', subtype: 'speed', movement_type: 'walk', value: 35 }, { name: 'fly 50 feet', subtype: 'speed', movement_type: 'fly', value: 50 }, { name: 'fly', movement_type: 'fly' }] } },
   },
 }
 const wolf = tag(raw, 'base')
@@ -29,8 +30,75 @@ test('names what a path shows, and targets it by lab_id', () => {
   assert.equal(n('/defense/saves/ref/value').name, 'Reflex')
 })
 
+test('names an ability DC, and its save only if there is more than one', () => {
+  const dc = (dc, save_type) => ({ dc, save_type })
+  const c = tag({ name: 'Drake', stat_block: {
+    creature_type: { level: 5 },
+    interaction_abilities: [{ name: 'Lure', saving_throw: [dc(18, 'Will')] }],
+    defense: { automatic_abilities: [{ name: 'frightful presence', saving_throw: [dc(20, 'Will')] }], reactive_abilities: [{ name: 'Wing Buffet', saving_throw: [dc(21, 'Fort'), { dc: 5 }, { save_type: 'Will' }] }] },
+    offense: { offensive_actions: [{ name: 'Breath', offensive_action_type: 'ability', ability: { name: 'Breath Weapon', saving_throw: [dc(22, 'Ref'), dc(22, 'Fort')] } }] },
+  } }, 'base')
+  const n = (p) => numberAt(c, `/stat_block${p}`)
+  assert.equal(n('/interaction_abilities/0/saving_throw/0').name, 'Lure DC')
+  assert.equal(n('/defense/automatic_abilities/0/saving_throw/0').name, 'Frightful presence DC')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/0').name, 'Wing Buffet DC (Fortitude)')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/1').name, 'Wing Buffet DC')
+  assert.equal(n('/defense/reactive_abilities/0/saving_throw/2'), null)
+  const breath = n('/offense/offensive_actions/0/ability/saving_throw/0')
+  assert.equal(breath.name, 'Breath Weapon DC (Reflex)')
+  const { creature } = apply(c, { kind: 'bonus', id: 'x', v: 1, params: { target: breath.target, amount: 2, on: 'value' } })
+  assert.deepEqual(creature.stat_block.offense.offensive_actions[0].ability.saving_throw.map((s) => s.dc), [24, 22])
+})
+
+test('names Speeds and damage, and an ability wherever it is', () => {
+  const n = (p) => numberAt(wolf, `/stat_block/offense${p}`)
+  assert.deepEqual(['0', '1'].map((i) => n(`/speed/movement/${i}`)).map((s) => [s.name, s.value, s.step, s.unit]), [['Speed', 35, 5, ' feet'], ['Fly Speed', 50, 5, ' feet']])
+  assert.deepEqual(['0', '3'].map((i) => n(`/offensive_actions/0/attack/damage/${i}`)).map((s) => [s.name, s.value]), [['Jaws piercing damage', '1d6+2'], ['Jaws persistent fire damage', '1']])
+  const aura = { name: 'Aura', subtype: 'ability', text: 'It deals 2d6 fire damage (DC 22 basic Reflex save).', saving_throw: [{ dc: 22, save_type: 'Ref', text: 'DC 22 basic Reflex' }], damage: [{ formula: '2d6', damage_type: 'fire' }] }
+  const places = ['offense/offensive_actions/0/ability', 'defense/automatic_abilities/0', 'defense/reactive_abilities/0', 'defense/hitpoints/0/automatic_abilities/0', 'interaction_abilities/0']
+  const c = tag({ name: 'Salamander', stat_block: {
+    creature_type: { level: 5 },
+    interaction_abilities: [aura],
+    defense: { automatic_abilities: [aura], reactive_abilities: [aura], hitpoints: [{ hp: 9, automatic_abilities: [aura] }] },
+    offense: { offensive_actions: [{ name: 'Aura', ability: aura }] },
+  } }, 'base')
+  for (const at of places.map((p) => `/stat_block/${p}`)) {
+    assert.equal(numberAt(c, `${at}/saving_throw/0`)?.name, 'Aura DC', at)
+    assert.equal(numberAt(c, `${at}/damage/0`)?.name, 'Aura fire damage', at)
+    assert.deepEqual(spanAt(c, `${at}/damage/0`), { field: 'text', start: 9, end: 12 }, at)
+    assert.deepEqual(spanAt(c, `${at}/saving_throw/0`), { field: 'text', start: 26, end: 31 }, at)
+  }
+  assert.equal(spanAt(wolf, '/stat_block/offense/offensive_actions/0/attack/damage/0'), null)
+})
+
+test('says where an ability still has the DC it was published with', () => {
+  const curse = { name: 'Curse', subtype: 'ability', saving_throw: [{ dc: 32, text: 'DC 32 Fortitude' }], critical_failure: 'Immobilized (Escape DC 32).', failure: 'DC 320', stages: [{ name: 'Stage 1', text: 'drained 1' }, { name: 'Stage 2', text: 'a DC 32 Fortitude save' }] }
+  const base = tag({ name: 'Augnagar', stat_block: { creature_type: { level: 14 }, interaction_abilities: [curse] } }, 'base')
+  const { target } = numberAt(base, '/stat_block/interaction_abilities/0/saving_throw/0')
+  assert.equal(staleDC(base, base, target), null)
+  const { creature } = apply(base, { kind: 'bonus', id: 'x', v: 1, params: { target, amount: 1, on: 'value' } })
+  assert.deepEqual(staleDC(base, creature, target), { dc: 32, where: ["Critical Failure's text", "Stage 2's text"] })
+  // Two saves with one DC: whose the sentence gives can't be told, so it stays.
+  const both = tag({ name: 'Cannon', stat_block: { creature_type: { level: 1 }, interaction_abilities: [{ name: 'Boom', subtype: 'ability', text: 'A DC 20 Reflex or Fortitude save.', saving_throw: [{ dc: 20 }, { dc: 20 }] }] } }, 'base')
+  const one = numberAt(both, '/stat_block/interaction_abilities/0/saving_throw/0').target
+  assert.deepEqual(staleDC(both, apply(both, { kind: 'bonus', id: 'x', v: 1, params: { target: one, amount: 1, on: 'value' } }).creature, one), { dc: 20, where: ['The description'] })
+  assert.equal(staleDC(wolf, wolf, '/stat_block/defense/ac/value'), null)
+})
+
+test('knows what is under the last step only from a replay of the same steps that all ran', () => {
+  const [a, b] = [{ id: 'a', on: true }, { id: 'b', on: true, params: { value: '2d6' } }]
+  const rows = [{ before: wolf }, { before: { hp: 7 } }]
+  const at = (steps, r = rows) => valueUnder({ steps: [a, b], rows: r }, steps, '/hp')
+  assert.equal(at([a, { ...b, params: { value: '3d6' } }]), 7)
+  assert.equal(at([{ ...a, on: false }, b]), undefined)
+  assert.equal(at([a, b, { id: 'c' }]), undefined)
+  assert.equal(at([a, { id: 'c' }]), undefined)
+  assert.equal(at([a, b], [{ error: 'down' }, rows[1]]), undefined)
+  assert.equal(valueUnder(null, [a, b], '/hp'), undefined)
+})
+
 test('leaves out what is not a number, not there, or not offered yet', () => {
-  for (const p of ['/defense/hitpoints/0/resistances/1', '/defense/hitpoints/0/weaknesses/0', '/creature_type/level', '/offense/offensive_actions/0/attack/damage/0', '/creature_type/traits/0'])
+  for (const p of ['/defense/hitpoints/0/resistances/1', '/defense/hitpoints/0/weaknesses/0', '/creature_type/level', '/offense/offensive_actions/0/attack/damage/1', '/offense/offensive_actions/0/attack/damage/2', '/offense/speed/movement/2', '/creature_type/traits/0'])
     assert.equal(numberAt(wolf, `/stat_block${p}`), null, p)
 })
 
@@ -38,6 +106,27 @@ test('reads whole numbers with any minus, and nothing else', () => {
   assert.deepEqual(['13', ' +3 ', '-4', '−4', '–4', '0'].map(parse), [13, 3, -4, -4, -4, 0])
   assert.deepEqual(['', '-', '1.5', '1d6', 'x', '1e3', '12345'].map(parse), Array(7).fill(null))
   assert.equal(parse(shown(-4, true)), -4)
+})
+
+test('reads a damage formula as the engine writes it, and nothing else', () => {
+  assert.deepEqual(['2d8+4', ' 2D8 − 4', '02d08+0', '2d6', '+5', '−3', '0', '-0', '1d7+10'].map(parseFormula), ['2d8+4', '2d8-4', '2d8', '2d6', '5', '-3', '0', '0', '1d7+10'])
+  assert.deepEqual(['', '2d', 'd6', '0d6', '2d0', '2d6+', '2d6+1d4', '2d6+1.5', '2d6 fire', undefined].map(parseFormula), Array(10).fill(null))
+  assert.equal(parseFormula(shown('2d6-1')), '2d6-1')
+  assert.deepEqual([plus('2d6', 1), plus('2d6+1', -1), plus('2d6+1', -2), plus('3', -4), plus(25, 5)], ['2d6+1', '2d6', '2d6-1', '-1', 30])
+  assert.deepEqual([difference('2d8+4', '1d6-1'), difference('3', '1'), difference(30, 25)], [5, 2, 5])
+})
+
+test('says what damage is made of, through a change of dice', async () => {
+  const target = numberAt(wolf, '/stat_block/offense/offensive_actions/0/attack/damage/0').target
+  const steps = [
+    { kind: 'bonus', params: { target: '/stat_block/statistics/str', name: 'Strength', amount: 1, on: 'value' } },
+    { kind: 'bonus', params: { target, name: 'Jaws', amount: 2, on: 'value' } },
+    { kind: 'set', params: { target, name: 'Jaws', value: '2d8+6' } },
+  ].map((s, i) => ({ on: true, v: 1, id: `s${i}`, ...s }))
+  const r = await replay(raw, steps, null, new Map())
+  assert.deepEqual(r.rows.map((x) => x.after.stat_block.offense.offensive_actions[0].attack.damage[0].formula), ['1d6+3', '1d6+5', '2d8+6'])
+  assert.deepEqual(parts(r.base, steps, r.rows, target), [[2, 'as published'], [1, 'Strength'], [3, 'your changes']])
+  assert.deepEqual(parts(r.base, [], [], '/stat_block/offense/offensive_actions/@base.melee.0/attack/damage/@base.fire.0/formula'), [[1, 'as published']])
 })
 
 test('says what a number is made of', async () => {
@@ -61,6 +150,6 @@ test('says what a number is made of', async () => {
 
 test('says what else an attribute moves, and by how much', () => {
   const moves = Object.fromEntries(alsoMoves(wolf, '/stat_block/statistics/str', 2))
-  assert.deepEqual(moves, { Athletics: 2, 'Jaws attack': 2, 'Jaws damage': 2 })
+  assert.deepEqual(moves, { Athletics: 2, 'Jaws attack': 2, 'Jaws piercing damage': 2 })
   assert.deepEqual(alsoMoves(wolf, '/stat_block/defense/ac/value', 2), [])
 })

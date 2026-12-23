@@ -84,7 +84,7 @@ test('a change is named by its number, or by its target if the API made it', () 
   assert.equal(stepLabel(bonus(STEALTH, 3)), 'Stealth +3')
   assert.equal(stepLabel(bonus('/stat_block/defense/ac/value', 3)), 'AC +3')
   for (const target of ['value', '/', '//value']) assert.ok(stepLabel(bonus(target, 1)))
-  assert.equal(stepLabel({ kind: 'set', params: { target: '/name', value: 'x' } }), 'Name set')
+  assert.equal(stepLabel({ kind: 'set', params: { target: '/name', value: 'x' } }), 'Name changed')
 })
 
 test('refuses what the Lab API refuses: no stat block, no level, or one that is not whole', async () => {

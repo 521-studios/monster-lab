@@ -1,13 +1,19 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
-import { apply } from './engine.js'
+import { apply, proseSpan } from './engine.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
 const HP = '/stat_block/defense/hitpoints/(\\d+)'
 const ACTION = '/stat_block/offense/offensive_actions/(\\d+)'
 
-// [the path shown, what to add to reach the number, its name, whether it has a sign]
+const ABILITY = '(/stat_block/(?:offense/offensive_actions/\\d+/ability|(?:defense/(?:hitpoints/\\d+/automatic|automatic|reactive)|interaction)_abilities/\\d+))'
+const SPEED = { sign: false, step: 5, unit: ' feet' }
+const FORMULA = { sign: false, formula: true }
+const FORMULA_TEXT = /^(\d+d\d+([+-]\d+)?|-?\d+)$/ // what the engine can add to: not a template's "+4"
+
+// [the path shown, what to add to reach the number, its name, what else to know:
+// true if it has a sign]. A damage formula's value is text: "2d6+4", or "3".
 const KINDS = [
   ['/stat_block/defense/ac/value', '', () => 'AC'],
   ['/stat_block/defense/saves/(fort|ref|will)/value', '', (b, k) => SAVES[k], true],
@@ -20,7 +26,22 @@ const KINDS = [
   [`${ACTION}/attack/bonus/bonuses`, '/0', (b, i) => `${b.offense.offensive_actions[i].attack.weapon || b.offense.offensive_actions[i].attack.name} attack`, true],
   [`${ACTION}/spells/saving_throw/dc`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} DC`],
   [`${ACTION}/spells/spell_attack`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} attack`, true],
-].map(([path, rest, name, sign]) => [new RegExp(`^${path}$`), rest, name, Boolean(sign)])
+  [`${ACTION}/attack/damage/(\\d+)`, '/formula', (b, i, j) => damageName(b.offense.offensive_actions[i].attack, j), FORMULA],
+  ['/stat_block/offense/speed/movement/(\\d+)', '/value', (b, i) => speedName(b.offense.speed.movement[i]), SPEED],
+  [`${ABILITY}/saving_throw/(\\d+)`, '/dc', (b, path, j) => dcName(valueAt({ stat_block: b }, path), j)],
+  [`${ABILITY}/damage/(\\d+)`, '/formula', (b, path, j) => damageName(valueAt({ stat_block: b }, path), j), FORMULA],
+].map(([path, rest, name, more]) => [new RegExp(`^${path}$`), rest, name, typeof more === 'object' ? more : { sign: Boolean(more) }])
+
+// Says which save only if the ability has more than one.
+const dcName = ({ name, saving_throw: saves }, j) => {
+  const save = saves.length > 1 && (SAVES[saves[j].save_type?.toLowerCase()] || saves[j].save_type)
+  return `${name} DC${save ? ` (${save})` : ''}`
+}
+
+const damageName = ({ weapon, name, damage }, j) =>
+  [weapon || name, damage[j].persistent && 'persistent', damage[j].splash && 'splash', damage[j].damage_type, 'damage'].filter(Boolean).join(' ')
+
+const speedName = ({ movement_type: type }) => (!type || type === 'walk' ? 'Speed' : `${type} Speed`)
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')
@@ -29,10 +50,10 @@ const get = (v, k) => (v == null ? undefined : k.startsWith('@') && Array.isArra
 // The value a target points to, or undefined if it isn't on the creature.
 export const valueAt = (creature, target) => keys(target).reduce(get, creature)
 
-// { path, target, name, value, sign } for a number the display library shows at path
-// on a tagged creature, or null if it can't be changed here.
+// { path, target, name, value, sign, step, unit, formula } for a number the display
+// library shows at path on a tagged creature, or null if it can't be changed here.
 export function numberAt(creature, path) {
-  for (const [re, rest, name, sign] of KINDS) {
+  for (const [re, rest, name, more] of KINDS) {
     const m = re.exec(path)
     if (!m) continue
     let v = creature
@@ -42,14 +63,63 @@ export function numberAt(creature, path) {
       target += `/${Array.isArray(v) && item?.lab_id ? `@${item.lab_id}` : k}`
       v = item
     }
-    if (typeof v !== 'number') return null
-    return { path, target, name: capital(name(creature.stat_block, ...m.slice(1))), value: v, sign }
+    if (more.formula ? !FORMULA_TEXT.test(v) : typeof v !== 'number') return null
+    return { path, target, name: capital(name(creature.stat_block, ...m.slice(1))), value: v, ...more }
   }
   return null
 }
 
+// Where an ability's own sentence says the number at path: the display library makes
+// it the button there. null prints it on a line of its own.
+export function spanAt(creature, path) {
+  const up = path.split('/').slice(0, -2).join('/')
+  return new RegExp(`^${ABILITY}$`).test(up) ? proseSpan(valueAt(creature, up), valueAt(creature, path)) : null
+}
+
 export const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`)
 export const shown = (n, sign) => (sign && n > 0 ? `+${n}` : String(n).replace('-', '−'))
+
+// A damage formula as typed, as the stat block writes it, or null.
+export function parseFormula(text) {
+  const m = /^\s*(?:(\d{1,3})\s*d\s*(\d{1,3})\s*(?:([+−–-])\s*(\d{1,4}))?|([+−–-]?)\s*(\d{1,4}))\s*$/i.exec(text)
+  if (!m) return null
+  if (!m[1]) return String((m[5] && m[5] !== '+' ? -1 : 1) * m[6] || 0)
+  if (!+m[1] || !+m[2]) return null
+  return joined(`${+m[1]}d${+m[2]}`, (m[3] === '+' ? 1 : -1) * (m[4] || 0))
+}
+export const diceOf = (formula) => /^\d+d\d+/.exec(formula)?.[0] || ''
+
+// Where a save's ability still says the DC it had when published, once that has
+// changed: { dc, where: [part of the ability][] } or null. The engine rewrites its text
+// and effect, unless it can't tell whose DC they give.
+const RESULTS = { critical_success: 'Critical Success', success: 'Success', failure: 'Failure', critical_failure: 'Critical Failure' }
+export function staleDC(base, creature, target) {
+  const up = /^(.*)\/saving_throw\/[^/]+\/dc$/.exec(target)?.[1]
+  const [dc, now] = [valueAt(base, target), valueAt(creature, target)]
+  if (!up || dc === undefined || dc === now) return null
+  const ability = valueAt(creature, up)
+  const places = [
+    ['The description', `${ability.text} ${ability.effect}`],
+    ...Object.entries(RESULTS).map(([k, name]) => [`${name}'s text`, ability[k]]),
+    ...(ability.stages || []).map((s) => [`${s.name}'s text`, s.text]),
+  ]
+  const where = places.filter(([, text]) => new RegExp(`\\bDC ${dc}\\b`).test(text)).map(([name]) => name)
+  return where.length ? { dc, where } : null
+}
+
+// What the last of steps changed target from, or undefined if the replay ({ steps,
+// rows }) isn't of the same steps under it, or one of them failed and may yet apply.
+export function valueUnder(replay, steps, target) {
+  const under = (list) => JSON.stringify([...list.slice(0, -1), list.at(-1)?.id])
+  if (!replay || under(replay.steps) !== under(steps) || replay.rows.some((r) => r.error)) return undefined
+  return valueAt(replay.rows.at(-1).before, target)
+}
+const flat = (formula) => Number(formula.slice(diceOf(formula).length)) || 0
+const joined = (dice, n) => (dice ? `${dice}${n ? (n > 0 ? '+' : '') + n : ''}` : String(n))
+
+// One value plus a number, and what takes one value to another.
+export const plus = (value, by) => (typeof value === 'string' ? joined(diceOf(value), flat(value) + by) : value + by)
+export const difference = (to, from) => (typeof to === 'string' ? flat(to) - flat(from) : to - from)
 
 // A whole number as typed, or null. Phones and pasted text have three kinds of minus.
 export function parse(text) {
@@ -58,7 +128,8 @@ export function parse(text) {
 }
 
 // What a number is made of: [amount, where from][], the first being what it started
-// as. steps and rows are a replay's.
+// as. For a damage formula that's its flat part, and dice, if they changed, are what
+// they were. steps and rows are a replay's.
 export function parts(base, steps, rows, target) {
   const out = []
   const add = (n, from) => {
@@ -67,32 +138,24 @@ export function parts(base, steps, rows, target) {
     else out.push([n, from])
   }
   const first = valueAt(base, target)
-  if (typeof first === 'number') add(first, 'as published')
+  if (first !== undefined) add(typeof first === 'string' ? flat(first) || first : first, 'as published')
   steps.forEach((s, i) => {
     if (!rows[i].after) return
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]
-    if (typeof now !== 'number' || now === was) return
+    if (now === undefined || now === was) return
     const own = s.kind !== 'template' && s.params.target === target
-    add(now - (was ?? 0), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.params.name || 'another change')
+    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
 }
-
-const flat = (formula) => Number(/([+-]\d+)$/.exec(formula)?.[1] || 0)
 
 // What else moves when a number does: [name, amount][].
 export function alsoMoves(creature, target, amount) {
   const { patches } = apply(creature, { kind: 'bonus', id: 'try', v: 1, params: { target, amount, on: 'value' } })
   const out = []
   for (const { path, value } of patches?.applied_patches[0].operations || []) {
-    const damage = /^\/stat_block\/offense\/offensive_actions\/(\d+)\/attack\/damage\/(\d+)\/formula$/.exec(path)
-    if (damage) {
-      const { attack } = creature.stat_block.offense.offensive_actions[damage[1]]
-      out.push([capital(`${attack.weapon || attack.name} damage`), flat(value) - flat(attack.damage[damage[2]].formula)])
-      continue
-    }
-    const n = numberAt(creature, path.replace(/\/bonuses\/0$/, '/bonuses'))
-    if (n && n.target !== target) out.push([n.name, value - n.value])
+    const n = numberAt(creature, path.replace(/\/bonuses\/0$/, '/bonuses').replace(/\/formula$/, ''))
+    if (n && n.target !== target) out.push([n.name, difference(value, n.value)])
   }
   return out
 }

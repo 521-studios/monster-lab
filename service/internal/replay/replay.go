@@ -20,7 +20,7 @@ import (
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 3
+const version = 4
 
 const maxCached = 200 // states, up to about 270 KB each
 

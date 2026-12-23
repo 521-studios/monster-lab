@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { alsoMoves, parse, parts, shown, signed } from '../numbers.js'
+import { alsoMoves, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
 const phone = () => window.matchMedia('(max-width: 819px)').matches
@@ -7,7 +7,9 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 // The number's button. Looked up each time: a change to the number can replace it.
 const anchor = () => document.querySelector('.sheet .Monster__edit[aria-expanded="true"]')
 
-// Changes one number. Mounted per number. onChange(by) saves a difference. settled
+const DICE = [4, 6, 8, 10, 12, 20]
+
+// Changes one number, or damage formula. Mounted per number. onChange(from, to) saves. settled
 // means nothing is being saved or worked out, so number.value is up to date; until
 // then, sent has the total last saved for a target, and outlives the dialog.
 // Closing it any way saves what was typed.
@@ -17,14 +19,15 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   const timer = useRef(null)
 
   const now = sent.get(number.target) ?? number.value
-  const typed = text === null ? now : parse(text)
+  const read = number.formula ? parseFormula : parse
+  const typed = text === null ? now : read(text)
   const save = () => {
     clearTimeout(timer.current)
     timer.current = null
     const from = sent.get(number.target) ?? number.value // not now: a save may have come since
     if (typed === null || typed === from) return
     sent.set(number.target, typed)
-    onChange(typed - from)
+    onChange(from, typed)
   }
   const type = (t) => {
     setText(t)
@@ -35,7 +38,7 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   latest.current = { save, onClose }
 
   useEffect(() => {
-    if (settled && !timer.current) setText((t) => (t !== null && parse(t) === null ? t : null))
+    if (settled && !timer.current) setText((t) => (t !== null && read(t) === null ? t : null))
   }, [settled, number.value])
 
   // On a phone it is a modal sheet; on a desktop a popover beside the number.
@@ -95,11 +98,26 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
   })
 
   const dismiss = () => (root.current.popover ? root.current.hidePopover() : root.current.close())
-  const step = (by) => type(shown((typed ?? now) + by, number.sign))
+  const by = number.step || 1
+  const step = (n) => type(shown(plus(typed ?? now, n * by), number.sign))
   const made = parts(base, steps, rows, number.target)
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
-  const moves = alsoMoves(creature, number.target, own ? -own : 1)
+  const moves = alsoMoves(creature, number.target, own ? -own : by)
+  const unit = number.unit || ''
+  const [dice, was] = [number.value, valueAt(base, number.target)].map((v) => (number.formula && v ? diceOf(v) : null))
+  const die = number.formula && typed !== null && diceOf(typed).split('d')[1]
+  const hint =
+    typed === null
+      ? number.formula ? `${text.trim() || 'That'} isn't dice and a number yet; not saved` : 'Whole numbers only'
+      : die && !DICE.includes(+die) ? `d${die} isn't a standard die`
+      : number.formula ? 'Dice and a number, such as 2d8+4' : ''
+  const changed = was !== null && dice !== was
+  const part = ([n, from], i) => {
+    if (typeof n === 'string') return changed ? `${dice || 'no dice'}; dice changed from ${n} ${from}` : `${n} ${from}`
+    return `${i || (number.formula && was) ? signed(n) : shown(n, number.sign)}${unit} ${from}`
+  }
+  const stale = staleDC(base, creature, number.target)
   return (
     <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss()}>
       <div className="number-body">
@@ -125,11 +143,15 @@ export default function NumberDialog({ number, creature, base, steps, rows, sent
           />
           <button type="button" aria-label={`Raise ${number.name}`} onClick={() => step(1)}>+</button>
         </div>
-        <p id="number-hint" className="mute" role="status">{typed === null ? 'Whole numbers only' : ''}</p>
-        <p>{made.map(([n, from], i) => `${i ? signed(n) : shown(n, number.sign)} ${from}`).join(', ')}</p>
+        <p id="number-hint" className="mute" role="status">{hint}</p>
+        <p>
+          {made.map(part).join(', ')}
+          {changed && typeof made[0][0] === 'number' ? `, dice changed from ${was || 'none'}` : ''}
+        </p>
+        {stale ? <p>{stale.where.join(' and ')} still {stale.where.length > 1 ? 'say' : 'says'} DC {stale.dc}.</p> : null}
         {moves.length ? (
           <p className="mute">
-            {own ? `Your ${signed(own)} also moves ` : 'Each +1 also moves '}
+            {own ? `Your ${signed(own)} also moves ` : `Each +${by} also moves `}
             {moves.map(([name, by]) => `${name} ${signed(own ? -by : by)}`).join(', ')}
           </p>
         ) : null}
