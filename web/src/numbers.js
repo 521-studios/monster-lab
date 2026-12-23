@@ -90,8 +90,8 @@ export function parseFormula(text) {
 export const diceOf = (formula) => /^\d+d\d+/.exec(formula)?.[0] || ''
 
 // Where a save's ability still says the DC it had when published, once that has
-// changed: { dc, where: [part of the ability][] } or null. The engine rewrites its text
-// and effect, unless it can't tell whose DC they give.
+// changed: { dc, where: [part of the ability][] } or null. The engine rewrites it, unless
+// it can't tell whose DC it is.
 const RESULTS = { critical_success: 'Critical Success', success: 'Success', failure: 'Failure', critical_failure: 'Critical Failure' }
 export function staleDC(base, creature, target) {
   const up = /^(.*)\/saving_throw\/[^/]+\/dc$/.exec(target)?.[1]
