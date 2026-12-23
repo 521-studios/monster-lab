@@ -1,6 +1,6 @@
 // Package auth verifies the RS256 bearer access tokens minted by auth-service.
-// Copied from encounter-builder-api's internal/auth without its service-token and
-// token-forwarding parts, which Monster Lab doesn't need. It is app-level authorization on top of the Function URL's
+// Copied from encounter-builder-api's internal/auth without its token-forwarding
+// part, which Monster Lab doesn't need. It is app-level authorization on top of the Function URL's
 // AWS_IAM/CloudFront-OAC network gate: the JWT proves *which user* is calling.
 //
 // The signing keys are fetched from the provider's JWKS (discovered from its
@@ -42,6 +42,11 @@ type Config struct {
 	// ReadAudiences are also accepted by ReadMiddleware: the client ids of the
 	// other apps that show creatures (521-architect lab-creatures-elsewhere.md §3).
 	ReadAudiences []string
+	// ServiceAudience, when non-empty, lets ReadMiddleware take another service's
+	// own token, e.g. monster-lab-staging-svc. It needs ServiceScope, and names the
+	// user it reads for in on_behalf_of.
+	ServiceAudience string
+	ServiceScope    string
 	// APIAudience, when non-empty, is also accepted as `aud`: a token minted
 	// from a user's API token (PAT), e.g. monster-lab-staging-api
 	// (public-api.md). Such a token is scope-checked; see APIScope.
@@ -67,6 +72,8 @@ type Verifier struct {
 	issuer      string
 	audience    string
 	readers     []string
+	svcAudience string
+	svcScope    string
 	apiAudience string
 	apiScope    string
 	httpClient  *http.Client
@@ -92,6 +99,9 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 	if cfg.APIAudience != "" && cfg.APIScope == "" {
 		return nil, errors.New("auth: APIAudience needs an APIScope")
 	}
+	if cfg.ServiceAudience != "" && cfg.ServiceScope == "" {
+		return nil, errors.New("auth: ServiceAudience needs a ServiceScope")
+	}
 	if cfg.Audience == "" {
 		slog.Warn("auth: no Audience configured — access tokens for any client will be accepted")
 	}
@@ -107,6 +117,8 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 		issuer:      cfg.Issuer,
 		audience:    cfg.Audience,
 		readers:     cfg.ReadAudiences,
+		svcAudience: cfg.ServiceAudience,
+		svcScope:    cfg.ServiceScope,
 		apiAudience: cfg.APIAudience,
 		apiScope:    cfg.APIScope,
 		httpClient:  httpClient,
@@ -244,10 +256,64 @@ func hasScope(tok jwt.Token, want string) bool {
 func (v *Verifier) Middleware(next http.Handler) http.Handler { return v.middleware(next, nil) }
 
 // ReadMiddleware is Middleware that also takes the sign-in tokens of the apps in
-// ReadAudiences. They aren't scope-checked, so wrap only routes
-// that change nothing of the user's.
+// ReadAudiences, and service tokens. The apps' tokens aren't scope-checked, and a
+// service can name any user, so wrap only routes that change nothing of the user's.
 func (v *Verifier) ReadMiddleware(next http.Handler) http.Handler {
-	return v.middleware(next, v.readers)
+	users, services := v.middleware(next, v.readers), v.serviceMiddleware(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch service := r.Header.Get(ServiceTokenHeader) != ""; {
+		case service && bearerToken(r) != "":
+			writeUnauthorized(w, "send one token, not a service token and a user token")
+		case service:
+			services.ServeHTTP(w, r)
+		default:
+			users.ServeHTTP(w, r)
+		}
+	})
+}
+
+// ServiceTokenHeader carries a service's own (client-credentials) token. It never
+// rides in X-Access-Token or Authorization, nor a user's token here
+// (521-architect auth-service.md, "Service tokens").
+const ServiceTokenHeader = "X-Service-Token"
+
+// maxServiceTTL caps a service token's remaining lifetime: they are minted for 5
+// minutes at most, and get the same 30 seconds of skew as exp.
+const maxServiceTTL = 5*time.Minute + 30*time.Second
+
+// onBehalfOf is the query parameter that names the user a service reads for.
+const onBehalfOf = "on_behalf_of"
+
+// serviceMiddleware takes a service token, and makes the user in on_behalf_of the
+// request's Subject: the token's own sub is a client id.
+func (v *Verifier) serviceMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v.svcAudience == "" {
+			writeUnauthorized(w, "service tokens aren't accepted here")
+			return
+		}
+		tok, err := v.verify(r.Context(), strings.TrimSpace(r.Header.Get(ServiceTokenHeader)), v.svcAudience)
+		if err == nil && time.Until(tok.Expiration()) > maxServiceTTL {
+			err = errors.New("lives longer than 5 minutes")
+		}
+		if err != nil {
+			slog.Warn("auth: service token rejected", "err", err)
+			writeUnauthorized(w, "invalid service token")
+			return
+		}
+		if !hasScope(tok, v.svcScope) {
+			writeMissingScope(w, "this service token", v.svcScope)
+			return
+		}
+		user := r.URL.Query()[onBehalfOf]
+		if len(user) != 1 || strings.TrimSpace(user[0]) == "" {
+			writeAuthError(w, http.StatusBadRequest, "invalid_request", "a service token needs one on_behalf_of: the user to read for", "")
+			return
+		}
+		slog.Info("service read", "client", tok.Subject(), "sub", user[0], "path", r.URL.Path)
+		ctx := context.WithValue(r.Context(), subjectKey, user[0])
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, tokenKey, tok)))
+	})
 }
 
 func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler {
@@ -267,9 +333,11 @@ func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler 
 			return
 		}
 		if need := v.missingScope(tok, r.Method); need != "" {
-			// RFC 6750 §3.1: authenticated, but the token can't do this.
-			w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+need+`"`)
-			writeAuthError(w, http.StatusForbidden, "insufficient_scope", "this API token needs the "+need+" scope", need)
+			writeMissingScope(w, "this API token", need)
+			return
+		}
+		if r.URL.Query().Has(onBehalfOf) { // refused, so nobody takes their own creatures for that user's
+			writeAuthError(w, http.StatusBadRequest, "invalid_request", "on_behalf_of needs a service token, and works on GET /search and /creatures/{id}/ref only", "")
 			return
 		}
 		if a := Actor(tok); a != "" && r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -341,6 +409,12 @@ func writeUnauthorized(w http.ResponseWriter, msg string) {
 	writeAuthError(w, http.StatusUnauthorized, "invalid_token", msg, "")
 }
 
+// writeMissingScope: RFC 6750 §3.1, authenticated, but the token can't do this.
+func writeMissingScope(w http.ResponseWriter, token, need string) {
+	w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+need+`"`)
+	writeAuthError(w, http.StatusForbidden, "insufficient_scope", token+" needs the "+need+" scope", need)
+}
+
 // writeAuthError is the auth error contract (public-api.md §2, zf78): `error`
 // is the RFC 6750 code, `error_description` the human text, `scope` only on
 // insufficient_scope. Clients read the body, since the Function URL renames
@@ -355,7 +429,8 @@ func writeAuthError(w http.ResponseWriter, status int, code, desc, scope string)
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// Subject returns the verified user id (`sub`) from a request context, or "".
+// Subject returns the user the request is for, or "": the token's `sub`, or the
+// on_behalf_of of a service token.
 func Subject(ctx context.Context) string {
 	s, _ := ctx.Value(subjectKey).(string)
 	return s

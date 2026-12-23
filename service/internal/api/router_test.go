@@ -81,7 +81,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 	}))
 	defer issuer.Close()
 	token := func(aud string) string {
-		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Expiration(time.Now().Add(time.Hour)).Build()
+		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Claim("scope", "ml:read").Expiration(time.Now().Add(5 * time.Minute)).Build()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,6 +118,15 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 				router.ServeHTTP(rec, req)
 				if got := rec.Code != http.StatusUnauthorized; got != in {
 					t.Errorf("readers %q: %s with a token for %s = %d", readers, op, aud, rec.Code)
+				}
+			}
+			for aud, in := range map[string]bool{"monster-lab-staging-svc": shared[op], "monster-lab-production-svc": false} {
+				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route)+"?on_behalf_of=ann", strings.NewReader("{}"))
+				req.Header.Set("X-Service-Token", token(aud))
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				if got := rec.Code != http.StatusUnauthorized; got != in {
+					t.Errorf("%s with a service token for %s = %d", op, aud, rec.Code)
 				}
 			}
 			if shared[op] {

@@ -11,7 +11,11 @@ info:
     - a token minted from a personal API token (aud = `monster-lab-<env>-api`):
       `ml.read` for GET, `ml.write` for anything else (it implies read).
 
-    Other 521 apps' sign-in tokens work on `GET /search` and `GET /creatures/{id}/ref` only.
+    Two more work on `GET /search` and `GET /creatures/{id}/ref` only:
+    - other 521 apps' sign-in tokens;
+    - a 521 service's own token (aud = `monster-lab-<env>-svc`, scope `ml:read`), sent
+      in `X-Service-Token` instead. `on_behalf_of` names the user whose creatures it
+      reads. With any other token, `on_behalf_of` is a 400.
 
     **Creatures.** A creature is a base (a catalog creature, or none when built
     from scratch) plus an ordered stack of steps. Every write saves at once and
@@ -153,11 +157,13 @@ paths:
   /api/ml/search:
     get:
       summary: Find creatures to show in another app
+      security: [{ accessToken: [] }, { serviceToken: [] }]
       description: |
         Your creatures that have a finished stat block, last changed first. Get the
         block itself from `GET /creatures/{id}/ref`.
       x-scopes: [ml.read]
       parameters:
+        - { $ref: "#/components/parameters/OnBehalfOf" }
         - { name: q, in: query, description: Words that are all in the name, schema: { type: string } }
         - { name: scope, in: query, description: Whose creatures, schema: { type: string, enum: [mine], default: mine } }
         - { name: level_min, in: query, schema: { type: integer } }
@@ -176,16 +182,20 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       summary: The finished creature, for another app to keep
+      security: [{ accessToken: [] }, { serviceToken: [] }]
       description: |
         A ContentRef. Its `modifications` are the steps that were applied, so steps
         that are off, waiting or failed aren't in it. If you renamed the creature, the
         last one sets the name. With nothing to modify, it's just the published
         creature: `game_id` and `version`.
       x-scopes: [ml.read]
+      parameters:
+        - { $ref: "#/components/parameters/OnBehalfOf" }
       responses:
         "200":
           description: OK
           content: { application/json: { schema: { $ref: "#/components/schemas/ContentRef" } } }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/AuthError" }
         "403": { $ref: "#/components/responses/AuthError" }
         "404": { $ref: "#/components/responses/Error" }
@@ -245,6 +255,13 @@ paths:
 components:
   securitySchemes:
     accessToken: { type: apiKey, in: header, name: X-Access-Token }
+    serviceToken: { type: apiKey, in: header, name: X-Service-Token }
+  parameters:
+    OnBehalfOf:
+      name: on_behalf_of
+      in: query
+      description: The user (`sub`) to read for. Required with a service token, refused with any other.
+      schema: { type: string }
   responses:
     AuthError:
       description: "`invalid_token` (401) or `insufficient_scope` (403, with the `scope` needed)"
