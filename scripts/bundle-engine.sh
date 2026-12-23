@@ -17,7 +17,7 @@ git -C "$engine" archive "$sha" package.json src pf2e | tar -x -C "$src"
 cat > "$src/lab.js" <<'JS'
 import { diff } from './src/index.js';
 import { applyStep, tagItems } from './pf2e/apply.js';
-export { untagItems } from './pf2e/apply.js';
+export { proseSpan, untagItems } from './pf2e/apply.js';
 export { levelInputs, calculatedLevel } from './pf2e/level.js';
 
 // tagItems for a creature that may hold copies: a template can add a Strike by

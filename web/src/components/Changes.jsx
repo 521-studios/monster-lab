@@ -1,7 +1,7 @@
 import { creatureLevel } from '@521studios/pfsrd2-display'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
-import { shown, valueAt } from '../numbers.js'
+import { parseFormula, shown, valueAt } from '../numbers.js'
 import { stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
 
@@ -22,7 +22,8 @@ function effect(step, row) {
   if (row.waiting) return 'waiting'
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, step.params.target))
-    return typeof was === 'number' && typeof now === 'number' && was !== now ? `${shown(was)} → ${shown(now)}` : ''
+    const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
+    return plain(was) && plain(now) && was !== now ? `${shown(was)} → ${shown(now)}` : ''
   }
   if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
   const d = creatureLevel(row.after) - creatureLevel(row.before)

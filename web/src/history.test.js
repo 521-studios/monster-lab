@@ -140,3 +140,21 @@ test('changes in a row to one number are one step, which goes at zero, and each 
   await h.run(act.number('/hp', 'HP', 1))
   assert.equal(now(), 'AC3 HP5 HP1')
 })
+
+test('changing dice a few times is one step, which goes when they come back', async () => {
+  const { h, act, steps } = setup()
+  const params = () => steps().map((s) => [s.kind, s.params.value ?? s.params.amount])
+  await h.run(act.number('/d', 'Jaws', 1))
+  h.run(act.formula('/d', 'Jaws', '1d6+1', '2d6+1')) // asked for before the next is saved
+  await h.run(act.formula('/d', 'Jaws', '2d6+1', '2d8+1'))
+  assert.deepEqual(params(), [['bonus', 1], ['set', '2d8+1']])
+  await h.undo()
+  assert.deepEqual(params(), [['bonus', 1], ['set', '2d6+1']])
+  await h.redo()
+  await h.run(act.formula('/d', 'Jaws', '2d8+1', '1d6+1'))
+  assert.deepEqual(params(), [['bonus', 1]])
+  await h.undo()
+  assert.deepEqual(params(), [['bonus', 1], ['set', '2d8+1']])
+  await h.run(act.formula('/other', 'Claw', '1d4', '1d6'))
+  assert.deepEqual(params().length, 3)
+})
