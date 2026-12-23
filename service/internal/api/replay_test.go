@@ -246,7 +246,7 @@ func TestSlowReplayStillSaves(t *testing.T) {
 	c := newClient(t)
 	p := "/" + c.do("POST", "", fromBook, 201).ID
 	defer func(d time.Duration) { replayTime = d }(replayTime)
-	replayTime, c.rules.slow, c.db.conflicts = 200*time.Millisecond, 2*time.Second, 4
+	replayTime, c.rules.slow, c.db.conflicts = 200*time.Millisecond, 500*time.Millisecond, 4
 	start := time.Now()
 	c.do("POST", p+"/steps", tmpl("a"), 201).check(t, "pending", "", 2, "pending")
 	if d := time.Since(start); d > 700*time.Millisecond { // 200 replaying, 200 between tries
