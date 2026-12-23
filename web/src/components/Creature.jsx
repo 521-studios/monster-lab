@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
@@ -9,13 +9,16 @@ import { replay, stepLabel } from '../replay.js'
 import { LEVEL, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
+import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
+import NameField from './NameField.jsx'
+import Sharing from './Sharing.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
 
 // One creature: its stat block with the changes beside it. Mounted per creature.
-export default function Creature({ id, titleActions, onChanged, onDeleted }) {
+export default function Creature({ id, titleActions, onChanged, onDeleted, onOpenShared }) {
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
@@ -156,6 +159,21 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
     setChosen(to)
     if (step || saving) save(act.levelMode(how(to))) // saving: there may be a step by the time it runs
   }
+  // In line with the other saves, but undo leaves it alone: it isn't a change to the creature.
+  const sharing = async (call) => {
+    let failed = null
+    const quietly = async () => {
+      try {
+        const c = await call()
+        show(c)
+        onChanged(c)
+      } catch (e) {
+        failed = e
+      }
+    }
+    await history.run({ do: quietly })
+    return failed
+  }
   // Many published creatures read a level off, so only a gap that the changes made is said.
   const reads = shown ? readLevel(shown.creature) : null
   const gap = reads !== null && Number.isInteger(level) && reads !== level && reads - level !== readLevel(shown.base) - levelOf(shown.base)
@@ -195,7 +213,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
               </p>
             ))}
             <div className="sheet" aria-busy={waiting}>
-              <Guard block={block}>
+              <Guard block={block} message="This stat block can't be drawn. Switch off or delete the change that broke it.">
                 <CreatureStatBlock
                   data={{ ...block, name: creature.name }}
                   patches={patches}
@@ -284,38 +302,10 @@ export default function Creature({ id, titleActions, onChanged, onDeleted }) {
           onMove={(s, by) => history.run(act.move(s, by))}
           onRemove={(s) => history.run(act.remove(s))}
         />
+        <Sharing creature={creature} base={base} onShare={(author) => sharing(() => lab.share(id, author))} onStop={() => sharing(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
         <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>
     </div>
-  )
-}
-
-// A change made through the API can set any part of a creature to anything. If the
-// stat block can't be drawn, the changes beside it still work.
-class Guard extends Component {
-  state = {}
-  static getDerivedStateFromError = () => ({ broken: true })
-  componentDidUpdate(was) {
-    if (this.state.broken && was.block !== this.props.block) this.setState({ broken: false })
-  }
-  render() {
-    return this.state.broken ? <p role="alert">This stat block can't be drawn. Switch off or delete the change that broke it.</p> : this.props.children
-  }
-}
-
-// Saves on Enter or when you leave the field. A blank name goes back to the old one.
-function NameField({ name, onRename }) {
-  const [value, setValue] = useState(name)
-  const save = () => {
-    const to = value.trim()
-    if (!to) setValue(name)
-    else if (to !== name) onRename(to)
-  }
-  return (
-    <label className="name-field">
-      <span>Name</span>
-      <input value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
-    </label>
   )
 }
 

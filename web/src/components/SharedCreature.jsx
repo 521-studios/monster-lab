@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react'
+import { CreatureStatBlock, Markdown } from '@521studios/pfsrd2-display'
+import { lab } from '../api/lab.js'
+import { errorMessage } from '../api/errors.js'
+import Guard from './Guard.jsx'
+
+const maxReason = 500
+
+// A shared creature as anyone sees it, signed in or not.
+export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
+  const [creature, setCreature] = useState(null)
+  const [error, setError] = useState(null)
+  const [tries, setTries] = useState(0)
+
+  useEffect(() => {
+    let alive = true
+    setError(null)
+    lab.shared(id).then(
+      (c) => {
+        if (!alive) return
+        setCreature(c)
+        onName(c.name)
+      },
+      (e) => alive && setError(e),
+    )
+    return () => {
+      alive = false
+      onName(null)
+    }
+  }, [id, tries])
+
+  const more = <button type="button" onClick={onMore}>More creatures</button>
+  if (error) {
+    const gone = [401, 404].includes(error.status)
+    return (
+      <div className="alone">
+        <p className="error" role="alert">{gone ? "This creature isn't shared, or it doesn't exist." : `Couldn't open it: ${errorMessage(error)}`}</p>
+        {gone ? more : <button type="button" onClick={() => setTries(tries + 1)}>Try again</button>}
+      </div>
+    )
+  }
+  if (!creature) return <p className="mute alone">Loading…</p>
+
+  const { license } = creature.json || {}
+  return (
+    <div className="lab">
+      <div className="sheet-side">
+        {creature.hidden ? <p className="notice">A moderator has hidden this creature, so the community can't see it.</p> : null}
+        <div className="sheet">
+          <Guard block={creature.json} message="This stat block can't be drawn.">
+            <CreatureStatBlock data={creature.json} />
+          </Guard>
+        </div>
+        {license ? (
+          <details className="licence">
+            <summary>Licence and credits</summary>
+            <Guard block={license} message="The licence can't be drawn.">
+              <Licence section={license} />
+            </Guard>
+          </details>
+        ) : null}
+      </div>
+      <aside className="panel">
+        <p>
+          Shared with the community by <b>{creature.author_name}</b>
+        </p>
+        <div className="row">
+          {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}
+          {more}
+        </div>
+        {creature.mine ? null : <Report id={id} />}
+      </aside>
+    </div>
+  )
+}
+
+function Licence({ section }) {
+  return (
+    <>
+      <h3>{section.name}</h3>
+      <Markdown block text={section.text} />
+      {(section.sections || []).map((s, i) => <Licence key={i} section={s} />)}
+    </>
+  )
+}
+
+function Report({ id }) {
+  const [asking, setAsking] = useState(false)
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [sent, setSent] = useState(false)
+  const thanks = useRef(null)
+  useEffect(() => {
+    if (sent) thanks.current.focus() // the form is gone
+  }, [sent])
+
+  const send = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await lab.report(id, reason.trim())
+      setSent(true)
+    } catch (e) {
+      setError(`That wasn't sent: ${errorMessage(e)}`)
+    }
+    setBusy(false)
+  }
+  if (sent) return <p className="notice" ref={thanks} tabIndex={-1}>Thanks. A moderator will look at it.</p>
+  if (!asking) return <p><button type="button" onClick={() => setAsking(true)}>Report this creature</button></p>
+  return (
+    <form className="notice" onSubmit={send}>
+      <label htmlFor="reason">What's wrong with it?</label>
+      <textarea id="reason" autoFocus required rows={4} maxLength={maxReason} value={reason} aria-describedby="reason-count" onChange={(e) => setReason(e.target.value)} />
+      <p id="reason-count" className="mute">{reason.length} of {maxReason} characters</p>
+      <div className="row">
+        <button type="submit" className="primary" disabled={busy || !reason.trim()}>Send report</button>
+        <button type="button" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
+      </div>
+      {error ? <p className="error" role="alert">{error}</p> : null}
+    </form>
+  )
+}

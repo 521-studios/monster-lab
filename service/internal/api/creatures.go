@@ -95,6 +95,9 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 }
 
 func (h creatures) routes(r chi.Router) {
+	r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"sub": auth.Subject(r.Context()), "admin": auth.Admin(r.Context())})
+	})
 	r.Get("/api/ml/creatures", h.list)
 	r.Post("/api/ml/creatures", h.create)
 	r.Get("/api/ml/creatures/{id}", h.get)

@@ -163,6 +163,11 @@ func TestReportsAndHiding(t *testing.T) {
 	c.as("", "POST", p+"/reports", `{"reason":" rude "}`, 204)
 	c.as("bob", "POST", p+"/reports", fmt.Sprintf(`{"reason":%q}`, strings.Repeat("é", 500)), 204)
 
+	for who, want := range map[string]bool{"ann": false, "admin": true} {
+		if got := parse[struct{ Admin bool }](t, c.at(who, "GET", "/api/ml/me", "", 200)).Admin; got != want {
+			t.Fatalf("/me tells %s admin is %v", who, got)
+		}
+	}
 	// Moderating is for admins only.
 	report := list()[0].Reports[0]
 	for _, sub := range []string{"ann", "bob", ""} {

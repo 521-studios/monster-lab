@@ -37,14 +37,15 @@ h1, h2, h3 { font-family: 'Roboto Condensed', Roboto, sans-serif; line-height: 1
 h2 { font-size: 20px; }
 h3 { font-size: 17px; margin-top: 20px; }
 p { margin: 6px 0; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; min-height: 44px; padding: 0 14px; background: transparent; border: 1px solid currentColor; border-radius: 4px; }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--org); border-color: var(--org); color: #1d1206; font-weight: 700; }
 button.danger { background: #8f1010; border-color: #8f1010; color: #fff; }
 button.quiet { border: 0; padding: 0; text-decoration: underline; color: var(--muted); }
 :focus-visible { outline: 3px solid var(--change); outline-offset: 2px; }
-input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; padding: 0 10px; background: var(--sheet); border: 1px solid var(--muted); border-radius: 4px; }
+textarea { display: block; padding-block: 8px; resize: vertical; }
+textarea, input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; padding: 0 10px; background: var(--sheet); border: 1px solid var(--muted); border-radius: 4px; }
 .mute, small { color: var(--muted); font-size: 14px; }
 .error { color: var(--error); font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -61,6 +62,8 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 .title-bar > .menu { flex: 0 1 auto; }
 .title-bar .menu-trigger { max-width: 100%; }
 .title-bar .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h2.label { flex: 0 1 auto; }
+.mark { flex: none; margin: 0 auto 0 4px; padding-right: 10px; font-size: 14px; opacity: 0.85; }
 .title-bar .actions { display: flex; gap: 8px; }
 .title-bar .actions button { width: 44px; padding: 0; font-size: 20px; }
 .title-bar :focus-visible { outline-color: #8fc3ff; }
@@ -90,12 +93,31 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 .start { grid-column: 2 / -1; }
 .columns > .panel, .lab > .panel { position: sticky; top: calc(var(--top) + 12px); max-height: calc(100vh - var(--top) - 24px); overflow: auto; }
 
+/* Signed out there is no list of your creatures. */
+.columns.no-list { grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); }
+.alone { grid-column: 2 / -1; }
+.no-list .alone { grid-column: 1 / -1; }
+.home { padding: 20px max(16px, 1.5vw) 60px; }
+.home > p { max-width: 70ch; }
+.home .search-bar { margin-top: 20px; }
+
 .cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 28px; }
 .cards button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; width: 100%; min-height: 60px; padding: 8px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; align-content: center; }
 .cards button:hover { background: var(--panel); }
 .cards small { grid-column: 1 / -1; }
 .search-bar { position: sticky; top: var(--top); z-index: 10; padding: 8px 0; background: var(--bg); }
 .search-bar input { max-width: 40rem; }
+
+button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: left; text-decoration: underline; }
+.sharing { margin: 20px 0; }
+.sharing h3 { margin: 0 0 8px; }
+.licence { margin-top: 16px; font-size: 14px; overflow-wrap: anywhere; }
+.licence summary { min-height: 44px; padding-top: 10px; cursor: pointer; }
+.reports { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 24px; }
+.reports > li { background: var(--panel); padding: 16px; overflow-wrap: anywhere; }
+.reports h3 { margin: 0; }
+.report { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 8px 0; }
+.report button { flex: none; }
 
 .name-field { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-bottom: 12px; }
 .sheet { background: var(--sheet); padding: 18px 20px 22px; box-shadow: 0 1px 5px #0003; }
@@ -163,7 +185,7 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
 /* No room for the list: the title bar's menu does its job. */
 @media (max-width: 1199px) {
   .columns { grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); }
-  .start { grid-column: 1 / -1; }
+  .start, .alone { grid-column: 1 / -1; }
   .columns > nav { display: none; }
 }
 @media (max-width: 819px) {
@@ -173,7 +195,7 @@ input:not([type='checkbox'], [type='radio']) { width: 100%; min-height: 44px; pa
   .menu { position: static; }
   .menu-list, .menu-list.right { left: 0; right: 0; top: 100%; width: auto; }
   .menu-list a, .menu-list li > button { min-height: 48px; }
-  .columns { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 60px; }
+  .columns, .columns.no-list { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 60px; }
   .lab > .panel { position: static; max-height: none; order: -1; } /* else it sits below the whole stat block */
   .number { width: 100%; max-width: none; max-height: 58vh; inset: auto 0 0 0; border-width: 2px 0 0; border-color: var(--rule); }
   .number::backdrop { background: transparent; } /* the number stays in view above it */
