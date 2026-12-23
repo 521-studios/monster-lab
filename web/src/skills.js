@@ -18,9 +18,27 @@ export function skillAt(creature, target) {
 }
 
 const entry = (creature, skill) => (same(skill, 'perception') ? valueAt(creature, PERCEPTION) : skills(creature).find((s) => same(s.name, skill)))
-// Where the display library shows a skill's number, or null if the creature hasn't got it.
+// A step's patches ({ before, after, patches }), with its marks on skills where they are
+// on block: a skill added in order moves the ones after it, and patches go by position.
+export function skillMarks({ before, after, patches }, block) {
+  const at = (creature, id) => skills(creature).findIndex((s) => s.lab_id === id)
+  const operations = skills(after).flatMap((s) => {
+    const [was, i] = [skills(before)[at(before, s.lab_id)], at(block, s.lab_id)]
+    if (i < 0) return []
+    if (!was) return [{ op: 'add', path: `${SKILLS}/${i}`, value: s }]
+    return Object.keys(s).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(was[k])).map((k) => ({ op: 'replace', path: `${SKILLS}/${i}/${k}`, value: s[k] }))
+  })
+  const others = patches.applied_patches.map((g) => ({ ...g, operations: g.operations?.filter((o) => o.path !== SKILLS && !o.path?.startsWith(`${SKILLS}/`)) }))
+  return { ...patches, applied_patches: [...others, { change_category: 'skills', operations }] }
+}
+
+// The lab_id of the skill whose number is shown at path, or undefined.
+export const skillIdAt = (creature, path) => (path.startsWith(`${SKILLS}/`) ? valueAt(creature, path.replace(/value$/, 'lab_id')) : undefined)
+
+// Where the display library shows a skill's number, by its name or lab_id, or null if
+// the creature hasn't got it.
 export function skillPath(creature, skill) {
-  const i = creature ? skills(creature).findIndex((s) => same(s.name, skill)) : -1
+  const i = creature ? skills(creature).findIndex((s) => s.lab_id === skill || same(s.name, skill)) : -1
   return i < 0 ? null : `${SKILLS}/${i}/value`
 }
 export const numberOf = (creature, skill) => entry(creature, skill)?.value

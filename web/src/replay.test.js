@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { tag } from './engine.js'
 import { replay, stepLabel } from './replay.js'
 import { creatureUnder, numberAt, parts } from './numbers.js'
-import { numberOf, rankOf, skillAt, skillPath, toAdd } from './skills.js'
+import { numberOf, rankOf, skillAt, skillIdAt, skillMarks, skillPath, toAdd } from './skills.js'
 
 const base = { 'game-id': 'g', schema_version: '1.4', log: [] }
 const step = (n, on = true) => ({ kind: 'template', params: { game_id: n }, on })
@@ -126,6 +126,13 @@ test('adds a skill, and changes the rank of one it has', async () => {
   assert.equal(creatureUnder({ steps, rows }, steps), undefined) // one failed, so what's under it isn't sure
 
   assert.deepEqual(creature.stat_block.statistics.skills.map((x) => x.name), ['Arcana', 'Stealth']) // in order, as the books list them
+
+  // Arcana went in before Stealth: the marks are on the skills they were made to.
+  const marks = (i, on = creature) => skillMarks(rows[i], on).applied_patches.flatMap((g) => g.operations).map((o) => `${o.op} ${o.path.split('/skills/')[1]}`)
+  assert.deepEqual([marks(1), marks(2), marks(4)], [['add 1'], ['replace 1/value', 'replace 1/rank'], ['add 0']])
+  assert.deepEqual([marks(1, rows[1].after), marks(4, rows[2].after)], [['add 0'], []])
+  const id = skillIdAt(creature, '/stat_block/statistics/skills/1/value')
+  assert.deepEqual([skillPath(rows[2].after, id), skillIdAt(creature, '/stat_block/defense/ac/value')], ['/stat_block/statistics/skills/0/value', undefined])
 
   const names = (q) => toAdd(creature, q).map((s) => s.name)
   assert.equal(names('').length, 14)

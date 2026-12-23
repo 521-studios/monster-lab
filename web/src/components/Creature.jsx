@@ -8,7 +8,7 @@ import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
-import { rankOf, skillAt, skillPath } from '../skills.js'
+import { rankOf, skillAt, skillIdAt, skillMarks, skillPath } from '../skills.js'
 import { LEVEL, creatureUnder, diceOf, difference, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
 import Changes from './Changes.jsx'
 import NumberDialog from './NumberDialog.jsx'
@@ -29,7 +29,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(null) // 'template' or 'skill'
-  const [opened, setEditing] = useState(null) // the path of the number being changed, or { skill } for one just added
+  const [opened, setEditing] = useState(null) // the path of the number being changed, or { skill: its name or lab_id }: a skill's place can change
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
@@ -130,9 +130,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   // Choosing a step shows the creature just after it, with only its changes marked.
   const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
   const row = at >= 0 ? shown.rows[at] : null
-  const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: r.patches, template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const block = row?.after || shown?.creature
+  const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: skillMarks(r, block), template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
   const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? start)
@@ -250,7 +250,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                     return n ? `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change` : null
                   }}
                   editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
-                  onEdit={setEditing}
+                  onEdit={(path) => { const skill = skillIdAt(block, path); setEditing(skill ? { skill } : path) }}
                   editing={editing}
                 />
               </Guard>
