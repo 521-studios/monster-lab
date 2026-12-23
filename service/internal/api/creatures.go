@@ -106,7 +106,8 @@ func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
 }
 
-// sharedRoutes are the ones other apps call with their own sign-in. They only read.
+// sharedRoutes are the ones other apps call with their own sign-in, so nothing here
+// may change a creature. They can save what was worked out from it.
 func (h creatures) sharedRoutes(r chi.Router) {
 	r.Get("/api/ml/search", h.search)
 	r.Get("/api/ml/creatures/{id}/ref", h.ref)

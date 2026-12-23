@@ -2,15 +2,22 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/store"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/go-chi/chi/v5"
+	"github.com/lestrrat-go/jwx/v2/jwa"
+	"github.com/lestrrat-go/jwx/v2/jwk"
+	"github.com/lestrrat-go/jwx/v2/jwt"
 )
 
 func testRouter(t *testing.T) *chi.Mux {
@@ -47,6 +54,79 @@ func TestVerifierNeedsAudienceUnlessLocal(t *testing.T) {
 		t.Setenv("ENV", env)
 		if _, err := Verifier(context.Background()); (err == nil) != ok {
 			t.Errorf("ENV=%q: err = %v, want ok = %v", env, err, ok)
+		}
+	}
+}
+
+// Another app's sign-in gets into the routes that let it show creatures, and no
+// others: the rest would let it change or delete them.
+func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
+	secret, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, _ := jwk.FromRaw(secret)
+	_ = key.Set(jwk.KeyIDKey, "k")
+	_ = key.Set(jwk.AlgorithmKey, jwa.RS256)
+	public, _ := key.PublicKey()
+	keys := jwk.NewSet()
+	_ = keys.AddKey(public)
+	var issuer *httptest.Server
+	issuer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/keys" {
+			writeJSON(w, http.StatusOK, keys)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"issuer": issuer.URL, "jwks_uri": issuer.URL + "/keys"})
+	}))
+	defer issuer.Close()
+	token := func(aud string) string {
+		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Expiration(time.Now().Add(time.Hour)).Build()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256, key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	t.Setenv("ENV", "staging")
+	t.Setenv("OIDC_ISSUER", issuer.URL)
+	t.Setenv("OIDC_AUDIENCE", "lab-web")
+	open := map[string]bool{"GET /api/ml/healthz": true, "GET /api/ml/openapi.yaml": true}
+	shared := map[string]bool{"GET /api/ml/search": true, "GET /api/ml/creatures/{id}/ref": true}
+	for readers, let := range map[string]bool{"eb-web, rules-web": true, "": false, " , ": false} {
+		t.Setenv("OIDC_READ_AUDIENCES", readers)
+		v, err := Verifier(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		db := &fakeDynamo{rows: map[string]map[string]types.AttributeValue{}}
+		router := NewRouter(v, store.New(db, "lab"), nil)
+		seen := 0
+		_ = chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+			op := method + " " + route
+			if open[op] {
+				return nil
+			}
+			for aud, in := range map[string]bool{"lab-web": true, "eb-web": let && shared[op], "rules-web": let && shared[op], "evil-web": false} {
+				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route), strings.NewReader("{}"))
+				req.Header.Set("X-Access-Token", token(aud))
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				if got := rec.Code != http.StatusUnauthorized; got != in {
+					t.Errorf("readers %q: %s with a token for %s = %d", readers, op, aud, rec.Code)
+				}
+			}
+			if shared[op] {
+				seen++
+			}
+			return nil
+		})
+		if seen != len(shared) {
+			t.Errorf("only %d of the shared routes are served", seen)
 		}
 	}
 }

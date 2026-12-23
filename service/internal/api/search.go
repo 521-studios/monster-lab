@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"log/slog"
 	"math"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/store"
 )
 
 const (
@@ -47,12 +49,18 @@ func (h creatures) search(w http.ResponseWriter, r *http.Request) {
 	found := []lab.Summary{}
 	for _, s := range list {
 		if s.Behind { // saved before rows held the level: writing it again fills it in
-			c, err := h.store.Refresh(ctx, sub, s.ID, func(*lab.Creature) error { return nil })
-			if err != nil {
-				slog.Error("search: refreshing a list row", "creature", s.ID, "err", err)
+			c, err := h.store.Get(ctx, sub, s.ID)
+			if errors.Is(err, store.ErrNotFound) { // deleted just now
 				continue
 			}
+			if err != nil {
+				reply(w, 0, nil, err)
+				return
+			}
 			s = c.Summary()
+			if _, err := h.store.Refresh(ctx, sub, s.ID, func(*lab.Creature) error { return nil }); err != nil {
+				slog.Error("search: filling in a list row", "creature", s.ID, "err", err) // the next search tries again
+			}
 		}
 		if s.Base != nil && s.Level != nil && *s.Level >= low && *s.Level <= high && hasAll(strings.ToLower(s.Name), words) {
 			found = append(found, s)

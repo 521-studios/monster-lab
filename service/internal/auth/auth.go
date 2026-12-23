@@ -244,7 +244,8 @@ func hasScope(tok jwt.Token, want string) bool {
 func (v *Verifier) Middleware(next http.Handler) http.Handler { return v.middleware(next, nil) }
 
 // ReadMiddleware is Middleware that also takes the sign-in tokens of the apps in
-// ReadAudiences. They aren't scope-checked, so wrap only routes that read.
+// ReadAudiences. They aren't scope-checked, so wrap only routes
+// that change nothing of the user's.
 func (v *Verifier) ReadMiddleware(next http.Handler) http.Handler {
 	return v.middleware(next, v.readers)
 }

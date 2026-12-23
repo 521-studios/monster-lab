@@ -85,6 +85,10 @@ func TestSearch(t *testing.T) {
 	b, _ := json.Marshal(old)
 	row["payload"] = &types.AttributeValueMemberS{Value: string(b)}
 	delete(row, "block")
+	c.db.conflicts = 5 // it can't be saved, and is found all the same
+	if names, _, _ := c.search("ann", "level_max=3", 200); names != "Goblin" || c.db.conflicts != 0 || row["block"] != nil {
+		t.Fatalf("an old row that can't be saved: %q", names)
+	}
 	if names, _, _ := c.search("ann", "level_max=3", 200); names != "Goblin" {
 		t.Fatalf("an old row: %q", names)
 	}
