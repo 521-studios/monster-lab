@@ -16,7 +16,7 @@ function refused(step, error) {
 function effect(step, row) {
   if (!step.on) return 'off'
   if (!row) return '…'
-  if (row.error) return row.choices ? NEEDS : 'not applied'
+  if (row.error) return row.refused ? NEEDS : 'not applied'
   if (row.skipped) return 'not shown yet'
   if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
   const d = creatureLevel(row.after) - creatureLevel(row.before)
@@ -60,7 +60,7 @@ export default function Changes({ steps, rows, baseName, selected, choicesOf, on
               </button>
               {s.id === selected ? (
                 <div className="step-more">
-                  {rows?.[i]?.choices ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
+                  {rows?.[i]?.refused ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
                   <Choices step={s} list={choicesOf(s)} onAnswer={(change) => onEdit(s, change)} />
                   <div className="row">

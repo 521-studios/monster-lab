@@ -5,8 +5,8 @@
 // replay(base, steps, apply, cache) -> { creature, rows }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
-// refused only for the choices made in it has { error, choices }: what it asks for,
-// so they can be made again.
+// that only fails with the choices made in it has { error, choices, refused }: what it
+// asks for, so they can be made again, and whether the rules API said they're wrong.
 // A step that fails is left out and the rest still run. cache is a Map the caller
 // keeps, so a change at step n only runs from n.
 export async function replay(base, steps, apply, cache) {
@@ -30,8 +30,9 @@ export async function replay(base, steps, apply, cache) {
       key = `${key}|${JSON.stringify(s.params)}`
     } catch (error) {
       const { selections, ...params } = s.params
-      const plain = error.status === 400 && selections ? await run({ ...s, params }).catch(() => null) : null
-      rows.push(plain ? { error, choices: plain.patches.selections } : { error })
+      // 500: the rules API can break on an answer instead of refusing it.
+      const plain = [400, 500].includes(error.status) && selections ? await run({ ...s, params }).catch(() => null) : null
+      rows.push(plain ? { error, choices: plain.patches?.selections || [], refused: error.status === 400 } : { error })
     }
   }
   return { creature, rows }
