@@ -76,6 +76,7 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
+  const [makeError, setMakeError] = useState(null) // apart: a search that finishes later clears its own
 
   useEffect(() => {
     let alive = true
@@ -95,11 +96,11 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
 
   const make = async (key, call, failed) => {
     setBusy(key)
-    setError(null)
+    setMakeError(null)
     try {
       await call()
     } catch (e) {
-      setError(`${failed}: ${errorMessage(e)}`)
+      setMakeError(`${failed}: ${errorMessage(e)}`)
       setBusy(null)
     }
   }
@@ -111,6 +112,7 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
       <div className="search-bar">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
       </div>
+      {makeError ? <p className="error" role="alert">{makeError}</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {q.trim() ? null : (
         <>
