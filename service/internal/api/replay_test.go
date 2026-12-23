@@ -15,7 +15,7 @@ import (
 )
 
 // fakeRules is the rules API: applying a template adds a level and logs its id.
-// The template "no" is refused, and so is the base "gone". "broken" makes it fail,
+// "aura" also adds an item, and "copy" one with the same lab_id. The template "no" is refused, and so is the base "gone". "broken" makes it fail,
 // and "hopeless" always does.
 type fakeRules struct {
 	down  bool
@@ -45,13 +45,14 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Fprint(w, `{"name":"Odd","stat_block":{"creature_type":{"level":2},"offense":{"offensive_actions":5}}}`)
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17}}}}`)
+		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","extra":[],"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`)
 		return
 	}
 	var in struct {
 		Creature struct {
 			Name      string `json:"name"`
 			Log       string `json:"log"`
+			Extra     []any  `json:"extra"`
 			StatBlock struct {
 				Type struct {
 					Level int `json:"level"`
@@ -73,6 +74,12 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Creature.Log += in.Template
+	if in.Template == "aura" {
+		in.Creature.Extra = append(in.Creature.Extra, map[string]any{"name": "Fire Aura", "value": 1})
+	}
+	if in.Template == "copy" {
+		in.Creature.Extra = append(in.Creature.Extra, in.Creature.Extra[0])
+	}
 	in.Creature.StatBlock.Type.Level++
 	mw := multipart.NewWriter(w)
 	w.Header().Set("Content-Type", "multipart/mixed; boundary="+mw.Boundary())
@@ -140,8 +147,8 @@ func TestReplay(t *testing.T) {
 		t.Fatalf("%d calls to read and rename", c.rules.calls-n)
 	}
 
-	// Kinds that need the engine don't stop the rest.
-	c.do("POST", p+"/steps", bonus, 201).check(t, "done", "ab", 4, "applied failed applied failed")
+	// A kind that can't be applied yet doesn't stop the rest.
+	c.do("POST", p+"/steps", `{"kind":"training","params":{"skill":"stealth","rank":"expert"}}`, 201).check(t, "done", "ab", 4, "applied failed applied failed")
 }
 
 func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {
@@ -324,5 +331,124 @@ func TestReadLevelFails(t *testing.T) {
 	got := c.do("POST", "", `{"base":{"game_id":"odd","version":"1.4"}}`, 201)
 	if got.Replay != "done" || got.JSON == nil || got.Level == nil || got.ReadLevel != nil {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func numStep(kind, target, param string) string {
+	return `{"kind":"` + kind + `","params":{"target":"` + target + `",` + param + `}}`
+}
+
+// Bonus and set steps run in stack order with templates, on items named by lab_id.
+func TestEngineSteps(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	block := func() (b struct {
+		JSON struct {
+			Extra     []struct{ Value int }
+			StatBlock struct {
+				Defense struct {
+					AC        struct{ Value int }
+					Hitpoints []struct{ HP int }
+				}
+			} `json:"stat_block"`
+		}
+	}) {
+		t.Helper()
+		raw := c.as("ann", "GET", p, "", 200)
+		if strings.Contains(string(raw), "lab_id") {
+			t.Fatalf("lab_id in the finished block: %s", raw)
+		}
+		if err := json.Unmarshal(raw, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	c.do("POST", p+"/steps", numStep("bonus", "/stat_block/defense/ac/value", `"amount":2,"on":"value"`), 201)
+	c.do("POST", p+"/steps", numStep("set", "/stat_block/defense/hitpoints/@base.item.0/hp", `"value":33`), 201)
+	got := c.do("POST", p+"/steps", tmpl("aura"), 201)
+	got.check(t, "done", "aura", 3, "applied applied applied")
+	aura := got.Steps[2].ID
+	got = c.do("POST", p+"/steps", numStep("bonus", "/extra/@"+aura+".fire-aura.0/value", `"amount":4,"on":"value"`), 201)
+	got.check(t, "done", "aura", 3, "applied applied applied applied")
+	if b := block().JSON; b.StatBlock.Defense.AC.Value != 19 || b.StatBlock.Defense.Hitpoints[0].HP != 33 || b.Extra[0].Value != 5 {
+		t.Fatalf("block: %+v", b)
+	}
+
+	// The row keeps the lab_ids and says what changed.
+	var row struct {
+		Status  string
+		After   json.RawMessage
+		Patches struct {
+			Applied []struct {
+				Operations []struct {
+					Path  string
+					Value int
+				}
+			} `json:"applied_patches"`
+		}
+	}
+	if err := json.Unmarshal(c.as("ann", "GET", p+"/replay?until="+got.Steps[3].ID, "", 200), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.Status != "applied" || !strings.Contains(string(row.After), aura+".fire-aura.0") || len(row.Patches.Applied) != 1 ||
+		len(row.Patches.Applied[0].Operations) != 1 || row.Patches.Applied[0].Operations[0].Path != "/extra/0/value" || row.Patches.Applied[0].Operations[0].Value != 5 {
+		t.Fatalf("row: %+v", row)
+	}
+
+	// Without the template its item is gone, so the bonus on it waits for it to come back.
+	off := c.do("PATCH", p+"/steps/"+aura, `{"on":false}`, 200)
+	off.check(t, "done", "", 2, "applied applied off waiting")
+	if off.Results[3].Reason != "Fire aura: no longer on the creature" {
+		t.Fatalf("reason: %q", off.Results[3].Reason)
+	}
+	c.do("PATCH", p+"/steps/"+aura, `{"on":true}`, 200).check(t, "done", "aura", 3, "applied applied applied applied")
+}
+
+func TestEngineStepsThatCannotApply(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", numStep("bonus", "/name", `"amount":2,"on":"value"`), 201)
+	c.do("POST", p+"/steps", numStep("set", "/stat_block", `"value":"gone"`), 201)
+	c.do("POST", p+"/steps", numStep("set", "/stat_block/creature_type/level", `"value":2.5`), 201)
+	got := c.do("POST", p+"/steps", tmpl("a"), 201)
+	got.check(t, "done", "a", 3, "failed failed failed applied")
+	if got.Results[0].Reason != "/name is not a number" || got.Results[1].Reason != "it would leave no stat block" ||
+		got.Results[2].Reason != "the level must be a whole number" {
+		t.Fatalf("reasons: %+v", got.Results)
+	}
+}
+
+// A set can leave the block in a shape the engine can't work with. That fails the
+// steps it breaks, and only those.
+func TestStepTheEngineBreaksOn(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", numStep("set", "/stat_block/defense/hitpoints", `"value":[null]`), 201)
+	c.do("POST", p+"/steps", numStep("bonus", "/stat_block/defense/ac/value", `"amount":2,"on":"value"`), 201)
+	got := c.do("POST", p+"/steps", tmpl("a"), 201)
+	got.check(t, "done", "a", 3, "applied failed applied")
+	if got.Results[1].Reason != "the Lab had a problem with it" {
+		t.Fatalf("reasons: %+v", got.Results)
+	}
+}
+
+// A template that copies an item copies its lab_id. The copy gets its own, so a step
+// on it doesn't change the original.
+func TestCopiedItemGetsItsOwnID(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("aura"), 201)
+	copied := c.do("POST", p+"/steps", tmpl("copy"), 201).Steps[1].ID
+	c.do("POST", p+"/steps", numStep("bonus", "/extra/@"+copied+".fire-aura.0/value", `"amount":4,"on":"value"`), 201).
+		check(t, "done", "auracopy", 4, "applied applied applied")
+	var got struct {
+		JSON struct{ Extra []struct{ Value int } }
+	}
+	if err := json.Unmarshal(c.as("ann", "GET", p, "", 200), &got); err != nil {
+		t.Fatal(err)
+	}
+	if e := got.JSON.Extra; len(e) != 2 || e[0].Value != 1 || e[1].Value != 5 {
+		t.Fatalf("items: %+v", e)
 	}
 }

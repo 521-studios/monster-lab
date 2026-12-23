@@ -175,7 +175,7 @@ func (h creatures) row(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	row, done := h.replay.Row(ctx, &c, i)
 	if !done {
-		writeError(w, http.StatusServiceUnavailable, "pending", "the rules service couldn't be reached; try again")
+		writeError(w, http.StatusServiceUnavailable, "pending", "this couldn't be worked out just now; try again")
 		return
 	}
 	reply(w, http.StatusOK, row, nil)
