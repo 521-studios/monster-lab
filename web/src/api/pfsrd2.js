@@ -5,6 +5,8 @@ import { config } from '../config.js'
 
 const get = (path) => request('GET', `/api/pfsrd2${path}`)
 
+const items = new Map()
+
 export const pfsrd2 = {
   // A full entry. Ids can hold a colon, which the API only matches unencoded.
   entry: (gameId, version) =>
@@ -22,6 +24,24 @@ export const pfsrd2 = {
       const { text = '' } = await this.entry(game_id).catch(() => ({}))
       return { game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
     }))
+  },
+
+  // The first weapons that match q in one edition, nearest names first, each with its entry.
+  async weapons(q, edition) {
+    const results = (await get(`/search?${new URLSearchParams({ type: 'weapons', q, edition, limit: '100' })}`)).results || []
+    const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
+    const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
+    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version).catch((e) => ({ error: e })) })))
+    const failed = all.filter(({ item }) => item.error)
+    if (failed.length && failed.length === all.length) throw failed[0].item.error
+    return all.filter(({ item }) => item.stat_block?.offense?.weapon_modes?.length).slice(0, 8) // not ammunition
+  },
+
+  // A published item's entry, kept: the creature is worked out again at every change.
+  item(gameId, version) {
+    const key = `${gameId}@${version}`
+    if (!items.has(key)) items.set(key, this.entry(gameId, version).catch((e) => { items.delete(key); throw e }))
+    return items.get(key)
   },
 
   templates: (edition) => listTemplates({ get, edition }),

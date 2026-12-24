@@ -2,7 +2,9 @@
 // abilities. The display library names one by its position, and a list's end by "/-"; a
 // step names a list or an item by lab_id.
 import { targetAt, valueAt } from './numbers.js'
+import { ownStrike } from './strikes.js'
 
+const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
 const HP = '/stat_block/defense/hitpoints/\\d+'
 // [a list's path, what one of its items is called, the words on its plus]
 const LISTS = [
@@ -13,21 +15,22 @@ const LISTS = [
   [`${HP}/weaknesses`, 'weakness', 'Add a weakness'],
   ['/stat_block/interaction_abilities', 'ability', 'Add an ability'],
   ['/stat_block/defense/(?:automatic|reactive)_abilities', 'ability', 'Add an ability to the defenses'],
-  ['/stat_block/offense/offensive_actions', 'ability', 'Add an ability to the offense'],
+  [ACTIONS_LIST, 'ability', 'Add an ability to the offense'],
 ].map(([path, what, label]) => ({ re: new RegExp(`^${path}$`), what, label }))
 const ACTIONS = { attack: 'Strike', spells: 'spells', affliction: 'affliction' }
 
 const listOf = (path) => LISTS.find(({ re }) => re.test(path))
 
-// { list, what, label, section } for a list's end, or null.
+// { list, what, label, section } for a list's end, or null. The offense's ends in "/-/attack" for a Strike.
 export function endAt(creature, path) {
+  if (path === `${ACTIONS_LIST}/-/attack`) return { list: ACTIONS_LIST, what: 'Strike', label: 'Add a Strike', section: ACTIONS_LIST }
   const list = path.endsWith('/-') ? path.slice(0, -2) : null
   const found = list && listOf(list)
   return found ? { list, what: found.what, label: found.label, section: targetAt(creature, list) } : null
 }
 
-// { list, what, target, item, name } for an item, or null. An action's item is what it
-// holds: its attack, spells, or ability.
+// { list, entry, what, target, item, name } for an item, or null. An action's item is what
+// it holds: its attack, spells, or ability. entry is the whole action.
 export function itemAt(creature, path) {
   const [, list, i] = /^(.*)\/(\d+)(?:\/ability)?$/.exec(path) || []
   const found = list && listOf(list)
@@ -35,7 +38,7 @@ export function itemAt(creature, path) {
   if (!entry?.lab_id) return null
   const type = entry.offensive_action_type
   const item = (type && entry[type]) || entry
-  return { list, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name }
+  return { list, entry, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name }
 }
 
 // An item in words, after "Added" or "Removed": "fly Speed 20 feet", "weakness cold iron 5".
@@ -46,10 +49,11 @@ export function itemText(what, item) {
 }
 export const addedText = ({ section, item }) => {
   const what = LISTS.find(({ re }) => re.test(section.replace(/@[^/]+/g, '0')))?.what
+  if (item.attack) return itemText('Strike', item.attack)
   return what ? itemText(what, item) : item.name || 'an item'
 }
 
-const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' })
+export const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' })
 
 export const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']
 export const RARITIES = ['Uncommon', 'Rare', 'Unique']
@@ -117,5 +121,5 @@ export function abilityFields({ item }) {
   const a = item.ability || item
   return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '' }
 }
-// The step that added an item, if the GM wrote it here as an ability.
-export const writtenBy = (steps, found) => (found.what === 'ability' && steps.find((s) => s.kind === 'add' && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null
+// The step that added an ability or a Strike, if the GM wrote it here.
+export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null

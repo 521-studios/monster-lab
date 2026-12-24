@@ -125,7 +125,11 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			next := hash(key, s.Kind, s.ID, string(s.Params)) // its id is in the lab_ids it adds
 			before := doc
 			st, err := r.cached(next, func() (state, error) {
-				if s.Kind != "template" {
+				switch s.Kind {
+				case "template":
+				case "equip":
+					return r.equip(ctx, before, s)
+				default:
 					return apply(ctx, before, s)
 				}
 				credits, err := r.credits(ctx, s.Params)
@@ -198,6 +202,39 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 		}
 	}
 	return state{a.Creature, a.Patches}, nil
+}
+
+// equip applies a step that gives the creature a published item, and credits its book.
+func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
+	var params map[string]json.RawMessage
+	var from lab.Base
+	if err := errors.Join(json.Unmarshal(s.Params, &params), json.Unmarshal(s.Params, &from)); err != nil {
+		return state{}, err
+	}
+	item, err := r.cached(hash("item", from.GameID, from.Version), func() (state, error) {
+		d, err := r.rules.entry(ctx, from)
+		return state{creature: d}, err
+	})
+	if err != nil {
+		return state{}, err
+	}
+	params["item"] = item.creature
+	if s.Params, err = json.Marshal(params); err != nil {
+		return state{}, err
+	}
+	st, err := apply(ctx, doc, s)
+	if err != nil {
+		return state{}, err
+	}
+	credits, err := licenceOf(item.creature)
+	if err != nil {
+		return state{}, err
+	}
+	if st.creature, err = credit(st.creature, credits); err != nil {
+		return state{}, ours(ctx, err)
+	}
+	st.creature, err = engine.TagItems(ctx, st.creature, s.ID)
+	return st, ours(ctx, err)
 }
 
 // credits is the licence of a template step's template, which goes with the creature.

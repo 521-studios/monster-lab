@@ -152,6 +152,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .item-form { display: grid; gap: 10px; }
 .item-field { display: grid; gap: 4px; }
 .item-field :is(input, select, textarea) { width: 100%; }
+.item-field input[aria-invalid='true'] { border-color: var(--error); }
 .item-field textarea { padding: 8px; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--muted); resize: vertical; }
 .action-types { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .action-types label { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
@@ -163,6 +164,8 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .alignments [aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
 .picker .about { display: block; }
 .remove { margin-top: 12px; }
+:is(.own, .swap) { display: block; margin-top: 12px; }
+@media (pointer: coarse) { :is(.own, .swap, .remove) { min-height: 44px; } }
 
 .level-line { display: grid; gap: 6px; margin: 0 0 12px; }
 .level-line :is(b, .level-edit) { font: 700 40px/1 'Roboto Condensed', Roboto, sans-serif; }
@@ -205,6 +208,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
+@media (max-width: 819px) { .number .picker ul { max-height: 28vh; } } /* so that what is under it shows too */
 .picker li button { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0 4px; text-align: left; }
 .picker li button:hover { background: var(--hover); }
 

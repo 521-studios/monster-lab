@@ -1,18 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
-import { pfsrd2 } from '../api/pfsrd2.js'
-import { errorMessage } from '../api/errors.js'
 import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse } from '../numbers.js'
 import Popup, { dismiss } from './Popup.jsx'
+import { AddStrike } from './Strike.jsx'
+import { Field, Send, form, tidy, useSearch } from './form.jsx'
 
 const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
-const tidy = (s) => s.trim().replace(/\s+/g, ' ')
 
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it.
 export default function AddDialog({ end, creature, edition, settled, drafts, onAdd, onClose }) {
-  const Form = { trait: Trait, Speed, ability: Ability }[end.what] || Defense
+  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
       <Form end={end} creature={creature} edition={edition} settled={settled} drafts={drafts} onAdd={onAdd} />
@@ -46,24 +45,8 @@ export const AlignmentDialog = ({ creature, settled, onAdd, onClose }) => (
 // Waits until creature is settled, as what it has decides what a new trait replaces.
 function Trait({ end, creature, edition, settled, onAdd }) {
   const [q, setQ] = useState('')
-  const [found, setFound] = useState({ q: '', rows: [] })
-  const [error, setError] = useState(null)
   const text = tidy(q)
-  useEffect(() => {
-    setError(null)
-    if (!text) return
-    let alive = true
-    const timer = setTimeout(() => {
-      pfsrd2.traits(text, edition).then(
-        (rows) => alive && setFound({ q: text, rows }),
-        (e) => alive && setError(`Couldn't search the traits: ${errorMessage(e)}. You can still type your own.`),
-      )
-    }, 250)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [text, edition])
+  const { found, error } = useSearch('traits', text, edition)
   const pick = (trait) => onAdd(traitStep(creature, end.section, traitItem(trait)))
   const lacking = (names) => names.filter((name) => !hasTrait(creature, name))
   const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name) && !(edition === 'remastered' && isAlignment(t.name))) : []
@@ -99,10 +82,6 @@ function Trait({ end, creature, edition, settled, onAdd }) {
     </div>
   )
 }
-
-const Field = ({ label, hint, children }) => <label className="item-field"><span>{label}{hint ? <small className="mute"> {hint}</small> : null}</span>{children}</label>
-const Send = ({ children, disabled }) => <button type="submit" className="primary" disabled={disabled}>{children}</button>
-const form = (send) => ({ className: 'item-form', autoComplete: 'off', onSubmit: (e) => { e.preventDefault(); send() } })
 
 function Speed({ end, onAdd }) {
   const [type, setType] = useState('walk')

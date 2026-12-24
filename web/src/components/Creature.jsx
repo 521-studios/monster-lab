@@ -9,6 +9,7 @@ import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
+import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
@@ -42,7 +43,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
-  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'last', 'end', or the id of the step that made the item }
+  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item }
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
   replayed.current = shown
@@ -112,7 +113,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   useEffect(() => {
     if (!creature || (creature.base && !base)) return
     let alive = true
-    replay(base, creature.steps, pfsrd2.applyTemplate, cache.current).then((r) => alive && setShown({ ...r, steps: creature.steps }))
+    replay(base, creature.steps, pfsrd2.applyTemplate, cache.current, (id, version) => pfsrd2.item(id, version)).then((r) => alive && setShown({ ...r, steps: creature.steps }))
     return () => {
       alive = false
     }
@@ -134,7 +135,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     const { list, i } = next.current
     next.current = null
     const items = valueAt(shown.creature, list) || []
-    const at = i === 'end' ? '-' : i === 'last' ? items.length - 1 : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${i}.`)) : i
+    const made = i === 'new' ? shown.steps.at(-1)?.id : i
+    const at = i === 'end' ? '-' : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${made}.`)) : i
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
@@ -200,9 +202,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   }
   const add = (step, undo) => {
     const { target } = step.params
-    const list = target ? '/stat_block/creature_type/traits' : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    const list = target ? '/stat_block/creature_type/traits' : step.kind === 'equip' ? ACTIONS : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
-    next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'last' }
+    next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new' }
     save(orElse(act.add(step), undo))
   }
   const rewrite = (step, params, undo) => {
@@ -213,7 +215,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const remove = () => {
     closed()
     next.current = { list: found.list, i: 'end' }
-    save(act.drop(removeParams(found)))
+    const by = (x) => x?.lab_id?.split('.')[0]
+    save(act.drop(removeParams(found), valueAt(block, found.list).filter((x) => by(x) === by(found.entry)).length === 1))
   }
 
   const skill = number ? skillAt(block, number.target) : null
@@ -307,7 +310,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
-            {scratch ? <p className="mute">Spells and more Strikes can't be added yet.</p> : null}
+            {scratch ? <p className="mute">Spells can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
@@ -335,6 +338,10 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 key={found.target}
                 found={found}
                 step={writtenBy(creature.steps, found)}
+                creature={block}
+                edition={edition}
+                settled={settled}
+                onSwap={add}
                 drafts={drafts.current}
                 onEdit={rewrite}
                 onRemove={() => remove()}

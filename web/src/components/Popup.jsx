@@ -61,8 +61,9 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
       if (!at || !el.popover) return
       const { width, height } = el.getBoundingClientRect()
       const below = at.bottom + 8
+      const bar = document.querySelector('.top').getBoundingClientRect().bottom // a tall box covers its button before the title bar
       el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
-      el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(8, at.top - height - 8)}px`
+      el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(bar + 8, at.top - height - 8)}px`
     }
     const grown = new ResizeObserver(place) // as search results arrive; it also runs at once
     grown.observe(root.current)

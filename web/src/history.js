@@ -88,13 +88,14 @@ export function actions(api, id, latest) {
         undo: () => api.addStep(id, was),
       }
     },
-    // Takes an item off. If adding it was the last change, that change goes instead.
-    drop(params) {
+    // Takes an item off. If adding it was the last change, that change goes instead. alone:
+    // it's all that change added to its list, so a weapon goes from the gear too.
+    drop(params, alone = true) {
       let action
       return {
         do: () => {
           const last = latest().steps.at(-1)
-          const mine = last?.kind === 'add' && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const mine = (last?.kind === 'add' || (last?.kind === 'equip' && !last.params.replaces && alone)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind: 'remove', params })
           return action.do()
         },

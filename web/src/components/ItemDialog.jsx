@@ -1,19 +1,27 @@
 import { Markdown } from '@521studios/pfsrd2-display'
+import { useState } from 'react'
+import { swappable } from '../strikes.js'
 import { AbilityForm } from './AddDialog.jsx'
 import Popup from './Popup.jsx'
+import { StrikeForm, WeaponSearch } from './Strike.jsx'
 
 export const Remove = ({ onRemove }) => <button type="button" className="quiet remove" onClick={onRemove}>Remove</button>
 
 // One thing on the stat block that isn't a number. found is items.js's itemAt. step is the
-// one that added it, if the GM wrote it here, so its words can be changed.
-export default function ItemDialog({ found, step, drafts, onEdit, onRemove, onClose }) {
-  const { item, name, what } = found
+// one that added it, if the GM wrote it here, so its words can be changed. onSwap(step) puts
+// another weapon in a Strike's place.
+export default function ItemDialog({ found, step, creature, edition, settled, drafts, onEdit, onSwap, onRemove, onClose }) {
+  const { item, name, what, entry } = found
+  const [q, setQ] = useState(null) // the weapon to swap it for, as typed
+  const Form = what === 'Strike' ? StrikeForm : AbilityForm
   const rules = item.universal_monster_ability
   const title = name[0].toUpperCase() + name.slice(1)
   return (
     <Popup name={what === 'Strike' ? `${title} Strike` : title} onClose={onClose}>
-      {step ? <AbilityForm section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }, undo) => onEdit(step, params, undo)} /> : null}
+      {q !== null ? <div className="picker"><WeaponSearch creature={creature} edition={edition} settled={settled} replaces={entry} q={q} onType={setQ} onAdd={onSwap} /></div> : null}
+      {step && q === null ? <Form creature={creature} section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }, undo) => onEdit(step, params, undo)} /> : null}
       {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
+      {what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       <Remove onRemove={onRemove} />
     </Popup>
   )

@@ -57,6 +57,10 @@ func (r *Rules) Licence(ctx context.Context, b lab.Base) (json.RawMessage, error
 	if err != nil {
 		return nil, err
 	}
+	return licenceOf(doc)
+}
+
+func licenceOf(doc json.RawMessage) (json.RawMessage, error) {
 	var e struct {
 		License json.RawMessage `json:"license"`
 	}

@@ -173,8 +173,8 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" }) {
-		return invalid("the edition can't change while a template is on the creature: templates belong to one edition")
+	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" || s.Kind == "equip" }) {
+		return invalid("the edition can't change while a template or a published item is on the creature: each belongs to one edition")
 	}
 	to := i
 	if e.Index != nil {
@@ -249,6 +249,9 @@ func (s *Step) validate() error {
 		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
 	case "add":
 		ok, need = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item"), "section and item (an object)"
+	case "equip":
+		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["replaces"] == nil || filled[string](p, "replaces"))
+		need = "game_id, version, name, and replaces (if sent) as a Strike's lab_id"
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
