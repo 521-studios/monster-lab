@@ -5,6 +5,7 @@ import { parse, valueAt } from '../numbers.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { GearSearch } from './Gear.jsx'
 import { AddLanguage, AddSense } from './Senses.jsx'
+import { AddSpell, AddSpells } from './Spells.jsx'
 import { AddStrike } from './Strike.jsx'
 import { Editions, Field, OtherEdition, Picks, Send, form, tidy, useSearch } from './form.jsx'
 
@@ -13,7 +14,7 @@ const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death eff
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it. more is for the
 // form: what a search starts with, and where else it can send the GM.
 export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onClose, ...more }) {
-  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, item: GearSearch, sense: AddSense, language: AddLanguage }[end.what] || Defense
+  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
       <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
