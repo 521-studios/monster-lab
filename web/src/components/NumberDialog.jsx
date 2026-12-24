@@ -22,6 +22,7 @@ export default function NumberDialog({ number, creature, base, from, steps, rows
   }
   const typed = text === null ? now : read(text)
   const save = () => {
+    if (!timer.current) return // nothing typed since the last save, which can land as the box closes
     clearTimeout(timer.current)
     timer.current = null
     const from = sent.get(number.target) ?? number.value // not now: a save may have come since
