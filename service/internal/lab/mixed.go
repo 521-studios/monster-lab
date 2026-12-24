@@ -9,8 +9,8 @@ import (
 // A creature may mix remastered (ORC) and legacy (OGL) content, but then only its owner
 // may have it (521-architect monster-lab.md §5; Devon, 2026-12-24).
 var (
-	ErrMixed    = errors.New("this creature mixes remastered (ORC) and legacy (OGL) content, so it can't be shared")
-	ErrWouldMix = errors.New("this creature is shared, and that would mix remastered (ORC) and legacy (OGL) content in it: stop sharing it first")
+	ErrMixed    = errors.New("this creature mixes Remastered (ORC) and Legacy (OGL) content, so it can't be shared")
+	ErrWouldMix = errors.New("this creature is shared, and that would mix Remastered (ORC) and Legacy (OGL) content in it: stop sharing it first")
 	ErrUnsure   = errors.New("what this creature's licence would be couldn't be worked out just now, so it can't be shared yet: try again")
 )
 

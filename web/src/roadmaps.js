@@ -8,7 +8,7 @@ export const ROAD_MAPS = [
   ['magical_striker', 'Magical striker', 'High attack and damage, with moderate spells'],
   ['spellcaster', 'Spellcaster', 'High spell DC and Will; low Hit Points and attack'],
 ]
-export const EDITIONS = [['remastered', 'Remastered (ORC)'], ['legacy', 'Legacy (OGL)']]
+export const EDITIONS = { remastered: 'Remastered', legacy: 'Legacy' }
 // The edition of a creature built from scratch, by its steps.
 export const editionOf = (steps) => steps[0]?.params.edition ?? 'remastered'
 export const newName = (key) => `New ${roadMapName(key).toLowerCase()}`

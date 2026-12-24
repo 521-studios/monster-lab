@@ -4,17 +4,17 @@ import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignm
 import { parse } from '../numbers.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { AddStrike } from './Strike.jsx'
-import { Field, Send, form, tidy, useSearch } from './form.jsx'
+import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
 
 const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
 
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it.
-export default function AddDialog({ end, creature, edition, settled, drafts, onAdd, onClose }) {
+export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onClose }) {
   const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
-      <Form end={end} creature={creature} edition={edition} settled={settled} drafts={drafts} onAdd={onAdd} />
+      <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} />
     </Popup>
   )
 }
@@ -42,32 +42,35 @@ export const AlignmentDialog = ({ creature, settled, onAdd, onClose }) => (
   <Popup name="Alignment" onClose={onClose}><Alignments creature={creature} settled={settled} onAdd={onAdd} /></Popup>
 )
 
-// Waits until creature is settled, as what it has decides what a new trait replaces.
+// Waits until creature is settled, as what it has decides what a new trait replaces. A shared
+// creature can take the other edition's traits: only the name goes on it, not a book's text.
 function Trait({ end, creature, edition, settled, onAdd }) {
   const [q, setQ] = useState('')
   const text = tidy(q)
-  const { found, error } = useSearch('traits', text, edition)
-  const pick = (trait) => onAdd(traitStep(creature, end.section, traitItem(trait)))
+  const [from, setFrom] = useState(edition)
+  const { found, error } = useSearch('traits', text, from)
+  const pick = (trait) => onAdd(traitStep(creature, end.section, traitItem(trait, edition)))
   const lacking = (names) => names.filter((name) => !hasTrait(creature, name))
-  const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name) && !(edition === 'remastered' && isAlignment(t.name))) : []
+  const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name) && !(from === 'remastered' && isAlignment(t.name))) : []
   const same = (name) => name.toLowerCase() === text.toLowerCase()
   const fixed = [...SIZES, ...RARITIES, ...(edition === 'legacy' ? ['Lawful', 'Chaotic', 'Good', 'Evil', 'Neutral'] : [])]
   const own = fixed.find(same) || text
   return (
     <div className="picker">
       <input type="search" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} placeholder="Find a trait, or type your own" aria-label="Find a trait, or type your own" />
+      <Editions own={edition} value={from} onChange={setFrom} />
       {error ? <p className="error" role="alert">{error}</p> : null}
       {text ? (
         <ul>
           {rows.map((t) => (
             <li key={t.game_id}>
               <button type="button" disabled={!settled} onClick={() => pick(t)}>
-                <b>{t.name}</b> <small className="about">{t.about}</small>
+                <b>{t.name}</b> <OtherEdition own={edition} value={from} /> <small className="about">{t.about}</small>
               </button>
             </li>
           ))}
           {hasTrait(creature, text) ? <li><p>It already has “{text}”.</p></li> : found.q === text && rows.some((t) => same(t.name)) ? null : (
-            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own, edition })}>Add “{own}”</button></li>
+            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own })}>Add “{own}”</button></li>
           )}
         </ul>
       ) : (

@@ -162,6 +162,13 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .alignments button { min-width: 0; min-height: 44px; padding-inline: 4px; }
 .alignments button:last-child { grid-column: 1 / -1; }
 .alignments [aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
+/* One control with two halves. */
+.editions { display: flex; margin: 8px 0; }
+.editions button { flex: 1; padding-inline: 4px; border-color: var(--muted); border-radius: 4px 0 0 4px; }
+.editions button + button { border-left: 0; border-radius: 0 4px 4px 0; }
+.editions [aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
+.mixing { margin: 0; padding-left: 20px; }
+@media (pointer: coarse) { :is(.mixing, .editions + p) button.link { min-height: 44px; } }
 .picker .about { display: block; }
 .remove { margin-top: 12px; }
 :is(.own, .swap) { display: block; margin-top: 12px; }

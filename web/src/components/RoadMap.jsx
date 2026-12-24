@@ -3,8 +3,7 @@ import { EDITIONS, ROAD_MAPS, roadMapName } from '../roadmaps.js'
 
 // What a creature built from scratch starts from. Each choice saves as it's made. onEdit
 // runs its function later.
-// locked: a template or a published weapon is on the creature, and each belongs to one edition.
-export default function RoadMap({ params, locked, onEdit }) {
+export default function RoadMap({ params, onEdit }) {
   const [shown, setShown] = useState(params) // what was picked, until it's saved
   useEffect(() => setShown(params), [params])
   const { road_map: map, toughness } = shown
@@ -34,12 +33,12 @@ export default function RoadMap({ params, locked, onEdit }) {
       </label>
       <label className="field">
         Edition
-        <select value={shown.edition ?? 'remastered'} disabled={locked} aria-describedby="edition-note" onChange={pick('edition')}>
-          {EDITIONS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+        <select value={shown.edition ?? 'remastered'} aria-describedby="edition-note" onChange={pick('edition')}>
+          {Object.entries(EDITIONS).map(([k, name]) => <option key={k} value={k}>{name} ({k === 'legacy' ? 'OGL' : 'ORC'})</option>)}
         </select>
       </label>
       <p id="edition-note" className="mute">
-        {locked ? 'Delete its templates and published weapons to change the edition: each belongs to one.' : 'It decides which templates and weapons you can add, and the licence if you share.'}
+        It decides the licence, and which edition a search looks in first. Mixing the two keeps the creature private.
       </p>
     </>
   )
