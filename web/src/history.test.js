@@ -287,4 +287,6 @@ test('taking off an item drops the change that just added it, or adds one', asyn
     assert.equal(steps().length, left)
     while (steps().length > 2) await h.undo()
   }
+  await h.run(act.drop({ target: '/list/@base.chain.0' }, true, 'unequip'))
+  assert.equal(steps().at(-1).kind, 'unequip')
 })

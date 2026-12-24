@@ -9,6 +9,7 @@ import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
+import { GEAR, takeOff } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
@@ -212,7 +213,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   }
   const add = (step, undo) => {
     const { target } = step.params
-    const list = target ? '/stat_block/creature_type/traits' : step.kind === 'equip' ? ACTIONS : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    const list = target ? '/stat_block/creature_type/traits' : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new' }
     save(orElse(act.add(step), undo))
@@ -221,6 +222,18 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     closed()
     next.current = { list: found.list.replace(/[^/]+$/, params.section.split('/').at(-1)), i: step.id }
     save(orElse(act.edit(step, (was) => ({ ...params, ...(was.from ? { from: was.from } : {}) })), undo))
+  }
+  // Opens another box from the one that's open.
+  const goTo = (path, more) => {
+    closed()
+    document.querySelector(`.sheet [data-edit="${path}"]`)?.scrollIntoView({ block: 'center' })
+    setEditing({ target: targetAt(block, path), ...more })
+  }
+  const toAC = () => goTo('/stat_block/defense/ac/value')
+  const unequip = (worn) => {
+    closed()
+    next.current = { list: GEAR, i: 'end' }
+    save(act.drop(takeOff(worn), true, 'unequip'))
   }
   const remove = () => {
     closed()
@@ -342,7 +355,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             ) : finished && editing === ALIGNMENT ? (
               <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : end ? (
-              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : found ? (
               <ItemDialog
                 key={found.target}
@@ -355,6 +368,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onSwap={add}
                 drafts={drafts.current}
                 onEdit={rewrite}
+                onTakeOff={unequip}
+                onAC={toAC}
                 onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
               />

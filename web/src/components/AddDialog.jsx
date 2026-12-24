@@ -3,17 +3,19 @@ import { Action } from '@521studios/pfsrd2-display'
 import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse, valueAt } from '../numbers.js'
 import Popup, { dismiss } from './Popup.jsx'
+import { GearSearch } from './Gear.jsx'
 import { AddStrike } from './Strike.jsx'
 import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
 
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
 
-// Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it.
-export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onClose }) {
-  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike }[end.what] || Defense
+// Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it. more is for the
+// form: what a search starts with, and where else it can send the GM.
+export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onClose, ...more }) {
+  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, item: GearSearch }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
-      <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} />
+      <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
     </Popup>
   )
 }

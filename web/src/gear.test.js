@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { tag } from './engine.js'
+import { gearStep, plainItem, previewGear, sameItem, takeOff, wornBy } from './gear.js'
+import { endAt, itemAt } from './items.js'
+import { replay, stepLabel } from './replay.js'
+
+const link = (name, aonid, obj) => ({ name, links: [{ name, aonid, 'game-obj': obj, type: 'link' }] })
+const raw = {
+  name: 'Guard', 'game-id': 'g', schema_version: '1.4', edition: 'remastered',
+  stat_block: {
+    creature_type: { level: 2, traits: [] },
+    statistics: { str: 1, dex: 3, skills: [{ name: 'Acrobatics', value: 8 }, { name: 'Religion', value: 5 }, { name: 'Stealth', value: 9 }] },
+    defense: { ac: { value: 18 }, saves: { fort: { value: 8 }, ref: { value: 9 }, will: { value: 5 } } },
+    gear: [link('longsword', 1, 'Weapons'), link('+1 resilient studded leather', 5, 'Armor'), { name: 'rope' }],
+    offense: { speed: { movement: [{ name: '25 feet', movement_type: 'walk', value: 25 }] }, offensive_actions: [] },
+  },
+}
+const creature = tag(raw, 'base')
+const armor = (name, aonid, bonus, cap, more = {}) => ({ name, aonid, 'game-obj': 'Armor', stat_block: { defense: { ac_bonus: { bonus_type: 'armor', bonus_value: bonus }, dex_cap: { bonus_cap: cap }, ...more } } })
+const items = {
+  leather: armor('Studded Leather Armor', 5, 2, 3),
+  chain: armor('Chain Mail', 6, 4, 1, { check_penalty: { bonus_value: -2 }, speed_penalty: { bonus_value: -5 } }),
+  steel: { name: 'Steel Shield', aonid: 3, 'game-obj': 'Shields', stat_block: { subtype: 'shield', defense: { ac_bonus: { bonus_type: 'shield', bonus_value: 2 }, hitpoints: { hardness: 5, hp: 20, break_threshold: 10 } } } },
+}
+const row = (id) => ({ game_id: id, version: '1.0', name: items[id].name, item: items[id] })
+const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async (id) => items[id])
+const gear = (c) => c.stat_block.gear.map((g) => g.name)
+const old = { entry: creature.stat_block.gear[1], row: row('leather') }
+
+test('armor says what it would change, taking the place of what is worn', () => {
+  assert.deepEqual(wornBy(creature).map((w) => [w.entry.name, w.slot]), [['+1 resilient studded leather', 'armor']])
+  assert.deepEqual(previewGear(creature, row('chain'), old), { text: 'AC 18 → 17, Fortitude, Reflex and Will −1, Speed 25 → 20 feet, Acrobatics and Stealth −2' })
+  assert.deepEqual(previewGear(creature, row('steel')), { text: 'AC 18 (20 with shield raised), Hardness 5, HP 20, BT 10, adds Shield Block' })
+  assert.equal(previewGear(creature, row('chain'), { entry: { ...old.entry, name: 'chain mail' }, row: row('chain') }).refused, 'It has this already')
+  assert.match(previewGear(creature, { ...row('leather'), item: { ...items.leather, stat_block: {} } }).refused, /is not a weapon, armor or a shield/)
+})
+
+test('armor swaps in one change, and comes off with its numbers', async () => {
+  const swap = gearStep(row('chain'), old)
+  assert.equal(stepLabel(swap), 'Swapped +1 resilient studded leather for chain mail')
+  const { creature: c } = await run(swap)
+  assert.deepEqual([c.stat_block.defense.ac.value, gear(c)], [17, ['longsword', 'chain mail', 'rope']])
+  const off = { kind: 'unequip', params: takeOff({ entry: c.stat_block.gear[1], row: row('chain') }) }
+  const { creature: bare, rows } = await run(swap, off)
+  assert.ok(rows[1].after, rows[1].error?.message)
+  assert.deepEqual([bare.stat_block.defense.ac.value, bare.stat_block.offense.speed.movement[0].value, gear(bare)], [15, 25, ['longsword', 'rope']])
+  assert.equal(stepLabel(off), 'Removed chain mail')
+  assert.equal(stepLabel(gearStep(row('steel'))), 'Added steel shield')
+})
+
+test('armor, shields and what the GM added can be opened; other gear not yet', async () => {
+  const { creature: c } = await run(plainItem('silver key'))
+  assert.deepEqual(c.stat_block.gear.map((_, i) => itemAt(c, `/stat_block/gear/${i}`)?.name ?? null), [null, '+1 resilient studded leather', null, 'silver key'])
+  assert.equal(endAt(c, '/stat_block/gear/-').label, 'Add an item')
+  assert.equal(stepLabel(plainItem('silver key')), 'Added silver key')
+})
+
+test('a link to armor counts only if the names agree', () => {
+  const agree = (name, item) => sameItem(link(name, 1, 'Armor'), { name: item })
+  assert.deepEqual([agree('+1 hide armor', 'Hide Armor'), agree('studded leather', 'Studded Leather Armor'), agree('+1 invisibility studded leather', 'Studded Leather Armor'), agree('religious symbol', 'Gi')], [true, true, true, false])
+})

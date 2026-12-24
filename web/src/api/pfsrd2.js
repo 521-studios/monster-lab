@@ -37,6 +37,27 @@ export const pfsrd2 = {
     return all.filter(({ item }) => item.stat_block?.offense?.weapon_modes?.length).slice(0, 8) // not ammunition
   },
 
+  // The first armor and shields that match q in one edition, nearest names first, each with
+  // its entry; and the name of a weapon that starts with q, if nothing else does.
+  async gear(q, edition) {
+    const find = async (type, limit) => (await get(`/search?${new URLSearchParams({ type, q, edition, limit })}`)).results || []
+    const [armor, shields, weapons] = await Promise.all([find('armor', '50'), find('shields', '50'), find('weapons', '100')])
+    const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
+    const near = (rows) => rows.sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name))
+    const rows = near([...armor, ...shields]).slice(0, 8)
+    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version) })))
+    const [weapon] = near(weapons)
+    return { gear: all, weapon: weapon && at(weapon) === 0 && !(rows[0] && at(rows[0]) === 0) ? weapon.name : null }
+  },
+
+  // The published entry that a stat block's link means, as a row with its item, or null.
+  async linked({ 'game-obj': type, aonid }) {
+    const { entry } = await get(`/entries/by-aonid/${encodeURIComponent(type)}/${aonid}`).catch((e) => { if (e.status === 404) return {}; throw e })
+    if (!entry) return null
+    const { game_id, name, current_schema_version: version } = entry
+    return { game_id, name, version, item: await this.item(game_id, version) }
+  },
+
   // A published item's entry, kept: the creature is worked out again at every change.
   item(gameId, version) {
     const key = `${gameId}@${version}`

@@ -1,0 +1,73 @@
+// Armor and shields on a creature: what wearing one would change, as the engine works it
+// out, and the steps that put one on, swap it or take it off.
+import { apply } from './engine.js'
+import { part } from './items.js'
+import { shown, valueAt } from './numbers.js'
+
+export const GEAR = '/stat_block/gear'
+const lower = (s) => s.toLowerCase()
+const KINDS = { Armor: 'armor', Shields: 'shield' }
+const linkOf = (entry) => entry.links?.find((l) => KINDS[l['game-obj']])
+// 'armor', 'shield' or null, by the published entry that a gear entry links to.
+export const slotOf = (entry) => KINDS[linkOf(entry)?.['game-obj']] ?? null
+export const kindOf = (item) => KINDS[item['game-obj']] ?? null
+
+// Some religious symbols and poisons link to a suit of armor by mistake (bd 2cez), so the
+// names must agree. A printed one can be short ("studded leather") and name its runes.
+const words = (s) => lower(s).replace(/^(\+\d+|greater|major|resilient|\s)+/, '').replace(/ armor$/, '')
+export const sameItem = (entry, item) => [entry.name, linkOf(entry)?.name || ''].some((n) => n && (words(n).endsWith(words(item.name)) || words(item.name).endsWith(words(n))))
+
+// The armor or shield a creature has: { entry: on its gear, link: to the published one }[].
+export const wornBy = (creature) => (valueAt(creature, GEAR) || []).filter((e) => e.lab_id && slotOf(e)).map((entry) => ({ entry, slot: slotOf(entry), link: linkOf(entry) }))
+
+// Whether the GM can do anything with a gear entry: not yet with a weapon, or with what the
+// creature came with.
+export const editable = (entry) => Boolean(slotOf(entry)) || (!entry.lab_id.startsWith('base.') && !entry.links?.some((l) => l['game-obj'] === 'Weapons'))
+
+const ref = ({ game_id, version, name }) => ({ game_id, version, name })
+// row is a published one, as api/pfsrd2.js finds it. old, if it takes one's place, is
+// { entry, row }.
+export const gearStep = (row, old) => ({
+  kind: 'equip',
+  params: { ...ref(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: ref(old.row), was: old.entry.name } : {}) },
+})
+export const takeOff = ({ entry, row }) => ({ target: `${GEAR}/@${entry.lab_id}`, ...ref(row), name: entry.name })
+export const plainItem = (name) => ({ kind: 'add', params: { section: GEAR, item: part('item', { name }) } })
+export const gearLabel = ({ name, was }) => (was ? `Swapped ${was} for ${lower(name)}` : `Added ${lower(name)}`)
+
+const list = (names) => new Intl.ListFormat('en-GB').format(names)
+const RAISED = / with shield raised$/
+const raised = (c) => valueAt(c, '/stat_block/defense/ac/modifiers')?.find((m) => RAISED.test(m.name))?.name
+const block = (c) => (valueAt(c, '/stat_block/defense/reactive_abilities') || []).some((a) => lower(a.name) === 'shield block')
+
+// What changes from one creature to another, in the order the stat block has it.
+export function changes(a, b) {
+  const moved = (path, name, sign, unit = '') => {
+    const [was, now] = [valueAt(a, path), valueAt(b, path)]
+    return was === now || typeof now !== 'number' ? [] : [{ name, was, now, text: `${name} ${shown(was, sign)} → ${shown(now, sign)}${unit}`, by: now - was, unit }]
+  }
+  // Those that move by the same amount go together: "Acrobatics and Stealth −2".
+  const grouped = (all) => [...Map.groupBy(all, (m) => m.by)].map(([by, ms]) => (ms.length === 1 ? ms[0].text : `${list(ms.map((m) => m.name))} ${shown(by, true)}${ms[0].unit}`))
+  const each = (path, f) => (valueAt(b, path) || []).flatMap((x, i) => f(x, i))
+  const ac = '/stat_block/defense/ac/value'
+  const note = raised(b) !== raised(a) && raised(b)
+  const now = valueAt(b, ac)
+  return [
+    ...(note ? [`AC ${now === valueAt(a, ac) ? '' : `${valueAt(a, ac)} → `}${now} (${note})`] : moved(ac, 'AC').map((m) => m.text)),
+    ...grouped([['fort', 'Fortitude'], ['ref', 'Reflex'], ['will', 'Will']].flatMap(([k, name]) => moved(`/stat_block/defense/saves/${k}/value`, name, true))),
+    ...grouped(each('/stat_block/offense/speed/movement', ({ movement_type: t }, i) => moved(`/stat_block/offense/speed/movement/${i}/value`, !t || t === 'walk' ? 'Speed' : `${t} Speed`, false, ' feet'))),
+    ...grouped(each('/stat_block/statistics/skills', ({ name }, i) => moved(`/stat_block/statistics/skills/${i}/value`, name, true))),
+  ].concat(block(b) && !block(a) ? ['adds Shield Block'] : [])
+}
+
+// What a published armor or shield would do to the creature: { text }, or { refused: why }.
+export function previewGear(creature, row, old) {
+  if (old && lower(old.entry.name) === lower(row.name)) return { refused: 'It has this already' }
+  const { params } = gearStep(row, old)
+  const r = apply(creature, { id: 'preview', v: 1, kind: 'equip', params: { ...params, item: row.item, ...(old ? { replaced: old.row.item } : {}) } })
+  if (r.status !== 'applied') return { refused: r.reason[0].toUpperCase() + r.reason.slice(1) }
+  const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map((m) => m.name) || []
+  const all = changes(creature, r.creature)
+  const last = all.at(-1) === 'adds Shield Block' ? all.splice(-1) : []
+  return { text: [...all, ...stats, ...last].join(', ') || 'no numbers change' }
+}

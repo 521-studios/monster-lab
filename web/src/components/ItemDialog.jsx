@@ -2,6 +2,7 @@ import { Markdown } from '@521studios/pfsrd2-display'
 import { useState } from 'react'
 import { swappable } from '../strikes.js'
 import { AbilityForm } from './AddDialog.jsx'
+import { GearItem } from './Gear.jsx'
 import Popup from './Popup.jsx'
 import { StrikeForm, WeaponSearch } from './Strike.jsx'
 
@@ -9,13 +10,14 @@ export const Remove = ({ onRemove }) => <button type="button" className="quiet r
 
 // One thing on the stat block that isn't a number. found is items.js's itemAt. step is the
 // one that added it, if the GM wrote it here, so its words can be changed. onSwap(step) puts
-// another weapon in a Strike's place.
-export default function ItemDialog({ found, step, creature, edition, toSharing, settled, drafts, onEdit, onSwap, onRemove, onClose }) {
+// another weapon in a Strike's place, or armor in armor's. onTakeOff takes armor off.
+export default function ItemDialog({ found, step, creature, edition, toSharing, settled, drafts, onEdit, onSwap, onTakeOff, onAC, onRemove, onClose }) {
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
   const rules = item.universal_monster_ability
   const title = name[0].toUpperCase() + name.slice(1)
+  if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
   return (
     <Popup name={what === 'Strike' ? `${title} Strike` : title} onClose={onClose}>
       {q !== null ? <div className="picker"><WeaponSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} replaces={entry} q={q} onType={setQ} onAdd={onSwap} /></div> : null}

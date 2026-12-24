@@ -1,7 +1,8 @@
-// The things on a stat block that can be added or removed: traits, Speeds, defenses,
+// The things on a stat block that can be added or removed: traits, items, Speeds, defenses,
 // abilities. The display library names one by its position, and a list's end by "/-"; a
 // step names a list or an item by lab_id.
 import { targetAt, valueAt } from './numbers.js'
+import { GEAR, editable } from './gear.js'
 import { ownStrike } from './strikes.js'
 
 const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
@@ -9,6 +10,7 @@ const HP = '/stat_block/defense/hitpoints/\\d+'
 // [a list's path, what one of its items is called, the words on its plus]
 const LISTS = [
   ['/stat_block/creature_type/traits', 'trait', 'Add a trait'],
+  ['/stat_block/gear', 'item', 'Add an item'],
   ['/stat_block/offense/speed/movement', 'Speed', 'Add a Speed'],
   [`${HP}/immunities`, 'immunity', 'Add an immunity'],
   [`${HP}/resistances`, 'resistance', 'Add a resistance'],
@@ -35,7 +37,7 @@ export function itemAt(creature, path) {
   const [, list, i] = /^(.*)\/(\d+)(?:\/ability)?$/.exec(path) || []
   const found = list && listOf(list)
   const entry = found && valueAt(creature, `${list}/${i}`)
-  if (!entry?.lab_id) return null
+  if (!entry?.lab_id || (list === GEAR && !editable(entry))) return null
   const type = entry.offensive_action_type
   const item = (type && entry[type]) || entry
   return { list, entry, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name }
@@ -45,6 +47,7 @@ export function itemAt(creature, path) {
 export function itemText(what, item) {
   if (what === 'Speed') return item.movement_type === 'walk' ? `Speed ${item.name}` : item.value === undefined ? `Speed ${item.name}` : `${item.movement_type} Speed ${item.value} feet`
   const name = item.weapon || item.name || item.ability?.name || ''
+  if (what === 'item') return name
   return [what, name, item.value].filter((x) => x !== undefined && x !== '').join(' ')
 }
 export const addedText = ({ section, item }) => {
