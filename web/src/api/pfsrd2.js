@@ -13,7 +13,7 @@ export const pfsrd2 = {
     get(`/entries/${encodeURIComponent(gameId).replace(/%3A/gi, ':')}/full${version ? `?version=${encodeURIComponent(version)}` : ''}`),
 
   // Every spell with a trait, in one edition: about 50 at most.
-  spells: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
+  spellsWith: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
 
   // The first traits that match q in one edition, each with the first line of its rules.
   async traits(q, edition) {
@@ -23,6 +23,19 @@ export const pfsrd2 = {
     return Promise.all(rows.map(async ({ game_id, aonid, name }) => {
       const { text = '' } = await this.entry(game_id).catch(() => ({}))
       return { game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
+    }))
+  },
+
+  // The first spells that match q in one edition, nearest names first. Their traditions are
+  // only in the full entries (bd 1qyn), so without one a spell has no note of them.
+  async spells(q, edition) {
+    const results = (await get(`/search?${new URLSearchParams({ type: 'spells', q, edition, limit: '100' })}`)).results || []
+    const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
+    const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 8)
+    return Promise.all(rows.map(async ({ game_id, aonid, name, level, attrs, current_schema_version: version }) => {
+      const { spell } = await this.item(game_id, version).catch(() => ({}))
+      const traditions = (spell?.spell_access || []).filter((a) => a.access_type === 'tradition').map((a) => a.name)
+      return { game_id, aonid, name, level, cantrip: attrs?.spell_type === 'cantrip' || Boolean(attrs?.traits?.includes('Cantrip')), focus: attrs?.spell_type === 'focus', traditions }
     }))
   },
 

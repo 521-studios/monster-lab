@@ -18,7 +18,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
     let alive = true
     // The templates that swap spells are all remastered, so a legacy creature gets those spells too.
     const editions = [...new Set([edition, 'remastered'])]
-    Promise.all(editions.map(async (e) => [e, await pfsrd2.spells(trait, e)])).then(
+    Promise.all(editions.map(async (e) => [e, await pfsrd2.spellsWith(trait, e)])).then(
       (all) => alive && setFound(Object.fromEntries(all)),
       (e) => alive && setError(`Couldn't load the ${trait} spells: ${errorMessage(e)}`),
     )

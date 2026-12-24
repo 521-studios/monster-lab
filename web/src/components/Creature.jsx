@@ -44,7 +44,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
-  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item }
+  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item, plus: a list in that item, for its plus }
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
   replayed.current = shown
@@ -133,7 +133,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const still = !saving && shown && shown.steps === creature?.steps
   useEffect(() => {
     if (!still || !next.current) return
-    const { list, i } = next.current
+    const { list, i, plus } = next.current
     next.current = null
     const items = valueAt(shown.creature, list) || []
     const made = i === 'new' ? shown.steps.at(-1)?.id : i
@@ -141,7 +141,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
-    ;(find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
+    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
@@ -213,9 +213,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   }
   const add = (step, undo) => {
     const { target } = step.params
-    const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? target.replace(/\/@[^/]+$/, '') : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? pathAt(block, target.replace(/\/@[^/]+$/, '')) : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : !end ? pathAt(block, step.params.section) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
-    next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new' }
+    next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new', plus: step.params.item?.spells && '/spells/spell_list' }
     save(orElse(act.add(step), undo))
   }
   const rewrite = (step, params, undo) => {
@@ -235,9 +235,14 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     next.current = { list: GEAR, i: 'end' }
     save(act.drop(takeOff(worn), true, 'unequip'))
   }
+  const slots = (steps) => {
+    closed()
+    next.current = { list: found.list, i: valueAt(block, found.list).indexOf(found.entry) }
+    steps.forEach((s) => save(act.add(s)))
+  }
   const remove = () => {
     closed()
-    next.current = { list: found.list, i: 'end' }
+    next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
     const by = (x) => x?.lab_id?.split('.')[0]
     save(act.drop(removeParams(found), valueAt(block, found.list).filter((x) => by(x) === by(found.entry)).length === 1))
   }
@@ -333,7 +338,6 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
-            {scratch ? <p className="mute">Spells can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
@@ -371,6 +375,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onTakeOff={unequip}
                 onAC={toAC}
                 onStrike={(path) => goTo(path)}
+                onSlots={slots}
+                path={editing}
                 onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
               />

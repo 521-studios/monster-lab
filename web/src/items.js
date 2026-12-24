@@ -5,6 +5,7 @@
 import { part, targetAt, valueAt } from './numbers.js'
 import { LANGUAGES, SENSES, TELEPATHY, senseText } from './senses.js'
 import { ownStrike } from './strikes.js'
+import { spellAt } from './spells.js'
 
 const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
 const HP = '/stat_block/defense/hitpoints/\\d+'
@@ -22,21 +23,27 @@ const LISTS = [
   ['/stat_block/interaction_abilities', 'ability', 'Add an ability'],
   ['/stat_block/defense/(?:automatic|reactive)_abilities', 'ability', 'Add an ability to the defenses'],
   [ACTIONS_LIST, 'ability', 'Add an ability to the offense'],
+  [`${ACTIONS_LIST}/\\d+/spells/spell_list`, 'rank', 'Add a spell'],
+  [`${ACTIONS_LIST}/\\d+/spells/spell_list/\\d+/spells`, 'spell', 'Add a spell'],
 ].map(([path, what, label]) => ({ re: new RegExp(`^${path}$`), what, label }))
 const ACTIONS = { attack: 'Strike', spells: 'spells', affliction: 'affliction' }
 
 const listOf = (path) => LISTS.find(({ re }) => re.test(path))
 
-// { list, what, label, section } for a list's end, or null. The offense's ends in "/-/attack" for a Strike.
+// { list, what, label, section } for a list's end, or null. The offense's ends in "/-/attack" for a Strike,
+// and in "/-/spells" for an entry of spells.
 export function endAt(creature, path) {
   if (path === `${ACTIONS_LIST}/-/attack`) return { list: ACTIONS_LIST, what: 'Strike', label: 'Add a Strike', section: ACTIONS_LIST }
+  if (path === `${ACTIONS_LIST}/-/spells`) return { list: ACTIONS_LIST, what: 'spells', label: 'Add spells', section: ACTIONS_LIST }
   const list = path.endsWith('/-') ? path.slice(0, -2) : null
   const found = list && listOf(list)
-  return found ? { list, what: found.what, label: found.label, section: targetAt(creature, list) } : null
+  if (!found) return null
+  const label = found.what === 'rank' ? `Add a spell to ${valueAt(creature, list.replace(/spell_list$/, 'name'))}` : found.label
+  return { list, what: found.what, label, section: targetAt(creature, list) }
 }
 
 // { list, entry, what, target, item, name } for an item, or null. An action's item is what
-// it holds: its attack, spells, or ability. entry is the whole action.
+// it holds: its attack, spells, or ability. entry is the whole action. A spell has its rank, in words.
 export function itemAt(creature, path) {
   const [, list, i] = /^(.*)\/(\d+)(?:\/ability)?$/.exec(path) || []
   const found = list && listOf(list)
@@ -44,7 +51,7 @@ export function itemAt(creature, path) {
   if (!entry?.lab_id || (list === TELEPATHY && entry.name !== 'telepathy')) return null // not yet "tongues" and the like
   const type = entry.offensive_action_type
   const item = (type && entry[type]) || entry
-  return { list, entry, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name }
+  return { list, entry, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name, ...(found.what === 'spell' ? { rank: spellAt(creature, path).rank } : {}) }
 }
 
 // An item in words, after "Added" or "Removed": "fly Speed 20 feet", "weakness cold iron 5".
@@ -100,7 +107,7 @@ export function traitStep(creature, section, trait) {
   return { kind: 'set', params: { target: `${section}/@${old.lab_id}`, name: slot, was: old.name, value: trait } }
 }
 // What a step that removes an item is stored with. Without its rarity, a creature is Common.
-export const removeParams = ({ target, what, item }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: itemText(what, item) }) })
+export const removeParams = ({ target, what, item, rank }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: rank ? `${item.name} (${rank})` : what === 'spells' ? item.name : itemText(what, item) }) })
 export const hasTrait = (creature, name) => (valueAt(creature, '/stat_block/creature_type/traits') || []).some((t) => t.name.toLowerCase() === name.toLowerCase())
 
 export const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']

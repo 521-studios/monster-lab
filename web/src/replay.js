@@ -87,7 +87,7 @@ export function stepLabel(s) {
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
-  if (s.kind === 'set' && s.params.text) return s.params.text
+  if (['set', 'add'].includes(s.kind) && s.params.text) return s.params.text
   const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
   if (was && now) return `Changed ${slot} ${was} → ${now}`
   if (s.kind === 'equip') return s.params.slot ? gearLabel(s.params) : weaponLabel(s.params)
