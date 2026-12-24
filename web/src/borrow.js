@@ -94,10 +94,10 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
     const [, label, sign] = nameOf(at) || []
     return label ? [`${label} ${shown(was, sign)} → ${shown(now, sign)}`] : []
   })
-  const said = r.left.map((l) => l.text)
+  const said = r.left.map((l) => l.text).filter((t) => !DURATION.test(t))
   const left = r.left.filter(later).filter(({ path: at, text }) => !DURATION.test(text) && !(/formula$/.test(at) && said.some((t) => t.startsWith(`${text} `)))).map(({ path: at, text }) => {
     const [, label, sign] = nameOf(at) || []
-    return !label ? `${text} in its text` : label === 'damage' ? `${text} damage` : `${label} ${shown(Number(text), sign)}`
+    return !label ? `${text} in its text` : label === 'damage' ? `${text} ${valueAt(r.item, at.replace(/formula$/, 'damage_type')) || 'damage'}` : `${label} ${shown(Number(text), sign)}`
   })
   const high = what === 'Strike' && r.moved.find((m) => /formula$/.test(m.path) && tooHigh(m.to, to))
   // The book has no table for these.

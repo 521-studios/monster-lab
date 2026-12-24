@@ -62,7 +62,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
         {off ? `, ${off} off` : ''}
       </h2>
       <p className="mute">
-        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose anything on the stat block, or add a skill or a template.'}
+        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose anything on the stat block, add a skill or a template, or borrow from a creature.'}
       </p>
       <ol reversed>
         {steps

@@ -41,7 +41,7 @@ test('the parts, without size and rarity, and which of them the creature has', (
 test('a Strike moves to the level, takes the place of the one with its name, and says what stayed', () => {
   const m = movePart(part('claw'), 2, 10)
   assert.match(m.moved.join(), /^attack \+9 → \+\d\d,damage 1d6\+4 → \d+d\d+/)
-  assert.equal(m.left.length, 1)
+  assert.deepEqual(m.left, ['1d4 bleed'])
   const step = borrowStep(creature, donor, part('claw'), m.item, m.left.length > 0)
   assert.deepEqual([step.params.text, step.params.from, step.params.check], ['Borrowed claw from Xulgath', donor, true])
   const r = run(step)
@@ -64,8 +64,10 @@ test('dice in words, resistances, and the same level', () => {
   // Said once though it's stored twice, and without how long it lasts.
   const breath = { name: 'Breath', text: 'It deals 2d6 fire damage. It can’t do so again for 1d4 rounds.', damage: [{ formula: '2d6', damage_type: 'fire' }] }
   assert.deepEqual(movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item: breath, inner: breath }, 2, 2).left, [])
-  const left = movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item: breath, inner: breath }, 2, 10).left
-  assert.ok(left.length <= 1 && !left.join().includes('rounds'), left.join())
+  const left = (item) => movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item, inner: item }, 2, 10).left
+  assert.deepEqual(left(breath), ['2d6 fire in its text'])
+  // A wait with the same dice as the damage doesn't hide the damage.
+  assert.deepEqual(left({ name: 'Breath', text: 'It can’t do so again for 1d4 rounds.', damage: [{ formula: '1d4', damage_type: 'fire' }] }), ['1d4 fire'])
   assert.deepEqual(movePart(part('fire 2'), 2, 10).left, ['resistance fire 2'])
   for (const name of ['claw', 'Stench', 'fire 2']) assert.deepEqual([movePart(part(name), 2, 2).moved, movePart(part(name), 2, 2).left], [[], []])
 })
