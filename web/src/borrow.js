@@ -72,6 +72,7 @@ export function partsOf(donor, creature) {
   return [...groups].map(([label, parts]) => ({ label, parts }))
 }
 
+const DURATION = /\d (?:rounds?|minutes?|hours?|days?|weeks?|months?|years?)$/ // it doesn't go by level
 const NAMES = [[/bonuses\/\d$/, 'attack', true], [/spell_attack$/, 'attack', true], [/\/dc$/, 'DC'], [/formula$/, 'damage']]
 // A part with its numbers moved from the donor's level to the creature's:
 // { item, about, moved: ["attack +9 → +20"], left: ["2d6 poison in its text"] }.
@@ -83,7 +84,8 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
     const [, label, sign] = nameOf(at) || []
     return label ? [`${label} ${shown(was, sign)} → ${shown(now, sign)}`] : []
   })
-  const left = r.left.filter(later).map(({ path: at, text }) => {
+  const said = r.left.map((l) => l.text)
+  const left = r.left.filter(later).filter(({ path: at, text }) => !DURATION.test(text) && !(/formula$/.test(at) && said.some((t) => t.startsWith(`${text} `)))).map(({ path: at, text }) => {
     const [, label, sign] = nameOf(at) || []
     return !label ? `${text} in its text` : label === 'damage' ? `${text} damage` : `${label} ${shown(Number(text), sign)}`
   })

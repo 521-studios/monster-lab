@@ -53,6 +53,11 @@ test('a Strike moves to the level, takes the place of the one with its name, and
 
 test('dice in words, resistances, and the same level', () => {
   assert.deepEqual(movePart(part('Stench'), 2, 10).left, ['2d6 poison in its text'])
+  // Said once though it's stored twice, and without how long it lasts.
+  const breath = { name: 'Breath', text: 'It deals 2d6 fire damage. It can’t do so again for 1d4 rounds.', damage: [{ formula: '2d6', damage_type: 'fire' }] }
+  assert.deepEqual(movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item: breath, inner: breath }, 2, 2).left, [])
+  const left = movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item: breath, inner: breath }, 2, 10).left
+  assert.ok(left.length <= 1 && !left.join().includes('rounds'), left.join())
   assert.deepEqual(movePart(part('fire 2'), 2, 10).left, ['resistance fire 2'])
   for (const name of ['claw', 'Stench', 'fire 2']) assert.deepEqual([movePart(part(name), 2, 2).moved, movePart(part(name), 2, 2).left], [[], []])
 })

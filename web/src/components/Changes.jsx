@@ -9,6 +9,7 @@ import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
 const NEEDS = 'needs a choice'
+const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
 function refused(step, error) {
@@ -28,7 +29,7 @@ function effect(step, row, steps) {
     const [was, now] = [row.before, row.after].map((c) => numberOf(c, step.params.skill))
     return was === undefined ? shown(now, true) : was === now ? '' : `${shown(was, true)} → ${shown(now, true)}`
   }
-  if (step.kind === 'add' && toCheck(steps, step)) return 'check its numbers'
+  if (step.kind === 'add' && toCheck(steps, step)) return CHECK
   if (['add', 'equip', 'unequip', 'remove'].includes(step.kind)) return ''
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
@@ -78,7 +79,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
                   {stepLabel(s)}
                   {repeat(steps, i)}
                 </span>
-                <span className={`effect ${did === NEEDS ? 'todo' : ''}`}>{did}</span>
+                <span className={`effect ${did === NEEDS ? 'todo' : did === CHECK ? 'to-check' : ''}`}>{did}</span>
               </button>
               {s.id === selected ? (
                 <div className="step-more">
