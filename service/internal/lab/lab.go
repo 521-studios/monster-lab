@@ -246,14 +246,14 @@ func (s *Step) validate() error {
 	case "set":
 		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
 	case "add":
-		var from params
-		_ = json.Unmarshal(p["from"], &from)
 		ok = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item") &&
-			(p["from"] == nil || filled[string](from, "game_id") && filled[string](from, "version") && filled[string](from, "name"))
+			(p["from"] == nil || entry(p.in("from")))
 		need = "section, item (an object), and from (if sent) as an object with game_id, version and name"
 	case "equip":
-		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["replaces"] == nil || filled[string](p, "replaces"))
-		need = "game_id, version, name, and replaces (if sent) as a Strike's lab_id"
+		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced")))
+		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name"
+	case "unequip":
+		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil, "target, game_id, version and name (and no replaced)"
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
@@ -280,6 +280,17 @@ func (s *Step) validate() error {
 // params is read by exact key: a struct would match "Mode" for "mode", and would
 // check the type of keys that belong to other kinds.
 type params map[string]json.RawMessage
+
+// in is the object at key, or nil.
+func (p params) in(key string) (v params) {
+	_ = json.Unmarshal(p[key], &v)
+	return v
+}
+
+// entry reports whether p names a published entry.
+func entry(p params) bool {
+	return filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name")
+}
 
 // is reports whether key holds a T.
 func is[T any](p params, key string) bool {

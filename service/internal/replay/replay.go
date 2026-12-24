@@ -127,7 +127,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			st, err := r.cached(next, func() (state, error) {
 				switch s.Kind {
 				case "template":
-				case "equip":
+				case "equip", "unequip":
 					return r.equip(ctx, before, s)
 				case "add":
 					return r.add(ctx, before, s)
@@ -202,21 +202,34 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 	return state{a.Creature, a.Patches}, nil
 }
 
-// equip applies a step that gives the creature a published item, and credits its book.
+// equip applies a step that gives the creature a published item, and credits its book, or
+// one that takes it off. The engine also needs the entry of armor or a shield that goes.
 func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
 	var params map[string]json.RawMessage
-	var from lab.Base
+	var from struct {
+		lab.Base
+		Replaced *lab.Base `json:"replaced"`
+	}
 	if err := errors.Join(json.Unmarshal(s.Params, &params), json.Unmarshal(s.Params, &from)); err != nil {
 		return state{}, err
 	}
-	item, err := r.cached(hash("item", from.GameID, from.Version), func() (state, error) {
-		d, err := r.rules.entry(ctx, from)
-		return state{creature: d}, err
-	})
+	entry := func(b lab.Base) (json.RawMessage, error) {
+		st, err := r.cached(hash("item", b.GameID, b.Version), func() (state, error) {
+			d, err := r.rules.entry(ctx, b)
+			return state{creature: d}, err
+		})
+		return st.creature, err
+	}
+	item, err := entry(from.Base)
 	if err != nil {
 		return state{}, err
 	}
-	params["item"] = item.creature
+	params["item"] = item
+	if from.Replaced != nil {
+		if params["replaced"], err = entry(*from.Replaced); err != nil {
+			return state{}, err
+		}
+	}
 	if s.Params, err = json.Marshal(params); err != nil {
 		return state{}, err
 	}
@@ -224,7 +237,10 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	if err != nil {
 		return state{}, err
 	}
-	credits, err := licenceOf(item.creature)
+	if s.Kind == "unequip" {
+		return st, nil
+	}
+	credits, err := licenceOf(item)
 	if err != nil {
 		return state{}, err
 	}

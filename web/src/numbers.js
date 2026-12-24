@@ -198,7 +198,7 @@ export function parse(text) {
   return m && (m[1] && m[1] !== '+' ? 0 - Number(m[2]) : Number(m[2]))
 }
 
-export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training', 'add', 'equip', 'remove'].includes(s.kind) ? null : s.params.target)
+export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training', 'add', 'equip', 'unequip', 'remove'].includes(s.kind) ? null : s.params.target)
 
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what

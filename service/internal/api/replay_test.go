@@ -109,7 +109,10 @@ var fakeEntries = map[string]string{
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
-	"bow": `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
+	"guard":   `{"name":"Guard","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":1,"dex":1},"defense":{"ac":{"value":17}},"gear":[{"name":"leather armor"}]}}`,
+	"leather": `{"name":"Leather Armor","game-obj":"Armor","license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"GM Core"}]}]},"stat_block":{"defense":{"ac_bonus":{"bonus_value":1},"dex_cap":{"bonus_cap":4}}}}`,
+	"chain":   `{"name":"Chain Mail","game-obj":"Armor","license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},"stat_block":{"defense":{"ac_bonus":{"bonus_value":4},"dex_cap":{"bonus_cap":1}}}}`,
+	"bow":     `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
 }
 
 // fakeCredits are the templates' licences.
@@ -725,6 +728,44 @@ func TestEquip(t *testing.T) {
 	}
 	for _, bad := range []string{`"game_id":"sword","version":"1.0"`, `"game_id":"sword","version":"1.0","name":"W","replaces":3`, `"item":{},"name":"W"`} {
 		c.do("POST", p+"/steps", `{"kind":"equip","params":{`+bad+`}}`, 400)
+	}
+}
+
+// Armor swaps in one step, and comes off with its AC. Only what's put on is credited.
+func TestArmor(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"guard","version":"1.0"}}`, 201).ID
+	ref := func(id string) string { return `"game_id":"` + id + `","version":"1.0","name":"W"` }
+	check := func(want string) {
+		t.Helper()
+		got := parse[struct {
+			JSON struct {
+				License   map[string]any
+				StatBlock struct {
+					Gear    []struct{ Name string }
+					Defense struct{ AC struct{ Value int } }
+				} `json:"stat_block"`
+			}
+		}](t, c.as("ann", "GET", p, "", 200)).JSON
+		if s := fmt.Sprintf("%d %v %s", got.StatBlock.Defense.AC.Value, got.StatBlock.Gear, credits(got.License)); s != want {
+			t.Fatalf("got %s, want %s", s, want)
+		}
+	}
+	swap := `{"kind":"equip","params":{` + ref("chain") + `,"replaces":"base.leather-armor.0","replaced":{` + ref("leather") + `}}}`
+	id := c.do("POST", p+"/steps", swap, 201).Steps[0].ID
+	check("20 [{chain mail}] ORC Notice[Attribution[Player Core]]")
+	got := c.do("POST", p+"/steps", `{"kind":"unequip","params":{`+ref("chain")+`,"target":"/stat_block/gear/@`+id+`.chain-mail.0"}}`, 201)
+	if statuses(got.Results) != "applied applied" {
+		t.Fatalf("%+v", got.Results)
+	}
+	check("16 [] ORC Notice[Attribution[Player Core]]")
+	for _, bad := range []string{
+		`"kind":"equip","params":{` + ref("chain") + `,"replaces":"x","replaced":{"game_id":"leather"}}`,
+		`"kind":"equip","params":{` + ref("chain") + `,"replaced":{` + ref("leather") + `}}`,
+		`"kind":"unequip","params":{` + ref("chain") + `}`,
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","replaced":"x"}`,
+	} {
+		c.do("POST", p+"/steps", "{"+bad+"}", 400)
 	}
 }
 

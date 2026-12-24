@@ -27,7 +27,7 @@ function effect(step, row) {
     const [was, now] = [row.before, row.after].map((c) => numberOf(c, step.params.skill))
     return was === undefined ? shown(now, true) : was === now ? '' : `${shown(was, true)} → ${shown(now, true)}`
   }
-  if (['add', 'equip', 'remove'].includes(step.kind)) return ''
+  if (['add', 'equip', 'unequip', 'remove'].includes(step.kind)) return ''
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
