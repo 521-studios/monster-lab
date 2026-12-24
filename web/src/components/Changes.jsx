@@ -27,6 +27,7 @@ function effect(step, row) {
     const [was, now] = [row.before, row.after].map((c) => numberOf(c, step.params.skill))
     return was === undefined ? shown(now, true) : was === now ? '' : `${shown(was, true)} → ${shown(now, true)}`
   }
+  if (['add', 'remove'].includes(step.kind)) return ''
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
@@ -58,7 +59,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
         {off ? `, ${off} off` : ''}
       </h2>
       <p className="mute">
-        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose a number on the stat block to change it, or add a skill or a template.'}
+        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose anything on the stat block, or add a skill or a template.'}
       </p>
       <ol reversed>
         {steps

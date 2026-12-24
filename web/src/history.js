@@ -3,30 +3,33 @@ import { newName } from './roadmaps.js'
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
 // { do, undo }: async functions that each make one API call and return the creature.
 // A do with nothing to change returns nothing, and leaves no trace.
-// Calls run one at a time, in the order they were asked for.
-export function createHistory({ onCreature, onError, onChange = () => {} }) {
+// Calls run one at a time, in the order they were asked for. onPending gets 1 as each is
+// asked for and -1 when it's over.
+export function createHistory({ onCreature, onError, onChange = () => {}, onPending = () => {} }) {
   const past = []
   const future = []
   let queue = Promise.resolve()
 
   const enqueue = (pick, settle) => {
-    queue = queue.then(async () => {
-      const work = pick()
-      if (!work) return
+    onPending(1)
+    const work = async () => {
+      const todo = pick()
+      if (!todo) return
       try {
-        const c = await work.call()
+        const c = await todo.call()
         if (c) {
-          settle(work.action)
+          settle(todo.action)
           onCreature(c)
         }
       } catch (e) {
         // Another tab changed the steps under it, so it can never work:
         // drop it, or it blocks everything under it.
-        if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') work.drop?.()
+        if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') todo.drop?.()
         await onError(e)
       }
       onChange()
-    })
+    }
+    queue = queue.then(work).finally(() => onPending(-1))
     return queue
   }
 
@@ -83,6 +86,19 @@ export function actions(api, id, latest) {
           return api.removeStep(id, step.id)
         },
         undo: () => api.addStep(id, was),
+      }
+    },
+    // Takes an item off. If adding it was the last change, that change goes instead.
+    drop(params) {
+      let action
+      return {
+        do: () => {
+          const last = latest().steps.at(-1)
+          const mine = last?.kind === 'add' && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          action ??= mine ? this.remove(last) : this.add({ kind: 'remove', params })
+          return action.do()
+        },
+        undo: () => action.undo(),
       }
     },
     toggle: (step) => ({

@@ -1,0 +1,151 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { tag } from './engine.js'
+import { abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
+import { parts, pathAt, targetAt, valueAt } from './numbers.js'
+import { marksOn } from './marks.js'
+import { replay, stepLabel } from './replay.js'
+
+const raw = {
+  'game-id': 'g', schema_version: 1.4, name: 'Ghoul',
+  stat_block: {
+    creature_type: { level: 1, size: 'Medium', rarity: 'Common', creature_types: ['Undead'], traits: [{ name: 'Medium', classes: ['size'] }, { name: 'Undead', classes: ['creature_type'] }] },
+    senses: { perception: { value: 7 } },
+    statistics: { str: 1, dex: 4, con: 1, int: 1, wis: 2, cha: 2, skills: [] },
+    interaction_abilities: [{ name: 'Stench' }],
+    defense: { ac: { value: 16 }, saves: { fort: { value: 4 }, ref: { value: 9 }, will: { value: 5 } }, hitpoints: [{ hp: 20, immunities: [{ name: 'poison' }] }] },
+    offense: { speed: { movement: [{ name: '30 feet', movement_type: 'walk', value: 30 }] }, offensive_actions: [
+      { name: 'Melee', offensive_action_type: 'attack', attack: { name: 'Melee', weapon: 'jaws', attack_type: 'melee', bonus: { bonuses: [9, 5, 1] }, damage: [{ formula: '1d6+1', damage_type: 'piercing' }] } },
+      { name: 'Paralysis', offensive_action_type: 'ability', ability: { name: 'Paralysis' } }] },
+  },
+}
+const ghoul = tag(raw, 'base')
+const TRAITS = '/stat_block/creature_type/traits'
+const run = async (...steps) => {
+  const r = await replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map())
+  for (const row of r.rows) assert.ifError(row.error)
+  return r
+}
+const end = (path) => endAt(ghoul, `/stat_block/${path}/-`)
+
+test('finds what a path shows, and names it', () => {
+  const at = (p) => { const f = itemAt(ghoul, `/stat_block/${p}`); return f && [f.what, f.name, f.target.replace('/stat_block/', '')] }
+  assert.deepEqual(at('creature_type/traits/1'), ['trait', 'Undead', 'creature_type/traits/@base.undead.0'])
+  assert.deepEqual(at('defense/hitpoints/0/immunities/0'), ['immunity', 'poison', 'defense/hitpoints/@base.item.0/immunities/@base.poison.0'])
+  assert.deepEqual(at('offense/offensive_actions/0'), ['Strike', 'jaws', 'offense/offensive_actions/@base.melee.0'])
+  assert.deepEqual(at('offense/offensive_actions/1/ability'), ['ability', 'Paralysis', 'offense/offensive_actions/@base.paralysis.0'])
+  for (const p of ['defense/ac/value', 'creature_type/creature_types', 'creature_type/traits/9', 'creature_type/traits/-']) assert.equal(at(p), null, p)
+  assert.equal(end('defense/hitpoints/0/weaknesses').section, '/stat_block/defense/hitpoints/@base.item.0/weaknesses')
+  assert.equal(end('statistics/skills'), null)
+})
+
+test('a second size takes the place of the first; other traits are added', async () => {
+  const large = traitStep(ghoul, TRAITS, traitItem({ name: 'Large' }))
+  assert.equal(stepLabel(large), 'Changed size Medium → Large')
+  const rare = traitStep(ghoul, TRAITS, traitItem({ name: 'Rare' }))
+  const evil = traitStep(ghoul, TRAITS, traitItem({ name: 'Evil', game_id: 'x', aonid: 3, edition: 'legacy', about: 'rules text' }))
+  assert.deepEqual([rare, evil].map(stepLabel), ['Changed rarity Common → Rare', 'Added trait Evil'])
+  assert.ok(!JSON.stringify(evil).includes('rules text'))
+  const { creature_type: type } = (await run(large, rare, evil)).creature.stat_block
+  assert.deepEqual(type.traits.map((t) => t.name), ['Large', 'Undead', 'Rare', 'Evil'])
+  assert.deepEqual([type.size, type.rarity], ['Large', 'Rare'])
+})
+
+test('adds Speeds and defenses, which later changes can name', async () => {
+  const fly = { kind: 'add', params: { section: end('offense/speed/movement').section, item: speedItem('fly', 20) } }
+  const weak = { kind: 'add', params: { section: end('defense/hitpoints/0/weaknesses').section, item: defenseItem('weakness', { name: 'physical', value: 5, except: 'except silver' }) } }
+  assert.deepEqual([fly, weak].map(stepLabel), ['Added fly Speed 20 feet', 'Added weakness physical 5'])
+  assert.equal(itemText('Speed', speedItem('walk', 25)), 'Speed 25 feet')
+  assert.deepEqual(defenseItem('immunity', { name: 'fire', value: 5 }), { name: 'fire', subtype: 'immunity', type: 'stat_block_section' })
+  const { creature } = await run(fly, weak, { kind: 'bonus', params: { target: '/stat_block/offense/speed/movement/@S0.fly-20-feet.0/value', amount: 10, on: 'value' } })
+  assert.equal(valueAt(creature, '/stat_block/offense/speed/movement/@S0.fly-20-feet.0/name'), 'fly 30 feet')
+  assert.equal(creature.stat_block.defense.hitpoints[0].weaknesses[0].modifiers[0].name, 'except silver')
+})
+
+test('an ability goes where the book puts it, and can be opened again', async () => {
+  const fields = { name: 'Wing Buffet', action: 'Reaction', traits: ['mental'], trigger: 'It is hit.', text: 'It hits back.' }
+  const buffet = abilityStep(end('defense/automatic_abilities').section, fields)
+  assert.equal(buffet.params.section, '/stat_block/defense/reactive_abilities')
+  assert.equal(stepLabel(buffet), 'Added ability Wing Buffet')
+  assert.deepEqual(abilityFields(buffet.params), fields)
+  assert.equal(abilityStep(buffet.params.section, { ...fields, action: '' }).params.section, '/stat_block/defense/automatic_abilities')
+  const howl = abilityStep(end('offense/offensive_actions').section, { name: 'Howl', action: 'Two Actions', traits: [], trigger: 'left over', text: 'Loud.' })
+  assert.equal(addedText(howl.params), 'ability Howl')
+  assert.deepEqual(abilityFields(howl.params), { name: 'Howl', action: 'Two Actions', traits: [], trigger: '', text: 'Loud.' })
+  const { creature } = await run(buffet, howl)
+  const found = itemAt(creature, '/stat_block/offense/offensive_actions/2/ability')
+  assert.equal(writtenBy([{ id: 'S0', ...buffet }, { id: 'S1', ...howl }], found).id, 'S1')
+  assert.equal(writtenBy([{ id: 'S0', ...buffet }], itemAt(ghoul, '/stat_block/interaction_abilities/0')), null)
+})
+
+test('removes an item, and what else names it', async () => {
+  const step = { kind: 'remove', params: removeParams(itemAt(ghoul, `${TRAITS}/1`)) }
+  assert.equal(stepLabel(step), 'Removed trait Undead')
+  const { creature, rows } = await run(step, step)
+  assert.deepEqual([creature.stat_block.creature_type.traits.length, creature.stat_block.creature_type.creature_types.length], [1, 0])
+  assert.ok(rows[1].waiting)
+})
+
+test('a number on an added item says where it came from', async () => {
+  const steps = [{ id: 'S0', on: true, v: 1, kind: 'add', params: { section: end('offense/speed/movement').section, item: speedItem('fly', 20) } }]
+  const { rows, base } = await replay(raw, steps, null, new Map())
+  assert.deepEqual(parts(base, steps, rows, '/stat_block/offense/speed/movement/@S0.fly-20-feet.0/value'), [[20, 'as added']])
+})
+
+test('an alignment changes as one, and says so', async () => {
+  const legacy = tag({ ...raw, stat_block: { creature_type: { traits: ['Chaotic', 'Evil'].map((name) => ({ name, classes: ['alignment'] })) } } }, 'base')
+  const says = (to) => stepLabel(alignmentStep(legacy, to))
+  assert.deepEqual([says('Neutral Evil'), says('Neutral'), says('')], ['Changed alignment CE → NE', 'Changed alignment CE → N', 'Changed alignment CE → none'])
+  // Fails with an engine that sets the field and leaves the traits.
+  const { creature } = await replay(legacy, [{ id: 'A', on: true, v: 1, ...alignmentStep(legacy, 'Neutral Evil') }], null, new Map())
+  assert.equal(alignmentOf(creature), 'Neutral Evil')
+})
+
+test('on a Remastered creature Evil is a trait like any other', async () => {
+  const { creature } = await run(traitStep(ghoul, TRAITS, traitItem({ name: 'evil', edition: 'remastered' })))
+  const { traits, alignment } = creature.stat_block.creature_type
+  assert.deepEqual([traits.at(-1).name, traits.at(-1).classes, alignment], ['evil', undefined, undefined])
+})
+
+test('removing a rarity makes a creature Common', async () => {
+  const rare = traitStep(ghoul, TRAITS, traitItem({ name: 'Rare' }))
+  const { creature } = await run(rare)
+  const back = { kind: 'remove', params: removeParams(itemAt(creature, `${TRAITS}/2`)) }
+  assert.equal(stepLabel(back), 'Changed rarity Rare → Common')
+  assert.equal((await run(rare, back)).creature.stat_block.creature_type.rarity, 'Common')
+})
+
+test('marks follow their item when one before it goes, and a removal marks nothing', async () => {
+  const two = structuredClone(raw)
+  const actions = two.stat_block.offense.offensive_actions
+  actions.splice(1, 0, { ...structuredClone(actions[0]), attack: { ...structuredClone(actions[0].attack), weapon: 'claw' } })
+  const steps = [
+    { kind: 'bonus', params: { target: '/stat_block/offense/offensive_actions/@base.melee.1/attack/damage/@base.piercing.0/formula', amount: 2, on: 'value' } },
+    { kind: 'remove', params: { target: '/stat_block/offense/offensive_actions/@base.melee.0' } },
+    { kind: 'add', params: { section: end('defense/hitpoints/0/weaknesses').section, item: defenseItem('weakness', { name: 'fire', value: 5 }) } },
+    { kind: 'add', params: { section: end('defense/hitpoints/0/weaknesses').section, item: defenseItem('weakness', { name: 'cold', value: 5 }) } },
+    { kind: 'remove', params: { target: '/stat_block/defense/hitpoints/@base.item.0/weaknesses/@S2.fire.0' } },
+  ].map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s }))
+  const { creature, rows } = await replay(two, steps, null, new Map())
+  for (const row of rows) assert.ok(row.after, row.error?.message || row.waiting)
+  assert.equal(creature.stat_block.offense.offensive_actions[0].attack.weapon, 'claw')
+  const paths = rows.map((r) => marksOn(creature, r).applied_patches[0].operations.map((o) => o.path.replace('/stat_block/', '')))
+  assert.deepEqual(paths, [['offense/offensive_actions/0/attack/damage/0/formula'], [], [], ['defense/hitpoints/0/weaknesses/0'], []])
+})
+
+test('a place is found again after the items before it change', async () => {
+  const at = `${TRAITS}/1`
+  const target = targetAt(ghoul, at)
+  assert.equal(pathAt(ghoul, target), at)
+  const { creature } = await run({ kind: 'remove', params: removeParams(itemAt(ghoul, `${TRAITS}/0`)) })
+  assert.equal(pathAt(creature, target), `${TRAITS}/0`)
+  assert.equal(pathAt(creature, targetAt(ghoul, `${TRAITS}/0`)), null)
+  assert.equal(pathAt(creature, `${TRAITS}/-`), `${TRAITS}/-`)
+})
+
+test("a Speed can be set to 0: the floor on penalties isn't for the GM", async () => {
+  const slow = tag({ ...raw, stat_block: { ...raw.stat_block, offense: { speed: { movement: [speedItem('walk', 25)] } } } }, 'base')
+  const target = targetAt(slow, '/stat_block/offense/speed/movement/0/value')
+  const { creature } = await replay(slow, [{ id: 'A', on: true, kind: 'bonus', v: 1, params: { target, amount: -25, on: 'value' } }], null, new Map())
+  assert.equal(creature.stat_block.offense.speed.movement[0].value, 0)
+})

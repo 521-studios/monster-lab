@@ -149,6 +149,21 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .number .stepper input[aria-invalid='true'] { border-color: var(--error); }
 .number .mute:empty { display: none; }
 
+.item-form { display: grid; gap: 10px; }
+.item-field { display: grid; gap: 4px; }
+.item-field :is(input, select, textarea) { width: 100%; }
+.item-field textarea { padding: 8px; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--muted); resize: vertical; }
+.action-types { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.action-types label { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+.action-types input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.alignments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
+.alignments button { min-width: 0; min-height: 44px; padding-inline: 4px; }
+.alignments button:last-child { grid-column: 1 / -1; }
+.alignments [aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
+.picker .about { display: block; }
+.remove { margin-top: 12px; }
+
 .level-line { display: grid; gap: 6px; margin: 0 0 12px; }
 .level-line :is(b, .level-edit) { font: 700 40px/1 'Roboto Condensed', Roboto, sans-serif; }
 .level-edit { justify-self: start; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline dotted 2px; text-underline-offset: 6px; }

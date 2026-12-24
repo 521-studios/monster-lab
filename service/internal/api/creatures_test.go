@@ -337,6 +337,8 @@ func TestBadInput(t *testing.T) {
 		`{"kind":"level","params":{"by":0,"mode":"keep"}}`,
 		`{"kind":"training","params":{"skill":"stealth","rank":"godly"}}`,
 		`{"kind":"add","params":{"section":"strikes"}}`,
+		`{"kind":"add","params":{"section":"strikes","item":"jaws"}}`,
+		`{"kind":"remove","params":{"section":"strikes","item":"x1"}}`,
 		`{"v":2,` + bonus[1:],
 		`{"kind":"level","params":{"by":1,"mode":"bogus","Mode":"keep"}}`,
 		`{"kind":"set","params":null}`,
@@ -361,7 +363,7 @@ func TestEveryKindIsAccepted(t *testing.T) {
 	p := "/" + c.do("POST", "", `{}`, 201).ID + "/steps"
 	steps := []string{roadmap, bonus, setSize, template,
 		`{"kind":"add","params":{"section":"strikes","item":{"name":"jaws"}}}`,
-		`{"kind":"remove","params":{"section":"strikes","item":"x1"}}`,
+		`{"kind":"remove","params":{"target":"/strikes/@x1"}}`,
 		`{"kind":"set","params":{"target":"notes","value":[` + strings.Repeat("[],", 200) + `[]]}}`, // many lists, not deep
 		`{"kind":"training","params":{"skill":"perception","rank":"expert"}}`,
 		`{"kind":"level","params":{"by":-1,"mode":"move"}}`,

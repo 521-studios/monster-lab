@@ -13,6 +13,17 @@ export const pfsrd2 = {
   // Every spell with a trait, in one edition: about 50 at most.
   spells: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
 
+  // The first traits that match q in one edition, each with the first line of its rules.
+  async traits(q, edition) {
+    const results = (await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)).results || [] // null when nothing matches
+    const starts = (r) => r.name.toLowerCase().startsWith(q.toLowerCase())
+    const rows = [...results.filter(starts), ...results.filter((r) => !starts(r))].slice(0, 8)
+    return Promise.all(rows.map(async ({ game_id, aonid, name }) => {
+      const { text = '' } = await this.entry(game_id).catch(() => ({}))
+      return { game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
+    }))
+  },
+
   templates: (edition) => listTemplates({ get, edition }),
 
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.

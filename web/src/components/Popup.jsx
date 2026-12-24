@@ -1,0 +1,89 @@
+import { useLayoutEffect, useRef } from 'react'
+
+const phone = () => window.matchMedia('(max-width: 819px)').matches
+
+// What was pressed to open it. Looked up each time: a change to the creature can replace it.
+const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit)[aria-expanded="true"]')
+
+// Closes the box el is in, as its × does.
+export const dismiss = (el) => {
+  const box = el.closest('dialog')
+  box.popover ? box.hidePopover() : box.close()
+}
+
+// A box beside what opened it on the stat block, or a sheet on a phone. Closing it any
+// way runs onFlush, to save what was typed, then onClose.
+export default function Popup({ name, onFlush = () => {}, onClose, children }) {
+  const root = useRef(null)
+  const latest = useRef({})
+  latest.current = { onFlush, onClose }
+
+  // On a phone it is a modal sheet; on a desktop a popover beside its button.
+  useLayoutEffect(() => {
+    const el = root.current
+    if (phone()) {
+      el.showModal()
+      const at = anchor()?.getBoundingClientRect()
+      const bottom = el.getBoundingClientRect().top - 24
+      const top = document.querySelector('.top').getBoundingClientRect().bottom + 24
+      if (at && (at.bottom > bottom || at.top < top)) window.scrollBy(0, at.top - (top + bottom) / 2)
+    } else {
+      el.popover = 'auto'
+      el.showPopover()
+    }
+    const close = (e) => {
+      if (e.type === 'toggle' && e.newState !== 'closed') return
+      const a = document.activeElement
+      if (a === document.body || el.contains(a)) anchor()?.focus()
+      latest.current.onClose()
+    }
+    el.addEventListener('close', close)
+    el.addEventListener('toggle', close)
+    // It closes on a press outside, but says so only after the click: save before what was clicked runs.
+    const flush = (e) => e.newState === 'closed' && latest.current.onFlush()
+    el.addEventListener('beforetoggle', flush)
+    const field = el.querySelector('input') || el.querySelector('button')
+    field.focus({ preventScroll: true })
+    field.select?.()
+    return () => {
+      el.removeEventListener('beforetoggle', flush)
+      el.removeEventListener('close', close)
+      el.removeEventListener('toggle', close)
+      latest.current.onFlush()
+    }
+  }, [])
+
+  // Beside its button, wherever that moves to.
+  useLayoutEffect(() => {
+    const place = () => {
+      const el = root.current
+      const at = anchor()?.getBoundingClientRect()
+      if (!at || !el.popover) return
+      const { width, height } = el.getBoundingClientRect()
+      const below = at.bottom + 8
+      el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
+      el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(8, at.top - height - 8)}px`
+    }
+    const grown = new ResizeObserver(place) // as search results arrive; it also runs at once
+    grown.observe(root.current)
+    window.addEventListener('scroll', place)
+    window.addEventListener('resize', place)
+    return () => {
+      grown.disconnect()
+      window.removeEventListener('scroll', place)
+      window.removeEventListener('resize', place)
+    }
+  })
+
+  return (
+    <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss(e.target)}>
+      <div className="number-body">
+        <div className="number-head">
+          <h2 id="number-name">{name}</h2>
+          <button type="button" aria-label="Close" onClick={(e) => dismiss(e.target)}>×</button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}

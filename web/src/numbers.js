@@ -8,7 +8,7 @@ const HP = '/stat_block/defense/hitpoints/(\\d+)'
 const ACTION = '/stat_block/offense/offensive_actions/(\\d+)'
 
 const ABILITY = '(/stat_block/(?:offense/offensive_actions/\\d+/ability|(?:defense/(?:hitpoints/\\d+/automatic|automatic|reactive)|interaction)_abilities/\\d+))'
-const SPEED = { sign: false, step: 5, unit: ' feet' }
+const SPEED = { sign: false, step: 5, unit: ' feet', range: [0, 9999] }
 const FORMULA = { sign: false, formula: true }
 const FORMULA_TEXT = /^(\d+d\d+([+-]\d+)?|-?\d+)$/ // what the engine can add to: not a template's "+4"
 
@@ -75,21 +75,38 @@ const get = (v, k) => (v == null ? undefined : k.startsWith('@') && Array.isArra
 // The value a target points to, or undefined if it isn't on the creature.
 export const valueAt = (creature, target) => keys(target).reduce(get, creature)
 
+// What a step calls the place at path: list items by lab_id.
+export function targetAt(creature, path) {
+  let v = creature
+  return keys(path).map((k) => {
+    const [list, item] = [v, get(v, k)]
+    v = item
+    return `/${Array.isArray(list) && item?.lab_id ? `@${item.lab_id}` : k}`
+  }).join('')
+}
+
+// Where that place is now, or null if an item on the way is gone.
+export function pathAt(creature, target) {
+  let v = creature
+  let path = ''
+  for (const k of keys(target)) {
+    const at = k.startsWith('@') && Array.isArray(v) ? v.findIndex((x) => x?.lab_id === k.slice(1)) : k
+    if (at === -1) return null
+    path += `/${at}`
+    v = v?.[at]
+  }
+  return path
+}
+
 // { path, target, name, value, sign, step, unit, formula } for a number the display
 // library shows at path on a tagged creature, or null if it can't be changed here.
 export function numberAt(creature, path) {
   for (const [re, rest, name, more] of KINDS) {
     const m = re.exec(path)
     if (!m) continue
-    let v = creature
-    let target = ''
-    for (const k of keys(path + rest)) {
-      const item = get(v, k)
-      target += `/${Array.isArray(v) && item?.lab_id ? `@${item.lab_id}` : k}`
-      v = item
-    }
+    const v = valueAt(creature, path + rest)
     if (more.formula ? !FORMULA_TEXT.test(v) : typeof v !== 'number') return null
-    return { path, target, name: capital(name(creature.stat_block, ...m.slice(1))), value: v, ...more }
+    return { path, target: targetAt(creature, path + rest), name: capital(name(creature.stat_block, ...m.slice(1))), value: v, ...more }
   }
   return null
 }
@@ -179,7 +196,7 @@ export function parse(text) {
   return m && (m[1] && m[1] !== '+' ? 0 - Number(m[2]) : Number(m[2]))
 }
 
-export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training'].includes(s.kind) ? null : s.params.target)
+export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training', 'add', 'remove'].includes(s.kind) ? null : s.params.target)
 
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what
@@ -198,7 +215,7 @@ export function parts(base, steps, rows, target, from = 'as published') {
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]
     if (now === undefined || now === was) return
     const own = targetOf(s) === target
-    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : s.kind === 'training' ? (was === undefined ? 'as added' : 'training') : s.params.name || 'another change')
+    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : was === undefined && ['add', 'training'].includes(s.kind) ? 'as added' : s.kind === 'training' ? 'training' : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
 }

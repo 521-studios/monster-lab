@@ -1,12 +1,13 @@
 // What a creature looks like after its steps. The Lab API works this out too, and its
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
-// bonus, set, level, training and roadmap. Any other kind is kept, and shown as not applied.
+// every other kind it knows. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, tag } from './engine.js'
+import { addedText } from './items.js'
 import { signed } from './numbers.js'
 import { roadMapName } from './roadmaps.js'
 
-const CHANGES = ['bonus', 'set', 'level', 'training', 'roadmap']
+const CHANGES = ['bonus', 'set', 'add', 'remove', 'level', 'training', 'roadmap']
 
 // base is null for a creature built from scratch: a roadmap step starts it.
 // replay(base, steps, apply, cache) -> { base, creature, rows }. rows[i] belongs to
@@ -80,6 +81,10 @@ export function stepLabel(s) {
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
+  const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
+  if (was && now) return `Changed ${slot} ${was} → ${now}`
+  if (s.kind === 'add') return `Added ${addedText(s.params)}`
+  if (s.kind === 'remove') return `Removed ${s.params.name || (s.params.target ? nameOf(s.params.target) : 'an item')}`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
     if (s.kind === 'set') return `${name} changed`
