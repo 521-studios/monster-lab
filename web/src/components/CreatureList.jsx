@@ -1,6 +1,11 @@
+// When a creature was last changed: the time if that was today, or else the date too.
+const when = (at) => new Date(at).toLocaleString(undefined, { ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { dateStyle: 'medium' }), timeStyle: 'short' })
+
 // The creatures you've made, as a list of links. Also the title bar's switcher.
 // reports is how many an admin has to look at; at is the page that's open.
+// Those with the same name and level also say when they were last changed, to tell them apart.
 export default function CreatureList({ creatures, current, at, reports, onOpen, onNew, onReports }) {
+  const twin = (c) => creatures.some((x) => x.id !== c.id && x.name === c.name && x.level === c.level)
   return (
     <ul className="creature-list">
       {creatures.map((c) => (
@@ -10,6 +15,7 @@ export default function CreatureList({ creatures, current, at, reports, onOpen, 
             <span>
               {c.name}
               {Number.isInteger(c.level) ? <small> · level {String(c.level).replace('-', '−')}</small> : null}
+              {twin(c) ? <small> · changed {when(c.updated)}</small> : null}
               {c.share?.on ? <small> · {c.share.hidden ? 'hidden' : 'shared'}</small> : null}
             </span>
           </button>
