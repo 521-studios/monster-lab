@@ -42,7 +42,7 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
     // It closes on a press outside, but says so only after the click: save before what was clicked runs.
     const flush = (e) => e.newState === 'closed' && latest.current.onFlush()
     el.addEventListener('beforetoggle', flush)
-    const field = el.querySelector('input') || el.querySelector('button')
+    const field = el.querySelector('input, select') || el.querySelector('button')
     field.focus({ preventScroll: true })
     field.select?.()
     return () => {

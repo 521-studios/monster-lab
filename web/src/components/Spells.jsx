@@ -17,11 +17,12 @@ const Often = ({ choices, value, disabled, onChange }) => (
 )
 
 // The rules of the published spell that a printed one links to, once asked for.
-function Rules({ link }) {
+export function Rules({ spell }) {
+  const link = spell.links?.find((l) => l['game-obj'] === 'Spells' && l.aonid)
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState(null) // { entry } or { error }
   useEffect(() => {
-    if (!open || found) return
+    if (!open || found || !link) return
     let alive = true
     pfsrd2.linked(link).then(
       (row) => alive && setFound(row ? { entry: row.item } : { error: "It isn't in the published rules." }),
@@ -31,6 +32,7 @@ function Rules({ link }) {
       alive = false
     }
   }, [open, found, link])
+  if (!link) return null
   return (
     <>
       <p><button type="button" className="link rules-link" aria-expanded={open} onClick={() => { setOpen(!open); if (found?.error) setFound(null) }}>{open ? 'Hide its rules' : 'See its rules'}</button></p>
@@ -39,7 +41,7 @@ function Rules({ link }) {
   )
 }
 
-// One spell on the stat block: its rules, and how often it's cast.
+// One spell on the stat block: where it is, and how often it's cast.
 export function SpellForm({ creature, path, target, settled, onSave }) {
   const at = spellAt(creature, path)
   const was = at.list.constant ? 'constant' : oftenOf(at.spell)
@@ -47,11 +49,9 @@ export function SpellForm({ creature, path, target, settled, onSave }) {
   const usual = at.list.cantrips ? [] : oftenChoices(at.kind, was === 'constant' ? '1' : was)
   const choices = at.kind === 'innate' && usual.length ? [...usual, 'constant'] : usual
   const step = changeOften(target, at, often)
-  const link = at.spell.links?.find((l) => l['game-obj'] === 'Spells' && l.aonid)
   return (
     <>
       <p className="mute">{capital(at.rank)}, {at.entry.name}</p>
-      {link ? <Rules link={link} /> : null}
       {choices.length ? (
         <form {...form(() => settled && step && onSave(step))}>
           <Often choices={choices} value={often} onChange={setOften} />

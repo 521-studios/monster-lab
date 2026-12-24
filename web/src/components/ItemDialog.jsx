@@ -6,7 +6,7 @@ import { AbilityForm } from './AddDialog.jsx'
 import { GearItem } from './Gear.jsx'
 import Popup from './Popup.jsx'
 import { SenseForm } from './Senses.jsx'
-import { EntryForm, SpellForm } from './Spells.jsx'
+import { EntryForm, Rules, SpellForm } from './Spells.jsx'
 import { StrikeForm, WeaponSearch } from './Strike.jsx'
 
 export const Remove = ({ onRemove }) => <button type="button" className="quiet remove" onClick={onRemove}>Remove</button>
@@ -32,9 +32,10 @@ export default function ItemDialog({ found, step, creature, edition, toSharing, 
       {what === 'sense' || what === 'telepathy' ? <SenseForm found={found} settled={settled} onSave={onSwap} /> : null}
       {what === 'spell' ? <SpellForm creature={creature} path={path} target={found.target} settled={settled} onSave={onSwap} /> : null}
       {what === 'spells' ? <EntryForm creature={creature} section={`${found.target}/spells/spell_list`} settled={settled} onSave={onSlots} /> : null}
-      {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
       {what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       <Remove onRemove={onRemove} />
+      {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
+      {what === 'spell' ? <Rules spell={item} /> : null}
     </Popup>
   )
 }
