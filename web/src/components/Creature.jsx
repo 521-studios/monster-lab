@@ -210,7 +210,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const rewrite = (step, params, undo) => {
     closed()
     next.current = { list: found.list.replace(/[^/]+$/, params.section.split('/').at(-1)), i: step.id }
-    save(orElse(act.edit(step, () => params), undo))
+    save(orElse(act.edit(step, (was) => ({ ...params, ...(was.from ? { from: was.from } : {}) })), undo))
   }
   const remove = () => {
     closed()

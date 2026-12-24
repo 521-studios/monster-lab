@@ -62,6 +62,9 @@ test('a hand-written Strike is stored, shown, and opened again as written', asyn
   const fields = { name: 'tail', kind: 'ranged', bonus: '+9', damage: '2d8+4', type: 'bludgeoning', traits: 'agile, reach 10 feet', range: '30' }
   const step = strikeStep(end.section, fields)
   assert.deepEqual([stepLabel(step), strikeFields(step.params)], ['Added Strike tail', fields])
+  assert.equal(step.params.from, undefined)
+  const row = { game_id: 'b', version: '1.4', name: 'Longbow', item: bow }
+  assert.deepEqual(strikeStep(end.section, fields, row).params, { ...step.params, from: { game_id: 'b', version: '1.4', name: 'Longbow' } })
   const { creature: c } = await run(step)
   const at = c.stat_block.offense.offensive_actions.findIndex((a) => a.attack?.weapon === 'tail')
   assert.equal(strikeText(c.stat_block.offense.offensive_actions[at].attack), '+9 [+5/+1], 2d8+4 bludgeoning · agile, reach 10 feet, range increment 30 feet')

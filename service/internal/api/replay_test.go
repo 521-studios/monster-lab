@@ -725,6 +725,40 @@ func TestEquip(t *testing.T) {
 	}
 }
 
+// An item written by hand but filled in from a published one credits that one's book.
+func TestAddFrom(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"fencer","version":"1.0"}}`, 201).ID
+	add := func(from string) string {
+		return `{"kind":"add","params":{"section":"/stat_block/offense/offensive_actions","item":{"name":"Leap"}` + from + `}}`
+	}
+	from := func(id string) string { return `,"from":{"game_id":"` + id + `","version":"1.0","name":"W"}` }
+	check := func(want string) {
+		t.Helper()
+		got := parse[struct {
+			JSON struct{ License map[string]any }
+		}](t, c.as("ann", "GET", p, "", 200)).JSON.License
+		if (got == nil) != (want == "") || got != nil && credits(got) != want {
+			t.Fatalf("got %v, want %s", got, want)
+		}
+	}
+	for _, f := range []string{"", from("bow")} { // the bow has no licence
+		c.do("POST", p+"/steps", add(f), 201)
+		check("")
+	}
+	got := c.do("POST", p+"/steps", add(from("sword")), 201)
+	check("ORC Notice[Attribution[Player Core]]")
+	c.do("PATCH", p+"/steps/"+got.Steps[2].ID, `{"on":false}`, 200)
+	check("")
+	got = c.do("POST", p+"/steps", add(from("gone")), 201)
+	if statuses(got.Results) != "applied applied off failed" { // never there without its credit
+		t.Fatalf("%+v", got.Results)
+	}
+	for _, bad := range []string{`"sword"`, `null`, `{"game_id":"sword","version":"1.0"}`} {
+		c.do("POST", p+"/steps", add(`,"from":`+bad), 400)
+	}
+}
+
 func TestEditionAndCredits(t *testing.T) {
 	c := newClient(t)
 	const (
@@ -773,9 +807,12 @@ func TestEditionAndCredits(t *testing.T) {
 		c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
 		c.do("DELETE", p+"/steps/"+s.ID, "", 200)
 	}
-	gear := c.do("POST", p+"/steps", `{"kind":"equip","params":{"game_id":"sword","version":"1.0","name":"Longsword"}}`, 201).Steps[1].ID
-	c.do("PATCH", step, road(`,"edition":"legacy"`), 400) // nor while a published item is
-	c.do("DELETE", p+"/steps/"+gear, "", 200)
+	const sword = `"game_id":"sword","version":"1.0","name":"Longsword"`
+	for _, s := range []string{`"equip","params":{` + sword, `"add","params":{"section":"/stat_block/gear","item":{},"from":{` + sword + `}`} {
+		gear := c.do("POST", p+"/steps", `{"kind":`+s+`}}`, 201).Steps[1].ID
+		c.do("PATCH", step, road(`,"edition":"legacy"`), 400) // nor while a published item is
+		c.do("DELETE", p+"/steps/"+gear, "", 200)
+	}
 	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
 	c.do("POST", p+"/steps", tmpl("old"), 201)
 	check(p, "legacy", fmt.Sprintf(ogl, ", Bestiary"))
