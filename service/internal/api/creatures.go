@@ -88,6 +88,9 @@ func current(c *lab.Creature) bool { return c.Finished.Key == replay.Key(c) && !
 // service is down the last block stays, marked behind unless it matches the steps.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	if current(c) {
+		if c.Finished.Brought == nil { // stored before it was kept
+			c.Finished.Brought = c.Brought(c.Finished.Results)
+		}
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, replayTime)
@@ -313,6 +316,7 @@ func (h creatures) update(w http.ResponseWriter, r *http.Request, status int, ch
 	ctx, cancel := context.WithTimeout(r.Context(), replayTime) // for every try together
 	defer cancel()
 	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
+		h.finish(ctx, c) // so that a change answers only for what it does itself
 		was := c.BothLicences()
 		if err := change(c); err != nil {
 			return err

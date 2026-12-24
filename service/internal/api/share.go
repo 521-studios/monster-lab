@@ -159,7 +159,11 @@ func (h creatures) reports(w http.ResponseWriter, r *http.Request) {
 			reply(w, 0, nil, err)
 			return
 		}
-		list = append(list, reported{c.Listing(), c.Share.On, c.Share.Hidden, about[id]})
+		l := c.Listing()
+		if c.Mixed() { // nobody else's to read: just enough to deal with the reports
+			l.Level, l.Traits, l.Size = nil, []string{}, ""
+		}
+		list = append(list, reported{l, c.Share.On, c.Share.Hidden, about[id]})
 	}
 	reply(w, http.StatusOK, map[string]any{"creatures": list}, nil)
 }

@@ -34,11 +34,11 @@ export default function Reports({ creatures, onChange, onOpen }) {
       <ul className="reports">
         {creatures.map((c) => (
           <li key={c.id}>
-            <h3 data-id={c.id} tabIndex={-1}>{c.shared ? <button type="button" className="link" onClick={() => onOpen(c.id)}>{c.name}</button> : c.name}</h3>
+            <h3 data-id={c.id} tabIndex={-1}>{c.shared && !c.mixed ? <button type="button" className="link" onClick={() => onOpen(c.id)}>{c.name}</button> : c.name}</h3>
             <p className="mute">
               by {c.author_name}
               {c.hidden ? ' · hidden' : ''}
-              {c.shared ? '' : ' · its owner stopped sharing it'}
+              {!c.shared ? ' · its owner stopped sharing it' : c.mixed ? ' · only its owner can see it now' : ''}
             </p>
             {c.reports.map((r) => (
               <div className="report" key={r.id}>

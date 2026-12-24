@@ -409,6 +409,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         ) : null}
         {adding === 'template' ? (
           <TemplatePicker
+            key={edition} // it starts on this one
             edition={edition}
             toSharing={toSharing}
             onClose={() => setAdding(null)}

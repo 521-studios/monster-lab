@@ -1,9 +1,13 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -183,6 +187,9 @@ func TestMixedStaysPrivate(t *testing.T) {
 	seen("as it was", true, false)
 
 	// With the rules away, a change of your own leaves it listed; new published content doesn't.
+	// It was stored before what it had brought in was kept.
+	forget(t, c.db.rows["LABCREATURE#"+id+"|CREATURE"], `,"brought":\[[^]]*\]`)
+	c.as("", "POST", p+"/reports", `{"reason":"rude"}`, 204)
 	c.rules.down = true
 	c.do("PATCH", bonus, `{"on":false}`, 200)
 	if names, _, _ := c.search("", "scope=community", 200); names == "" {
@@ -192,7 +199,12 @@ func TestMixedStaysPrivate(t *testing.T) {
 	seen("not known", false, true)
 	share(503, `"pending"`)
 	c.rules.down = false
+	c.do("PATCH", p, `{"name":"Mine"}`, 200) // not what mixed it
 	seen("found to be mixed", false, true)
+	// An admin still has its reports to deal with, but not what's in it.
+	if got := string(c.at("admin", "GET", "/api/ml/reports", "", 200)); !strings.Contains(got, "rude") || !strings.Contains(got, `"level":null,"traits":[],"size":""`) {
+		t.Fatal(got)
+	}
 	if s := parse[struct{ Share lab.Share }](t, c.as("ann", "GET", p, "", 200)).Share; !s.On {
 		t.Fatal("it was unshared")
 	}
@@ -208,6 +220,28 @@ func TestMixedStaysPrivate(t *testing.T) {
 	c.rules.down = false
 	c.as("", "GET", p+"/shared", "", 200) // by whoever asks first
 	seen("worked out", true, false)
+}
+
+// forget takes what matches re out of a stored creature's finished block.
+func forget(t *testing.T, row map[string]types.AttributeValue, re string) {
+	t.Helper()
+	z, err := gzip.NewReader(bytes.NewReader(row["finished"].(*types.AttributeValueMemberB).Value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, err := io.ReadAll(z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := regexp.MustCompile(re).ReplaceAll(was, nil)
+	if len(now) == len(was) {
+		t.Fatalf("%s", was)
+	}
+	var b bytes.Buffer
+	w := gzip.NewWriter(&b)
+	_, _ = w.Write(now)
+	_ = w.Close()
+	row["finished"] = &types.AttributeValueMemberB{Value: b.Bytes()}
 }
 
 // While a step can't be tried, only published content that's new to the creature counts

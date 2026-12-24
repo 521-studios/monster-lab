@@ -292,7 +292,7 @@ paths:
   /api/ml/reports:
     get:
       summary: "Admins only: creatures that were reported or are hidden"
-      description: Needs an admin's own sign-in. A personal API token doesn't carry the role.
+      description: Needs an admin's own sign-in. A personal API token doesn't carry the role. A `mixed` creature comes without its level, traits and size, as only its owner may read it.
       x-scopes: [ml.read]
       responses:
         "200":
