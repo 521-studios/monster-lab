@@ -35,7 +35,7 @@ const LISTS = [
   ['Defensive abilities', ABILITIES[2], 'ability'],
   ['Speeds', '/stat_block/offense/speed/movement', 'Speed'],
 ]
-const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value].filter((x) => x !== undefined).join(' '))
+const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value, item.modifiers?.length ? `(${item.modifiers.map((m) => m.name).join(', ')})` : undefined].filter((x) => x !== undefined).join(' '))
 // What two parts must share to be the same one at another strength.
 const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}` }
 const keyOf = (what, item) => (same[what] || ((x) => lower(x.name)))(item)
@@ -100,7 +100,7 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
 export function borrowStep(creature, donor, part, item = part.item, check = false) {
   const { what, path, has, name, inner } = part
   const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
-  const said = ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : itemText(what, inner)
+  const said = ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${name}`
   return {
     kind: 'add',
     params: {
@@ -116,6 +116,6 @@ export function borrowStep(creature, donor, part, item = part.item, check = fals
 
 // Whether step borrowed a part whose numbers are still to be looked at. A later change to the part settles it.
 export const toCheck = (steps, step) =>
-  Boolean(step?.on && step.params.check) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && s.params.target?.includes(`/@${step.id}.`))
+  Boolean(step?.on && step.params.check) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && (s.params.target ?? s.params.section)?.includes(`/@${step.id}.`))
 // The step that borrowed the item at target, if so.
 export const uncheckedAt = (steps, target) => steps.find((s) => toCheck(steps, s) && target.split('/@').at(-1).startsWith(`${s.id}.`)) || null

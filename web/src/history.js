@@ -96,7 +96,8 @@ export function actions(api, id, latest) {
       return {
         do: () => {
           const last = latest().steps.at(-1)
-          const mine = !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && alone)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const inside = last?.params.item?.spells?.spell_list && params.target.includes('/spell_list/') // of a whole entry it added
+          const mine = !inside && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && alone)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind, params })
           return action.do()
         },

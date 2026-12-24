@@ -51,6 +51,14 @@ test('a Strike moves to the level, takes the place of the one with its name, and
   assert.ok(all[0].lab_id.startsWith('s1.') && all[0].attack.bonus.bonuses[0] > 9)
 })
 
+test('an exception is part of what a resistance is', () => {
+  const giver = block(2)
+  giver.stat_block.defense.hitpoints[0].resistances = [{ name: 'fire', value: 10, modifiers: [{ name: 'except magical' }] }]
+  const [p] = partsOf(giver, creature).find((g) => g.label === 'Resistances').parts
+  assert.deepEqual([p.name, p.has.about, p.has.same], ['fire 10 (except magical)', 'fire 10', false])
+  assert.equal(borrowStep(creature, donor, p).params.text, 'Borrowed resistance fire 10 (except magical) from Xulgath')
+})
+
 test('dice in words, resistances, and the same level', () => {
   assert.deepEqual(movePart(part('Stench'), 2, 10).left, ['2d6 poison in its text'])
   // Said once though it's stored twice, and without how long it lasts.
@@ -76,6 +84,7 @@ test('the mark goes when the part is changed, and comes back if that is undone',
   assert.equal(toCheck([step, other], step), true)
   assert.equal(toCheck([step, edit], step), false)
   assert.equal(toCheck([step, { ...edit, on: false }], step), true)
+  assert.equal(toCheck([step, { id: 's3', on: true, kind: 'add', params: { section: '/stat_block/offense/offensive_actions/@s1.stench.0/spells/spell_list' } }], step), false)
   assert.equal(uncheckedAt([step], '/stat_block/offense/offensive_actions/@s1.stench.0'), step)
   assert.equal(uncheckedAt([step], '/stat_block/offense/offensive_actions/@s11.stench.0'), null)
   // Not one the GM wrote, whose form would lose what it can't show.

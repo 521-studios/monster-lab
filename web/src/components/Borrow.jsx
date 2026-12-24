@@ -77,7 +77,9 @@ function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onD
   const groups = useMemo(() => (got?.entry ? partsOf(got.entry, creature) : []), [got, creature])
   if (!got) return <p className="mute">Loading…</p>
   if (got.error) return <p className="error" role="alert">Couldn't load {donor.name}: {got.error}. <button type="button" onClick={() => setTries(tries + 1)}>Try again</button></p>
-  if (part) return <Confirm {...{ donor, creature, part, settled, onBorrow }} from={levelOf(got.entry)} mixes={donor.edition !== edition} onBack={() => onPart(null)} />
+  // Looked up again, as an undo can change what the creature has of it.
+  const now = part && groups.flatMap((g) => g.parts).find((p) => p.item === part.item)
+  if (now) return <Confirm {...{ donor, creature, part: now, settled, onBorrow }} from={levelOf(got.entry)} mixes={donor.edition !== edition} onBack={() => onPart(null)} />
   return (
     <div className="picker parts">
       <p className="mute">

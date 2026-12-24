@@ -286,6 +286,14 @@ test('taking off an item drops the change that just added it, or adds one', asyn
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'add', 'remove'])
   await h.undo()
   await h.undo()
+  // A spell in an entry that came whole goes alone; the entry itself takes its step with it.
+  await h.run(act.add({ kind: 'add', params: { item: { spells: { spell_list: [{ spells: [{}, {}] }] } } } }))
+  const whole = `/list/@${steps().at(-1).id}.innate.0`
+  await h.run(act.drop({ target: `${whole}/spells/spell_list/@${steps().at(-1).id}.1st.0/spells/@${steps().at(-1).id}.fear.0` }))
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'add', 'remove'])
+  await h.undo()
+  await h.run(act.drop({ target: whole }))
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus'])
   // A weapon just added goes with its gear, unless it made another Strike too or took one's place.
   for (const [params, alone, left] of [[{}, true, 2], [{}, false, 4], [{ replaces: 'x' }, true, 4]]) {
     await h.run(act.add({ kind: 'equip', params }))

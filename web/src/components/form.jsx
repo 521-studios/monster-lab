@@ -63,5 +63,5 @@ export function useBoth(what, text, edition) {
   const elsewhere = Object.keys(EDITIONS).find((k) => k !== edition)
   const other = useSearch(what, miss ? text : '', elsewhere)
   const answered = other.found.q === text
-  return { rows: text ? found.rows : [], others: miss && answered ? other.found.rows.filter(named) : [], elsewhere, looked: found.q === text && (!miss || answered || Boolean(other.error)), error }
+  return { rows: text ? found.rows : [], others: miss && answered ? other.found.rows.filter(named) : [], elsewhere, looked: Boolean(text) && found.q === text && (!miss || answered || Boolean(other.error)), error }
 }
