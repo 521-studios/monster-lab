@@ -8,9 +8,12 @@ import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
+import { endAt, itemAt, itemText, writtenBy } from '../items.js'
 import { rankOf, skillAt, skillIdAt, skillMarks, skillPath } from '../skills.js'
-import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueUnder } from '../numbers.js'
+import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueAt, valueUnder } from '../numbers.js'
+import AddDialog from './AddDialog.jsx'
 import Changes from './Changes.jsx'
+import ItemDialog, { Remove } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
@@ -29,7 +32,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(null) // 'template' or 'skill'
-  const [opened, setEditing] = useState(null) // the path of the number being changed, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
+  const [opened, setEditing] = useState(null) // the path of what is being changed, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
@@ -37,6 +40,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [fails, setFails] = useState(0) // failed saves: each resets the name field to what is saved
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
+  const drafts = useRef(new Map()) // abilities being written
+  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, or 'last' or 'end' }
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
   replayed.current = shown
@@ -121,9 +126,20 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     return () => document.removeEventListener('keydown', onKey)
   }, [history])
 
+  const still = !saving && shown && shown.steps === creature?.steps
+  useEffect(() => {
+    if (!still || !next.current) return
+    const { list, i } = next.current
+    next.current = null
+    const at = i === 'end' ? '-' : i === 'last' ? (valueAt(shown.creature, list)?.length || 0) - 1 : i
+    const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
+    if (document.activeElement === document.body) (find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic')}/-`))?.focus() // reactions share a plus
+  }, [still])
+
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
 
   const scratch = !creature.base
+  const edition = base ? base.edition : editionOf(creature.steps)
   const road = scratch && shown?.steps[0]?.kind === 'roadmap' ? shown.steps[0] : null
   const start = scratch ? shown?.rows[0]?.after : shown?.base // what the changes are made to
 
@@ -155,6 +171,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened
   const levelLabel = `Level ${minus(level)}, change`
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
+  const end = finished && !number && editing ? endAt(block, editing) : null
+  const found = finished && editing ? itemAt(block, editing) : null
   const save = (action) => {
     setSaving((k) => k + 1)
     history.run(action).finally(() => setSaving((k) => k - 1))
@@ -167,6 +185,23 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     }
     const dice = n.formula && diceOf(from) !== diceOf(to)
     save(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from)))
+  }
+
+  // Closes the box first, so what was typed in it is saved before.
+  const closed = () => flushSync(() => setEditing(null))
+  const add = (step) => {
+    const { target } = step.params
+    const list = target ? end.list : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    closed()
+    next.current = { list, i: target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'last' }
+    save(act.add(step))
+  }
+  const remove = ({ list, target, what, item }) => {
+    closed()
+    next.current = { list, i: 'end' }
+    const last = creature.steps.at(-1)
+    const mine = last?.kind === 'add' && target.split('/@').at(-1).startsWith(`${last.id}.`)
+    save(mine ? act.remove(last) : act.add({ kind: 'remove', params: { target, name: itemText(what, item) } }))
   }
 
   const skill = number ? skillAt(block, number.target) : null
@@ -247,8 +282,11 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                   patches={patches}
                   editLabel={(path) => {
                     if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
-                    const n = finished && numberAt(block, path)
-                    return n ? `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change` : null
+                    if (!finished) return null
+                    const n = numberAt(block, path)
+                    if (n) return `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change`
+                    const it = itemAt(block, path)
+                    return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
                   }}
                   editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
                   onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : path) }}
@@ -256,7 +294,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 />
               </Guard>
             </div>
-            {scratch ? <p className="mute">Traits, abilities, spells and more Strikes can't be added yet.</p> : null}
+            {scratch ? <p className="mute">Spells and more Strikes can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
                 key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
@@ -273,7 +311,20 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
                 {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
+                {found ? <Remove onRemove={() => remove(found)} /> : null}
               </NumberDialog>
+            ) : end ? (
+              <AddDialog key={editing} end={end} creature={block} edition={edition} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+            ) : found ? (
+              <ItemDialog
+                key={found.target}
+                found={found}
+                step={writtenBy(creature.steps, found)}
+                drafts={drafts.current}
+                onEdit={(step, params) => { closed(); save(act.edit(step, () => params)) }}
+                onRemove={() => remove(found)}
+                onClose={() => setEditing((e) => (e === opened ? null : e))}
+              />
             ) : null}
           </>
         ) : baseError ? (
@@ -285,6 +336,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         )}
       </div>
       <aside className="panel">
+        {shown?.creature ? <p className="mute">Tap anything in the stat block to change or remove it.</p> : null}
         {shown?.creature ? (
           <p className="level-line">
             {Number.isInteger(level) ? (
@@ -324,7 +376,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         ) : null}
         {adding === 'template' ? (
           <TemplatePicker
-            edition={base ? base.edition : editionOf(creature.steps)}
+            edition={edition}
             only={scratch}
             onClose={() => setAdding(null)}
             onPick={(t) => {
@@ -340,7 +392,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           origin={scratch ? `Built from scratch, ${editionOf(creature.steps)}` : base && `Started from ${base.name}`}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
-          edition={base ? base.edition : editionOf(creature.steps)}
+          edition={edition}
           lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
           onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
           onToggle={(s) => history.run(act.toggle(s))}

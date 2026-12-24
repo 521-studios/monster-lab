@@ -19,7 +19,7 @@ const setup = (bad) => {
 
 test('applies the steps that are on, in order, each on the last result', async () => {
   const { apply, cache } = setup()
-  const r = await replay(base, [step('a'), step('b', false), { kind: 'add', params: {}, on: true }, step('c')], apply, cache)
+  const r = await replay(base, [step('a'), step('b', false), { kind: 'equip', params: {}, on: true }, step('c')], apply, cache)
   assert.deepEqual(r.creature.log, ['a', 'c'])
   assert.deepEqual(r.rows.map((x) => Boolean(x.skipped)), [false, true, true, false])
   assert.deepEqual(r.rows[3].before.log, ['a'])
