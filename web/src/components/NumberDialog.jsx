@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LEVEL, alsoMoves, alsoSays, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt } from '../numbers.js'
+import { LEVEL, alsoMoves, alsoSays, diceOf, difference, parse, parseFormula, parts, plus, shown, signed, staleDC, valueAt, within } from '../numbers.js'
 import Popup from './Popup.jsx'
 
 const PAUSE = 800 // ms after the last key or tap before it saves
@@ -43,7 +43,7 @@ export default function NumberDialog({ number, creature, base, from, steps, rows
   }, [settled, number.value])
 
   const by = number.step || 1
-  const step = (n) => type(shown(plus(typed ?? now, n * by), number.sign))
+  const step = (n) => type(shown(within(plus(typed ?? now, n * by), number.range), number.sign))
   const made = parts(base, steps, rows, number.target, from)
   const own = made.find(([, from]) => from === 'your changes')?.[0]
   // With no change yet: what each +1 would do.
