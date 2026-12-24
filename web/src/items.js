@@ -139,5 +139,5 @@ export function abilityFields({ item }) {
   const a = item.ability || item
   return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '' }
 }
-// The step that added an ability or a Strike, if the GM wrote it here.
-export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null
+// The step that added an ability or a Strike, if the GM wrote it here. A borrowed one has a text.
+export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && !s.params.text && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null

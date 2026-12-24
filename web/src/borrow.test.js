@@ -1,0 +1,106 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { apply, tag } from './engine.js'
+import { borrowStep, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
+import { writtenBy } from './items.js'
+
+const claw = (bonus, formula, more = []) => ({ name: 'Melee', type: 'stat_block_section', subtype: 'offensive_action', offensive_action_type: 'attack', attack: { type: 'stat_block_section', subtype: 'attack', name: 'Melee', attack_type: 'melee', weapon: 'claw', bonus: { bonuses: [bonus, bonus - 4, bonus - 8] }, damage: [{ formula, damage_type: 'slashing' }, ...more], traits: [{ name: 'agile' }] } })
+const block = (level, more) => ({
+  name: `Level ${level}`, 'game-id': `g${level}`, schema_version: '1.4', edition: 'legacy',
+  stat_block: {
+    creature_type: { level, traits: [{ name: 'Medium', classes: ['size'] }, { name: 'Rare', classes: ['rare'] }, { name: 'Humanoid' }] },
+    senses: { perception: { value: 7 }, special_senses: [{ name: 'darkvision' }] }, statistics: {},
+    defense: { hitpoints: [{ hp: 20, resistances: [{ name: 'fire', value: level }] }] },
+    offense: { speed: { movement: [{ name: '25 feet', movement_type: 'walk', value: 25 }] }, offensive_actions: [] }, ...more,
+  },
+})
+const donor = { game_id: 'g2', version: '1.4', name: 'Xulgath' }
+const from = block(2)
+from.stat_block.creature_type.traits.push({ name: 'Xulgath', 'game-id': '41d69abc', text: 'The trait’s own rules.' })
+from.stat_block.offense.offensive_actions = [
+  claw(9, '1d6+4', [{ formula: '1d4', damage_type: 'bleed', persistent: true }]),
+  { name: 'Stench', offensive_action_type: 'ability', ability: { name: 'Stench', text: 'Everyone nearby takes 2d6 poison damage.' } },
+]
+const mine = block(10)
+mine.stat_block.offense.offensive_actions = [claw(20, '2d8+9')]
+const creature = tag(mine, 'base')
+const parts = partsOf(from, creature).flatMap((g) => g.parts)
+const part = (name) => parts.find((p) => p.name === name)
+const run = (step) => apply(creature, { id: 's1', v: 1, on: true, ...step })
+
+test('the parts, without size and rarity, and which of them the creature has', () => {
+  assert.deepEqual(partsOf(from, creature).map((g) => [g.label, g.parts.map((p) => p.name)]), [
+    ['Traits', ['Humanoid', 'Xulgath']], ['Senses', ['darkvision']], ['Resistances', ['fire 2']], ['Speeds', ['25 feet']], ['Strikes', ['claw']], ['Offensive abilities', ['Stench']],
+  ])
+  assert.deepEqual(['Humanoid', 'darkvision', '25 feet'].map((n) => part(n).has.same), [true, true, true])
+  assert.equal(part('Xulgath').has, null)
+  assert.deepEqual([part('fire 2').has.about, part('fire 2').has.same], ['fire 10', false])
+  assert.match(part('claw').has.about, /^\+20 /)
+})
+
+test('a Strike moves to the level, takes the place of the one with its name, and says what stayed', () => {
+  const m = movePart(part('claw'), 2, 10)
+  assert.match(m.moved.join(), /^attack \+9 → \+\d\d,damage 1d6\+4 → \d+d\d+/)
+  assert.deepEqual(m.left, ['1d4 bleed'])
+  const step = borrowStep(creature, donor, part('claw'), m.item, m.left.length > 0)
+  assert.deepEqual([step.params.text, step.params.from, step.params.check], ['Borrowed claw from Xulgath', donor, true])
+  const r = run(step)
+  assert.equal(r.status, 'applied')
+  const all = r.creature.stat_block.offense.offensive_actions
+  assert.equal(all.length, 1)
+  assert.ok(all[0].lab_id.startsWith('s1.') && all[0].attack.bonus.bonuses[0] > 9)
+})
+
+test('an exception is part of what a resistance is', () => {
+  const giver = block(2)
+  giver.stat_block.defense.hitpoints[0].resistances = [{ name: 'fire', value: 10, modifiers: [{ name: 'except magical' }] }]
+  const [p] = partsOf(giver, creature).find((g) => g.label === 'Resistances').parts
+  assert.deepEqual([p.name, p.has.about, p.has.same], ['fire 10 (except magical)', 'fire 10', false])
+  assert.equal(borrowStep(creature, donor, p).params.text, 'Borrowed resistance fire 10 (except magical) from Xulgath')
+})
+
+test('dice in words, resistances, and the same level', () => {
+  assert.deepEqual(movePart(part('Stench'), 2, 10).left, ['2d6 poison in its text'])
+  // Said once though it's stored twice, and without how long it lasts.
+  const breath = { name: 'Breath', text: 'It deals 2d6 fire damage. It can’t do so again for 1d4 rounds.', damage: [{ formula: '2d6', damage_type: 'fire' }] }
+  assert.deepEqual(movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item: breath, inner: breath }, 2, 2).left, [])
+  const left = (item) => movePart({ what: 'ability', path: '/stat_block/interaction_abilities', name: 'Breath', about: '', item, inner: item }, 2, 10).left
+  assert.deepEqual(left(breath), ['2d6 fire in its text'])
+  // A wait with the same dice as the damage doesn't hide the damage.
+  assert.deepEqual(left({ name: 'Breath', text: 'It can’t do so again for 1d4 rounds.', damage: [{ formula: '1d4', damage_type: 'fire' }] }), ['1d4 fire'])
+  assert.deepEqual(movePart(part('fire 2'), 2, 10).left, ['resistance fire 2'])
+  for (const name of ['claw', 'Stench', 'fire 2']) assert.deepEqual([movePart(part(name), 2, 2).moved, movePart(part(name), 2, 2).left], [[], []])
+})
+
+test("a trait leaves its rules text behind, and keeps no mark", () => {
+  assert.deepEqual(movePart(part('Xulgath'), 2, 10).left, [])
+  const { params } = borrowStep(creature, donor, part('Xulgath'))
+  assert.deepEqual([params.item.text, params.item['game-id'], 'check' in params, 'replaces' in params], [undefined, '41d69abc', false, false])
+})
+
+test('the mark goes when the part is changed, and comes back if that is undone', () => {
+  const step = { id: 's1', on: true, ...borrowStep(creature, donor, part('Stench'), undefined, true) }
+  const edit = { id: 's2', on: true, kind: 'set', params: { target: '/stat_block/offense/offensive_actions/@s1.stench.0/ability/text', value: 'x' } }
+  const other = { ...edit, params: { target: '/stat_block/offense/offensive_actions/@s11.claw.0/attack' } }
+  assert.equal(toCheck([step], step), true)
+  assert.equal(toCheck([step, other], step), true)
+  assert.equal(toCheck([step, edit], step), false)
+  assert.equal(toCheck([step, { ...edit, on: false }], step), true)
+  assert.equal(toCheck([step, { id: 's3', on: true, kind: 'add', params: { section: '/stat_block/offense/offensive_actions/@s1.stench.0/spells/spell_list' } }], step), false)
+  assert.equal(uncheckedAt([step], '/stat_block/offense/offensive_actions/@s1.stench.0'), step)
+  assert.equal(uncheckedAt([step], '/stat_block/offense/offensive_actions/@s11.stench.0'), null)
+  // Not one the GM wrote, whose form would lose what it can't show.
+  assert.equal(writtenBy([step], { what: 'ability', target: '/stat_block/offense/offensive_actions/@s1.stench.0' }), null)
+})
+
+test('a Strike that comes out with more flat damage than its level has is one to check', () => {
+  const high = (weapon, formula, a, b) => {
+    const item = claw(9, formula)
+    item.attack.weapon = weapon
+    return movePart({ what: 'Strike', path: '/stat_block/offense/offensive_actions', name: weapon, about: '', item, inner: item.attack }, a, b).high
+  }
+  assert.equal(high('club', '1d6+4', 1, 10), '2d6+26 damage')
+  assert.equal(high('club', '1d6+2', 1, 2), null)
+  assert.equal(high('club', '1d6+40', 10, 10), null) // nothing moved
+  assert.equal(high('club', '1d6+4', 1, 30), null) // no table there
+})

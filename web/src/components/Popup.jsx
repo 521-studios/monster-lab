@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 const phone = () => window.matchMedia('(max-width: 819px)').matches
 
 // What was pressed to open it. Looked up each time: a change to the creature can replace it.
-const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit)[aria-expanded="true"]')
+const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
 
 // Closes the box el is in, as its × does.
 export const dismiss = (el) => {
