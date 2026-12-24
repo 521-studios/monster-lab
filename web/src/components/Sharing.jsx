@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
-import { booksIn, licencesIn } from '../licence.js'
+import { pfsrd2 } from '../api/pfsrd2.js'
+import { booksIn, broughtBy, licencesIn } from '../licence.js'
+import { stepLabel } from '../replay.js'
+import { EDITIONS } from '../roadmaps.js'
 import NameField from './NameField.jsx'
 
 const maxAuthor = 100
 
 // Whether everyone can see this creature. onShare(author) and onStop() resolve to the
-// error, if there was one.
-export default function Sharing({ creature, onShare, onStop, onOpen }) {
+// error, if there was one. edition is the creature's own, once known; onFix(step) opens a change.
+export default function Sharing({ creature, edition, onFix, onShare, onStop, onOpen }) {
   const [asking, setAsking] = useState(false)
   const [author, setAuthor] = useState('')
   const [missing, setMissing] = useState(false) // Share was pressed without a credit
@@ -17,6 +20,18 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const heading = useRef(null)
   const credit = useRef(null)
   const { on, hidden } = creature.share || {}
+  const { mixed, steps = [] } = creature
+  const [editions, setEditions] = useState({}) // of the published content on it, by game_id
+  useEffect(() => {
+    if (!mixed) return
+    let alive = true
+    for (const { game_id, version } of steps.map(broughtBy).filter(Boolean)) {
+      pfsrd2.item(game_id, version).then((e) => alive && setEditions((was) => ({ ...was, [game_id]: e.edition })), () => {}) // not named, then
+    }
+    return () => {
+      alive = false
+    }
+  }, [mixed, steps])
 
   const run = async (call) => {
     setBusy(true)
@@ -61,17 +76,31 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
     body = (
       <>
         <p>
-          Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.
+          {!mixed ? `Shared with the community, credited to ${creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.` : `Sharing is on, but only you can see it: ${licencesIn(license).length > 1 ? 'it mixes Remastered and Legacy content' : "its licence couldn't be worked out just now"}.`}
         </p>
         <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} onRename={(to) => run(() => onShare(to))} />
         <div className="row">
-          <button type="button" onClick={onOpen}>See its community page</button>
+          {mixed ? null : <button type="button" onClick={onOpen}>See its community page</button>}
           {stop}
         </div>
       </>
     )
   } else if (!Number.isInteger(creature.level)) {
     body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
+  } else if (mixed) {
+    const both = licencesIn(license).length > 1 // else the rules service couldn't say
+    const others = both && edition ? steps.filter((s) => (creature.results || []).some((r) => r.step === s.id && r.status === 'applied') && ![undefined, edition].includes(editions[broughtBy(s)?.game_id])) : []
+    body = (
+      <>
+        <p>{both ? "This creature mixes Remastered and Legacy content, so it can't be shared. It's yours to use." : "Its licence couldn't be worked out just now, so it can't be shared yet. Reload the page to try again."}</p>
+        {others.length ? (
+          <>
+            <p>{EDITIONS[editions[broughtBy(others[0]).game_id]]} content comes from:</p>
+            <ul className="mixing">{others.map((s) => <li key={s.id}><button type="button" className="link" onClick={() => onFix(s)}>{stepLabel(s)}</button></li>)}</ul>
+          </>
+        ) : null}
+      </>
+    )
   } else if (!asking) {
     body = <button type="button" onClick={() => { setAuthor(creature.share?.author_name || ''); setMissing(false); setError(null); setAsking(true) }}>Share with the community</button>
   } else {

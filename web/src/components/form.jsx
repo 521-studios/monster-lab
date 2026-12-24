@@ -2,16 +2,32 @@
 import { useEffect, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
+import { EDITIONS } from '../roadmaps.js'
 
 export const tidy = (s) => s.trim().replace(/\s+/g, ' ')
 export const Field = ({ label, hint, children }) => <label className="item-field"><span>{label}{hint ? <small className="mute"> {hint}</small> : null}</span>{children}</label>
 export const Send = ({ children, disabled }) => <button type="submit" className="primary" disabled={disabled}>{children}</button>
 export const form = (send) => ({ className: 'item-form', autoComplete: 'off', onSubmit: (e) => { e.preventDefault(); send() } })
 
+// Which edition a search looks in. own is the creature's. It starts there each time a search
+// opens, so nobody mixes the two by accident. toSharing is there if the creature is shared:
+// then it can't take the other edition's content, and that takes the GM to Sharing.
+export const Editions = ({ own, value, onChange, toSharing }) => (
+  <>
+    <div className="editions" role="group" aria-label="Edition">
+      {Object.entries(EDITIONS).map(([k, name]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}
+    </div>
+    {value !== own && toSharing ? <p role="status">This creature is shared, so it can't take {EDITIONS[value]} content. <button type="button" className="link" onClick={toSharing}>Stop sharing</button> it first.</p> : null}
+  </>
+)
+// Marks a result that isn't of the creature's own edition.
+export const OtherEdition = ({ own, value }) => (value === own ? null : <small>{EDITIONS[value]}</small>)
+
 // Searches the published rules as the GM types. what is a search in api/pfsrd2.js.
 // { found: { q: what rows are for, rows }, error }.
+const NONE = { q: '', rows: [] }
 export function useSearch(what, text, edition) {
-  const [found, setFound] = useState({ q: '', rows: [] })
+  const [found, setFound] = useState(NONE)
   const [error, setError] = useState(null)
   useEffect(() => {
     setError(null)
@@ -19,7 +35,7 @@ export function useSearch(what, text, edition) {
     let alive = true
     const timer = setTimeout(() => {
       pfsrd2[what](text, edition).then(
-        (rows) => alive && setFound({ q: text, rows }),
+        (rows) => alive && setFound({ q: text, edition, rows }),
         (e) => alive && setError(`Couldn't search the ${what}: ${errorMessage(e)}. You can still ${what === 'traits' ? 'type' : 'write'} your own.`),
       )
     }, 250)
@@ -28,5 +44,5 @@ export function useSearch(what, text, edition) {
       clearTimeout(timer)
     }
   }, [what, text, edition])
-  return { found, error }
+  return { found: found.edition === edition ? found : NONE, error }
 }

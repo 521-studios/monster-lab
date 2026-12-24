@@ -107,12 +107,15 @@ var fakeEntries = map[string]string{
 		{"name":"Melee","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","traits":[{"name":"agile"}],"bonus":{"bonuses":[9,5,1]},"damage":[{"formula":"1d4+3","damage_type":"bludgeoning"}]}}]}}}`,
 	"sword": `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
+	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
+		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"bow": `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
 }
 
 // fakeCredits are the templates' licences.
 var fakeCredits = map[string]string{
 	"elite":    `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"Reserved Material"}]}`,
+	"elite2":   `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core 2"}]}]}`,
 	"old":      `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
@@ -798,20 +801,13 @@ func TestEditionAndCredits(t *testing.T) {
 	old := c.do("POST", p+"/steps", tmpl("old"), 201)
 	check(p, "remastered", fmt.Sprintf(orc, ", Monster Core", ", OPEN GAME LICENSE Version 1.0a[Bestiary]"))
 
-	// Templates belong to an edition, so it's locked while one is there, even off.
-	c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
-	c.do("PATCH", step, `{"params":{"road_map":"sniper","level":2}}`, 200) // remastered, unsaid
+	// The edition can change under them. What's left of the other licence stays whole.
 	c.do("PATCH", p+"/steps/"+old.Steps[4].ID, `{"on":false}`, 200)
 	check(p, "remastered", fmt.Sprintf(orc, ", Monster Core", ""))
+	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
+	check(p, "legacy", fmt.Sprintf(ogl, ", ORC Notice[Attribution[Monster Core], Reserved Material]"))
 	for _, s := range old.Steps[1:] {
-		c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
 		c.do("DELETE", p+"/steps/"+s.ID, "", 200)
-	}
-	const sword = `"game_id":"sword","version":"1.0","name":"Longsword"`
-	for _, s := range []string{`"equip","params":{` + sword, `"add","params":{"section":"/stat_block/gear","item":{},"from":{` + sword + `}`} {
-		gear := c.do("POST", p+"/steps", `{"kind":`+s+`}}`, 201).Steps[1].ID
-		c.do("PATCH", step, road(`,"edition":"legacy"`), 400) // nor while a published item is
-		c.do("DELETE", p+"/steps/"+gear, "", 200)
 	}
 	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
 	c.do("POST", p+"/steps", tmpl("old"), 201)
@@ -869,8 +865,10 @@ func TestSharingCreditsItsOwner(t *testing.T) {
 		t.Fatalf("ORC: %q", got)
 	}
 	c.do("PATCH", p, `{"name":"Grik"}`, 200)
-	c.do("POST", p+"/steps", tmpl("oldwhole"), 201) // under both
-	if got := lines(licence("", p+"/shared"), ""); len(got) != 2 || !strings.HasPrefix(got[0], "Attributing us: ") || !strings.HasPrefix(got[1], "OPEN GAME LICENSE Version 1.0a: ") {
+	c.rules.down = true // or adding it while shared is refused
+	c.do("POST", p+"/steps", tmpl("oldwhole"), 201)
+	c.rules.down = false // now it's under both, and only the owner's to read
+	if got := lines(licence("ann", p+"/shared"), ""); len(got) != 2 || !strings.HasPrefix(got[0], "Attributing us: ") || !strings.HasPrefix(got[1], "OPEN GAME LICENSE Version 1.0a: ") {
 		t.Fatalf("both: %q", got)
 	}
 
@@ -892,7 +890,7 @@ func TestSharingCreditsItsOwner(t *testing.T) {
 	}
 	c.rules.down = true // the block stays as it was, and so does the line
 	c.do("POST", p+"/steps", `{"index":0,`+tmpl("elite")[1:], 201)
-	if got := lines(licence("", p+"/shared"), ""); len(got) != 1 {
+	if got := lines(licence("ann", p+"/shared"), ""); len(got) != 1 {
 		t.Fatalf("pending: %q", got)
 	}
 }

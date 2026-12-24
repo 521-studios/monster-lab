@@ -212,8 +212,9 @@ paths:
     put:
       summary: Share a creature with everyone, or change its credit
       description: |
-        It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator
-        has hidden it.
+        It needs a finished stat block (else 409 `no_block`). 409 `mixed`: it's under both the
+        ORC and the OGL, so only you can have it. 409 `hidden`: a moderator has hidden it.
+        503 `pending`: which licences it's under couldn't be worked out just now.
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -235,6 +236,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
     delete:
       summary: Stop sharing
       description: Copies other apps already keep stay as they are.
@@ -290,7 +292,7 @@ paths:
   /api/ml/reports:
     get:
       summary: "Admins only: creatures that were reported or are hidden"
-      description: Needs an admin's own sign-in. A personal API token doesn't carry the role.
+      description: Needs an admin's own sign-in. A personal API token doesn't carry the role. A `mixed` creature comes without its level, traits and size, as only its owner may read it.
       x-scopes: [ml.read]
       responses:
         "200":
@@ -410,9 +412,10 @@ components:
               scope: { type: string }
     Error:
       description: |
-        `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`
-        or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
-        block; `hidden`: a moderator has hidden it),
+        `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`,
+        `mixed` or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
+        block; `mixed`: it would be shared with both ORC and OGL content in it;
+        `hidden`: a moderator has hidden it),
         `too_big` (413: a request over 64 KB, or a creature over 380 KB), or `pending`
         (503: it couldn't be worked out just now; try again)
       content:
@@ -447,7 +450,7 @@ components:
         name: { $ref: "#/components/schemas/Name" }
     CreatureSummary:
       type: object
-      required: [id, name, base, updated, level, traits, size]
+      required: [id, name, base, updated, level, traits, size, mixed]
       properties:
         id: { type: string }
         name: { $ref: "#/components/schemas/Name" }
@@ -456,6 +459,7 @@ components:
         level: { type: [integer, "null"], description: "The finished block's level. Null if there is no block. Creatures last saved before 2026-12-23 may also have null here until they're saved or searched for." }
         traits: { type: array, items: { type: string } }
         size: { type: string, description: "Such as `Large`, or empty" }
+        mixed: { type: boolean, description: "It has both remastered (ORC) and legacy (OGL) content, or new content whose licence couldn't be worked out yet. It can't be shared, and if it already is, only its owner can find or read it." }
         share: { $ref: "#/components/schemas/Share", description: "In your own list, if it was ever shared" }
         author_name: { type: string, description: "With `scope=community`: who it's credited to" }
     Share:
@@ -513,7 +517,7 @@ components:
         creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
     Creature:
       type: object
-      required: [id, owner, name, base, steps, updated, share, replay, results, level, read_level, json]
+      required: [id, owner, name, base, steps, updated, share, replay, results, level, read_level, mixed, json]
       properties:
         id: { type: string }
         owner: { type: string, description: The owner's `sub` }
@@ -527,6 +531,7 @@ components:
         results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }
         level: { type: [integer, "null"], description: The block's level }
         read_level: { type: [integer, "null"], description: "The level the block's numbers read as, from 521-engine's formula. Advice only: nothing enforces it. Null if there are no numbers to read, or it could not be worked out." }
+        mixed: { type: boolean, description: "As in the list" }
         json: { type: [object, "null"], description: "The finished creature, as a pfsrd2 entry with your name for it. Null if there is nothing to build on: no base, or a base that isn't published any more." }
     ContentRef:
       oneOf:
@@ -596,7 +601,7 @@ components:
         - `remove`: `target` (string: a JSON Pointer to an item in a list)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`). The number moves by what the rank adds at its level. A skill or Lore the creature hasn't got is added.
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)
-        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's), `edition` (optional: `remastered`, the default, or `legacy`; it can't change while a `template` step, an `equip` step or an `add` step with `from` is on the creature). Fills in the starting numbers. Only as the first step of a creature built from scratch.
+        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's), `edition` (optional: `remastered`, the default, or `legacy`). Fills in the starting numbers. Only as the first step of a creature built from scratch.
       type: object
     NewStep:
       type: object

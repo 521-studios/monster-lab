@@ -164,7 +164,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
-		f.Key, f.JSON = Key(c), doc
+		f.Key, f.JSON, f.Brought = Key(c), doc, c.Brought(f.Results)
 		f.Level, _ = level(doc) // the engine refuses a step that breaks it
 	}
 	return f, last, done

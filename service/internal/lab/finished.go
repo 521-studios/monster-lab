@@ -10,8 +10,9 @@ type Finished struct {
 	JSON    json.RawMessage `json:"json"`  // the finished block, or null
 	Level   *int            `json:"level"` // the block's level
 	Results []Result        `json:"results"`
-	Retry   bool            `json:"retry,omitempty"` // something was refused that might not be next time
-	Error   string          `json:"error,omitempty"` // why there is no block, or why it's behind
+	Brought []string        `json:"brought,omitempty"` // the published content in JSON, by Step.brings
+	Retry   bool            `json:"retry,omitempty"`   // something was refused that might not be next time
+	Error   string          `json:"error,omitempty"`   // why there is no block, or why it's behind
 }
 
 // Result is what became of one step.

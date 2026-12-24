@@ -20,7 +20,7 @@ function Rows({ rows, busy, onPick }) {
             <span className="level">{busy === r.game_id ? 'Copying…' : `Creature ${minus(r.level ?? '?')}`}</span>
             <small>
               {r.source}
-              {r.edition === 'legacy' ? ', legacy' : ''}
+              {r.edition === 'legacy' ? ', Legacy' : ''}
             </small>
           </button>
         </li>

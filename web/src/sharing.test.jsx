@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import Sharing from './components/Sharing.jsx'
 import CreatureList from './components/CreatureList.jsx'
 import RoadMap from './components/RoadMap.jsx'
-import { booksIn, licencesIn } from './licence.js'
+import { Editions } from './components/form.jsx'
+import { booksIn, broughtBy, licencesIn } from './licence.js'
 
 test('offers what the creature allows', () => {
   const draw = (share, level = 5) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level, share, json: {} }} />)
@@ -15,6 +16,31 @@ test('offers what the creature allows', () => {
   assert.deepEqual(has(draw({ on: true, author_name: 'Ann' })), ['Credit as', 'Stop sharing'])
   assert.deepEqual(has(draw({ on: true, author_name: 'Ann', hidden: true })), ['Stop sharing', 'hidden'])
   assert.deepEqual(has(draw({ on: false, author_name: 'Ann', hidden: true })), ['hidden'])
+})
+
+test('a mixed creature says why it stays private', () => {
+  const orc = { license: 'Open RPG Creative license', sections: [{ license: 'OPEN GAME LICENSE Version 1.0a' }] }
+  const draw = (license, share) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license } }} edition="remastered" />)
+  assert.match(draw(orc), /mixes Remastered and Legacy content/)
+  assert.match(draw({ ...orc, sections: [] }), /worked out just now/) // the rules service was down
+  for (const html of [draw(orc), draw({ ...orc, sections: [] })]) assert.ok(!html.includes('Share with'))
+  const on = draw(orc, { on: true, author_name: 'Ann' })
+  assert.ok(on.includes('only you can see it') && on.includes('Stop sharing') && !on.includes('community page'))
+})
+
+test('only a published step brings a licence', () => {
+  const from = { game_id: 'g', version: '1' }
+  assert.equal(broughtBy({ kind: 'add', params: { from } }), from)
+  assert.equal(broughtBy({ kind: 'equip', params: from }), from)
+  assert.equal(broughtBy({ kind: 'add', params: { item: {} } }), null)
+  assert.equal(broughtBy({ kind: 'remove', params: from }), null)
+})
+
+test("a shared creature can't take the other edition's content", () => {
+  const draw = (value, toSharing) => renderToStaticMarkup(<Editions own="legacy" value={value} toSharing={toSharing} />)
+  assert.match(draw('remastered', () => {}), /can&#x27;t take Remastered content/)
+  assert.ok(!draw('legacy', () => {}).includes('shared'))
+  assert.ok(!draw('remastered', null).includes('shared'))
 })
 
 test('names the books a licence credits', () => {
@@ -28,12 +54,11 @@ test('names the books a licence credits', () => {
   assert.deepEqual([booksIn(undefined), licencesIn(undefined)], [[], []])
 })
 
-test('the edition is remastered until chosen, and locked under a template', () => {
-  const draw = (params, locked) => renderToStaticMarkup(<RoadMap params={{ road_map: 'brute', level: 1, ...params }} locked={locked} />)
+test('the edition is remastered until chosen, and can always change', () => {
+  const draw = (params) => renderToStaticMarkup(<RoadMap params={{ road_map: 'brute', level: 1, ...params }} />)
   assert.match(draw({}), /<option value="remastered" selected="">/)
   assert.match(draw({ edition: 'legacy' }), /<option value="legacy" selected="">/)
   assert.ok(!draw({}).includes('disabled'))
-  assert.match(draw({}, true), /<select disabled=""/)
 })
 
 test('lists each creature with its level, once it has one', () => {

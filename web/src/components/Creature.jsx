@@ -8,7 +8,7 @@ import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
-import { editionOf } from '../roadmaps.js'
+import { EDITIONS, editionOf } from '../roadmaps.js'
 import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
@@ -195,6 +195,16 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
 
   // Closes the box first, so what was typed in it is saved before.
   const closed = () => flushSync(() => setEditing(null))
+  // To where sharing is switched off, if it's on.
+  const toSharing = creature.share?.on
+    ? () => {
+        closed()
+        const heading = document.getElementById('sharing')
+        heading.scrollIntoView({ block: 'center' })
+        heading.focus({ preventScroll: true })
+        setAdding(null)
+      }
+    : null
   // An action that calls undo if it can't be saved. A redo that fails doesn't.
   const orElse = (action, undo) => {
     let first = undo
@@ -332,7 +342,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             ) : finished && editing === ALIGNMENT ? (
               <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : end ? (
-              <AddDialog key={opened.target} end={end} creature={block} edition={edition} settled={settled} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : found ? (
               <ItemDialog
                 key={found.target}
@@ -340,6 +350,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 step={writtenBy(creature.steps, found)}
                 creature={block}
                 edition={edition}
+                toSharing={toSharing}
                 settled={settled}
                 onSwap={add}
                 drafts={drafts.current}
@@ -398,8 +409,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         ) : null}
         {adding === 'template' ? (
           <TemplatePicker
+            key={edition} // it starts on this one
             edition={edition}
-            only={scratch}
+            toSharing={toSharing}
             onClose={() => setAdding(null)}
             onPick={(t) => {
               setAdding(null)
@@ -411,7 +423,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         <Changes
           steps={creature.steps}
           rows={waiting ? null : shown.rows}
-          origin={scratch ? `Built from scratch, ${editionOf(creature.steps)}` : base && `Started from ${base.name}`}
+          origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
           selected={selected}
           onSelect={(s) => setSelected(s === selected ? null : s)}
           edition={edition}
@@ -421,7 +433,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           onMove={(s, by) => history.run(act.move(s, by))}
           onRemove={(s) => history.run(act.remove(s))}
         />
-        <Sharing creature={creature} onShare={(author) => sharing(() => lab.share(id, author))} onStop={() => sharing(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
+        <Sharing creature={creature} edition={scratch || base ? edition : undefined} onFix={fix} onShare={(author) => sharing(() => lab.share(id, author))} onStop={() => sharing(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
         <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => setError(`Couldn't delete it: ${errorMessage(e)}`))} />
       </aside>
     </div>

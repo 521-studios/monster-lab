@@ -77,9 +77,9 @@ export function alignmentStep(creature, to) {
 
 // A trait to put on a creature. Its rules text stays behind: it isn't shown, and it would
 // bring its book's licence. Remastered creatures have no alignment, so there Evil is a trait
-// like any other.
-export function traitItem({ name, game_id, aonid, edition }) {
-  const kind = edition === 'remastered' && isAlignment(name) ? null : classOf(name)
+// like any other. on: the creature's edition, if the trait is from the other one.
+export function traitItem({ name, game_id, aonid, edition }, on = edition) {
+  const kind = on === 'remastered' && isAlignment(name) ? null : classOf(name)
   return { name, type: 'trait', 'game-obj': 'Traits', ...(kind ? { classes: [kind] } : {}), ...(game_id ? { 'game-id': game_id, aonid, edition } : {}) }
 }
 
