@@ -46,6 +46,7 @@ type Summary struct {
 	Level  *int     `json:"level"`
 	Traits []string `json:"traits"`
 	Size   string   `json:"size"`
+	Mixed  bool     `json:"mixed"` // under both licences, or may be
 
 	Share  *Share `json:"share,omitempty"`       // in your own list
 	Author string `json:"author_name,omitempty"` // in the community's
@@ -102,7 +103,7 @@ func (c *Creature) Rename(name string) error {
 }
 
 func (c *Creature) Summary() Summary {
-	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}, Share: c.Share}
+	s := Summary{ID: c.ID, Name: c.Name, Base: c.Base, Updated: c.Updated, Level: c.Finished.Level, Traits: []string{}, Mixed: c.Mixed(), Share: c.Share}
 	// Read loosely: a set step can put anything here, and what it breaks is left out.
 	var doc struct {
 		StatBlock struct {
@@ -173,9 +174,6 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, Step.published) {
-		return invalid("the edition can't change while a template or a published item is on the creature: each belongs to one edition")
-	}
 	to := i
 	if e.Index != nil {
 		if to = *e.Index; to < 0 || to >= len(c.Steps) {
@@ -198,12 +196,6 @@ func (c *Creature) Remove(id string) error {
 // Find returns the step's place in the stack, or -1.
 func (c *Creature) Find(id string) int {
 	return slices.IndexFunc(c.Steps, func(s Step) bool { return s.ID == id })
-}
-
-// published reports whether s brings in something published, which belongs to one edition.
-func (s Step) published() bool {
-	var p params
-	return s.Kind == "template" || s.Kind == "equip" || s.Kind == "add" && json.Unmarshal(s.Params, &p) == nil && p["from"] != nil
 }
 
 // edition is the one a road map starts a creature in, or "" for another kind of step.

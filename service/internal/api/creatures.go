@@ -38,11 +38,12 @@ type creatureView struct {
 	Results []lab.Result    `json:"results"`
 	Level   *int            `json:"level"`
 	Reads   *int            `json:"read_level"`
+	Mixed   bool            `json:"mixed"`
 	JSON    json.RawMessage `json:"json"`
 }
 
 func view(c lab.Creature) creatureView {
-	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, JSON: c.Finished.JSON}
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Mixed: c.Mixed(), JSON: c.Finished.JSON}
 	if c.Finished.Key != replay.Key(&c) {
 		v.Replay = lab.Pending
 	}
@@ -96,7 +97,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if c.Finished.Key == replay.Key(c) {
 			return false
 		}
-		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
+		f.JSON, f.Level, f.Brought = c.Finished.JSON, c.Finished.Level, c.Finished.Brought
 	}
 	c.Finished = f
 	return done
@@ -226,7 +227,6 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		reply(w, 0, nil, err)
 		return
 	}
-	c = h.caughtUp(r.Context(), c)
 	v := view(c)
 	var block struct {
 		Name string `json:"name"`
@@ -313,10 +313,14 @@ func (h creatures) update(w http.ResponseWriter, r *http.Request, status int, ch
 	ctx, cancel := context.WithTimeout(r.Context(), replayTime) // for every try together
 	defer cancel()
 	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
+		was := c.BothLicences()
 		if err := change(c); err != nil {
 			return err
 		}
 		h.finish(ctx, c)
+		if c.Share != nil && c.Share.On && c.BothLicences() && !was {
+			return lab.ErrWouldMix
+		}
 		return nil
 	})
 	reply(w, status, view(c), err)
@@ -361,6 +365,10 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusConflict, "hidden", err.Error())
 	case errors.Is(err, lab.ErrNoBlock):
 		writeError(w, http.StatusConflict, "no_block", err.Error())
+	case errors.Is(err, lab.ErrMixed), errors.Is(err, lab.ErrWouldMix):
+		writeError(w, http.StatusConflict, "mixed", err.Error())
+	case errors.Is(err, lab.ErrUnsure):
+		writeError(w, http.StatusServiceUnavailable, "pending", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())
 	case errors.Is(err, store.ErrBusy):

@@ -38,17 +38,22 @@ func adminOnly(next http.Handler) http.Handler {
 	})
 }
 
-// readable gets a creature the request may read: your own, or a shared one. An
-// admin can also read one that's hidden, to decide whether it should stay so.
+// readable gets a creature the request may read, replayed if it was behind: your own, or a
+// shared one. An admin can also read one that's hidden, to decide whether it should stay so.
 func (h creatures) readable(r *http.Request) (lab.Creature, error) {
 	ctx, sub := r.Context(), auth.Subject(r.Context())
 	c, err := h.store.Find(ctx, chi.URLParam(r, "id"))
 	switch {
-	case err == nil && (c.Listed() || (sub != "" && c.Owner == sub) || (c.Share != nil && c.Share.On && auth.Admin(ctx))):
-		return c, nil
+	case err == nil && sub != "" && c.Owner == sub:
+		return h.caughtUp(ctx, c), nil
+	case err == nil && (c.Offered() || (c.Share != nil && c.Share.On && auth.Admin(ctx))):
+		if c = h.caughtUp(ctx, c); !c.Mixed() { // which it may only now turn out to be
+			return c, nil
+		}
 	case err != nil && !errors.Is(err, store.ErrNotFound):
 		return lab.Creature{}, err
-	case sub == "":
+	}
+	if sub == "" {
 		return lab.Creature{}, errSignIn
 	}
 	return lab.Creature{}, store.ErrNotFound
@@ -82,7 +87,7 @@ func (h creatures) shared(w http.ResponseWriter, r *http.Request) {
 		reply(w, 0, nil, err)
 		return
 	}
-	v := view(h.caughtUp(r.Context(), c))
+	v := view(c)
 	reply(w, http.StatusOK, struct {
 		lab.Summary
 		Mine   bool            `json:"mine"`

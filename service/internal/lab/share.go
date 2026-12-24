@@ -29,8 +29,11 @@ var (
 	email      = regexp.MustCompile(`\S@\S+\.\S`)
 )
 
+// Offered reports whether its owner shares it and no moderator has hidden it.
+func (c *Creature) Offered() bool { return c.Share != nil && c.Share.On && !c.Share.Hidden }
+
 // Listed reports whether anyone may find and read the creature.
-func (c *Creature) Listed() bool { return c.Share != nil && c.Share.On && !c.Share.Hidden }
+func (c *Creature) Listed() bool { return c.Offered() && !c.Mixed() }
 
 // ShareAs shares the creature, credited to author, or changes the credit.
 func (c *Creature) ShareAs(author string) error {
@@ -44,6 +47,10 @@ func (c *Creature) ShareAs(author string) error {
 		return ErrHidden
 	case c.Finished.Level == nil, c.Base == nil && !c.licensed(): // stored before it had a licence, and not caught up
 		return ErrNoBlock
+	case c.BothLicences():
+		return ErrMixed
+	case c.unknown():
+		return ErrUnsure
 	}
 	for _, s := range c.Steps { // steps from before validate refused these
 		if s.changesCredits() {
