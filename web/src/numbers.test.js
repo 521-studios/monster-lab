@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder } from './numbers.js'
+import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -212,4 +212,13 @@ test('counts only the changes of your own in how far the numbers are from the le
   assert.ok(n > 0 && n === same)
   assert.ok((await by(elite, own))[0] > 0)
   assert.equal((await by({ ...own, on: false }))[0], 0)
+})
+
+test('holds a stepped number to its range', () => {
+  assert.equal(within(plus(0, -5), [0, 9999]), 0)
+  assert.equal(within(plus(9998, 5), [0, 9999]), 9999)
+  assert.equal(within(plus(3, -5), [0, 9999]), 0)
+  assert.equal(within(plus(25, -5), [0, 9999]), 20)
+  assert.equal(within(-2), -2)
+  assert.equal(within('1d6+2'), '1d6+2')
 })

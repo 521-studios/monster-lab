@@ -188,6 +188,8 @@ const joined = (dice, n) => (dice ? `${dice}${n ? (n > 0 ? '+' : '') + n : ''}` 
 
 // One value plus a number, and what takes one value to another.
 export const plus = (value, by) => (typeof value === 'string' ? joined(diceOf(value), flat(value) + by) : value + by)
+// A number held to its range, if it has one.
+export const within = (value, range) => (range ? Math.min(range[1], Math.max(range[0], value)) : value)
 export const difference = (to, from) => (typeof to === 'string' ? flat(to) - flat(from) : to - from)
 
 // A whole number as typed, or null. Phones and pasted text have three kinds of minus.
