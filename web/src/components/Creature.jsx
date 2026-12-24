@@ -212,7 +212,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     return { ...action, do: () => action.do().catch((e) => { first?.(); throw e }).finally(() => { first = null }) }
   }
   const add = (step, undo) => {
-    const { target } = step.params
+    const target = step.params.target?.replace(/\/count_text$/, '')
     const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? pathAt(block, target.replace(/\/@[^/]+$/, '')) : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : !end ? pathAt(block, step.params.section) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new', plus: step.params.item?.spells && '/spells/spell_list' }

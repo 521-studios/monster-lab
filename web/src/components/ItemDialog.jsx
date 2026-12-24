@@ -30,8 +30,8 @@ export default function ItemDialog({ found, step, creature, edition, toSharing, 
       {q !== null ? <div className="picker"><WeaponSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} replaces={entry} q={q} onType={setQ} onAdd={onSwap} /></div> : null}
       {step && q === null ? <Form creature={creature} section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }, undo) => onEdit(step, params, undo)} /> : null}
       {what === 'sense' || what === 'telepathy' ? <SenseForm found={found} settled={settled} onSave={onSwap} /> : null}
-      {what === 'spell' ? <SpellForm creature={creature} path={path} target={found.target} settled={settled} onSave={onSwap} /> : null}
-      {what === 'spells' ? <EntryForm creature={creature} section={`${found.target}/spells/spell_list`} settled={settled} onSave={onSlots} /> : null}
+      {what === 'spell' ? <SpellForm key={path + JSON.stringify(item)} creature={creature} path={path} target={found.target} settled={settled} onSave={onSwap} /> : null}
+      {what === 'spells' ? <EntryForm key={JSON.stringify(item)} creature={creature} section={`${found.target}/spells/spell_list`} settled={settled} onSave={onSlots} /> : null}
       {what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       <Remove onRemove={onRemove} />
       {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}

@@ -280,6 +280,12 @@ test('taking off an item drops the change that just added it, or adds one', asyn
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'remove'])
   await h.undo()
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus'])
+  // A spell that an add moved is removed: dropping that add would put it back.
+  await h.run(act.add({ kind: 'add', params: { replaces: 'base.haste.0' } }))
+  await h.run(act.drop({ target: `/list/@${steps().at(-1).id}.haste.0` }))
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'add', 'remove'])
+  await h.undo()
+  await h.undo()
   // A weapon just added goes with its gear, unless it made another Strike too or took one's place.
   for (const [params, alone, left] of [[{}, true, 2], [{}, false, 4], [{ replaces: 'x' }, true, 4]]) {
     await h.run(act.add({ kind: 'equip', params }))

@@ -8,9 +8,9 @@ import { KINDS, TRADITIONS, addEntry, addSpell, changeFocus, changeOften, change
 import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
-const Often = ({ choices, value, disabled, onChange }) => (
+const Often = ({ choices, value, onChange, ...more }) => (
   <Field label="How often">
-    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <select value={value} {...more} onChange={(e) => onChange(e.target.value)}>
       {choices.map((o) => <option key={o} value={o}>{oftenName(o)}</option>)}
     </select>
   </Field>
@@ -47,7 +47,7 @@ export function SpellForm({ creature, path, target, settled, onSave }) {
   const was = at.list.constant ? 'constant' : oftenOf(at.spell)
   const [often, setOften] = useState(was)
   const usual = at.list.cantrips ? [] : oftenChoices(at.kind, was === 'constant' ? '1' : was)
-  const choices = at.kind === 'innate' && usual.length ? [...usual, 'constant'] : usual
+  const choices = usual.length && at.list.level && (at.kind === 'innate' || was === 'constant') ? [...usual, 'constant'] : usual
   const step = changeOften(target, at, often)
   return (
     <>
@@ -98,7 +98,7 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
               </li>
             )
           })}
-          {found.q === text && !same ? (
+          {(found.q === text || error) && !same ? (
             <li><button type="button" disabled={!settled} onClick={() => pick({ name: text })}>Add “{text}”<small className="about mute">{kind === 'ritual' ? 'rituals have no published entries yet' : 'by name only, with no rules'}</small></button></li>
           ) : null}
         </ul>
@@ -120,10 +120,10 @@ function SpellDetails({ end, entry, kind, chosen, settled, onAdd, onBack }) {
       {chosen.level ? <p className="mute">{spellNote(chosen, entry)}</p> : null}
       {chosen.fixed ? null : (
         <Field label="Rank" hint={level > chosen.level ? `heightened from ${nth(chosen.level)}` : ''}>
-          <select value={level} onChange={(e) => setLevel(+e.target.value)}>{ranks.map((r) => <option key={r} value={r}>{nth(r)}</option>)}</select>
+          <select autoFocus value={level} onChange={(e) => setLevel(+e.target.value)}>{ranks.map((r) => <option key={r} value={r}>{nth(r)}</option>)}</select>
         </Field>
       )}
-      {choices.length ? <Often choices={kind === 'innate' ? [...choices, 'constant'] : choices} value={often} onChange={setOften} /> : null}
+      {choices.length ? <Often choices={kind === 'innate' ? [...choices, 'constant'] : choices} value={often} onChange={setOften} autoFocus={chosen.fixed} /> : null}
       <Send disabled={!settled}>Add it</Send>
     </form>
   )

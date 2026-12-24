@@ -45,7 +45,9 @@ test('kinds are read from the names books use', () => {
 })
 
 test('how often is read and changed without losing the note after it', async () => {
-  assert.deepEqual([{ count: 1 }, { count: 3 }, { count_text: 'x2' }, { count_text: '×3; self only' }, { count_text: 'self only; at will' }, { count_text: 'self only' }, { count: 2, count_text: 'x2' }].map(oftenOf), ['1', '3', '2', '3', 'at will', '1', '2'])
+  assert.deepEqual([{ count: 1 }, { count: 3 }, { count_text: 'x2' }, { count_text: '×3; self only' }, { count_text: 'self only; at will' }, { count_text: 'self only' }, { count: 2, count_text: 'x2' }, { count_text: 'at will self only' }].map(oftenOf), ['1', '3', '2', '3', 'at will', '1', '2', 'at will'])
+  const counted = { ...at(`${own}/spell_list/0/spells/0`), spell: spell('fly', { count: 3, count_text: 'x3' }) }
+  assert.equal(changeOften('t', counted, '1').params.value.count, 1) // else "(x3)" would show again
   const path = `${innate}/spell_list/0/spells/0`
   const { target } = itemAt(creature, path)
   assert.equal(changeOften(target, at(path), 'at will'), null)
@@ -53,8 +55,8 @@ test('how often is read and changed without losing the note after it', async () 
   assert.equal(stepLabel(step), 'Scrying at will → ×3')
   const { creature: c } = await run(raw(), step)
   const [now] = c.stat_block.offense.offensive_actions[1].spells.spell_list[0].spells
-  assert.deepEqual([now.count_text, now.count], ['×3; to one plane, or two', undefined])
-  assert.deepEqual(changeOften(target, at(path), '1').params.value.count_text, 'to one plane, or two')
+  assert.equal(now.count_text, '×3; to one plane, or two')
+  assert.deepEqual(changeOften(target, at(path), '1').params.value, 'to one plane, or two')
   assert.deepEqual(oftenChoices('prepared', '7'), ['1', '2', '3', '4', '5', '7'])
   assert.deepEqual(oftenChoices('focus'), [])
 })
@@ -110,7 +112,7 @@ test('slots and Focus Points are changed for the rank, beside a spell’s own no
   for (const r of ran) assert.ok(r.after, r.error?.message)
   const lists = c.stat_block.offense.offensive_actions[0].spells.spell_list
   assert.deepEqual([lists[0].spells[1].count_text, lists[1].spells[0].count_text], ['4 slots', 'self only; 2 slots'])
-  assert.deepEqual([changeSlots(rows[0], null).params.value.count, changeSlots(rows[0], 1).params.value.count_text], [1, '1 slot'])
+  assert.deepEqual([changeSlots(rows[0], null).params.value, changeSlots(rows[0], 1).params.value], ['', '1 slot'])
   const { creature: f } = await run(raw(), changeFocus(section, entryAt(creature, section), 2))
   assert.equal(f.stat_block.offense.offensive_actions[0].spells.focus_points, 2)
 })

@@ -24,9 +24,9 @@ export const traditionOf = ({ name = '', spell_tradition: t }) => TRADITIONS.fin
 
 // How often a spell is cast, from what follows its name: "at will; self only" is at will
 // with a note. Slots are its rank's, so they count as a note here.
-const OFTEN = /(?:^|[;,]\s*)(at will|[×x]?(\d+))(?=$|[;,])/
+const OFTEN = /(?:^|[;,]\s*)(at will(?=\W|$)|[×x]?(\d+)(?=$|[;,]))/
 const SLOTS = /(?:^|[;,]\s*)(\d+) slots?(?=$|[;,])/
-const without = ({ count_text: t = '' }, re) => t.replace(re, '').replace(/^[;,]\s*/, '')
+const without = ({ count_text: t = '' }, re) => t.replace(re, '').replace(/^[;,]?\s*/, '')
 // '1', '2'… or 'at will'.
 export function oftenOf(spell) {
   const [, text, times] = OFTEN.exec(spell.count_text) || []
@@ -66,7 +66,11 @@ export function changeOften(target, { list, spell, section }, often) {
   const was = list.constant ? 'constant' : oftenOf(spell)
   if (often === was) return null
   const text = `${capital(spell.name)} ${oftenName(was)} → ${oftenName(often)}`
-  if (often !== 'constant' && was !== 'constant') return { kind: 'set', params: { target, text, value: withOften(spell, often) } }
+  if (often !== 'constant' && was !== 'constant') {
+    const now = withOften(spell, often)
+    // Only the words after the name, so that a change made before this one can still be undone. A bare count would show again.
+    return { kind: 'set', params: !now.count_text && spell.count > 1 ? { target, text, value: now } : { target: `${target}/count_text`, text, value: now.count_text || '' } }
+  }
   const rank = { level: list.level, constant: often === 'constant' }
   const moved = { ...spell, count_text: without(spell, SLOTS) } // the slots are its old rank's
   return { kind: 'add', params: { section, text, replaces: spell.lab_id, item: rankItem(rank, withOften(moved, often === 'constant' ? '1' : often)) } }
@@ -119,9 +123,8 @@ export function slotsOf(section, entry) {
 // The step that gives a rank its slots, a number or null for none.
 export function changeSlots({ name, slots: was, target, last }, slots) {
   const text = (n) => (n === null ? 'none' : String(n))
-  const { count, count_text, lab_id, ...spell } = last
   const now = [without(last, SLOTS), slots !== null && `${slots} slot${slots === 1 ? '' : 's'}`].filter(Boolean).join('; ')
-  return { kind: 'set', params: { target, text: `${name} slots ${text(was)} → ${text(slots)}`, value: { ...spell, ...(now ? { count_text: now } : { count: 1 }) } } }
+  return { kind: 'set', params: { target: `${target}/count_text`, text: `${name} slots ${text(was)} → ${text(slots)}`, value: now } }
 }
 export const changeFocus = (section, entry, points) => ({
   kind: 'set',
