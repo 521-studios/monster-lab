@@ -5,20 +5,22 @@
 import { apply as applyChange, tag } from './engine.js'
 import { addedText } from './items.js'
 import { signed } from './numbers.js'
+import { weaponLabel } from './strikes.js'
 import { roadMapName } from './roadmaps.js'
 
-const CHANGES = ['bonus', 'set', 'add', 'remove', 'level', 'training', 'roadmap']
+const CHANGES = ['bonus', 'set', 'add', 'equip', 'remove', 'level', 'training', 'roadmap']
 
 // base is null for a creature built from scratch: a roadmap step starts it.
-// replay(base, steps, apply, cache) -> { base, creature, rows }. rows[i] belongs to
+// replay(base, steps, apply, cache, entry) -> { base, creature, rows }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
 // that only fails with the choices made in it has { error, before, choices, refused }: what
 // it asks for, so they can be made again, and whether the rules API said they're wrong.
 // A step that fails is left out and the rest still run. cache is a Map the caller
-// keeps, so a change at step n only runs from n.
-export async function replay(base, steps, apply, cache) {
+// keeps, so a change at step n only runs from n. entry(game_id, version) gets a published
+// item, which an equip step only names.
+export async function replay(base, steps, apply, cache, entry) {
   let creature = base && tag(base, 'base') // items get the lab_ids that steps name them by
   let key = base ? `${base['game-id']}@${base.schema_version}` : 'scratch'
   const tagged = creature
@@ -29,9 +31,10 @@ export async function replay(base, steps, apply, cache) {
       const r = await apply(creature, s)
       return { ...r, creature: tag(r.creature, s.id) }
     }
-    const r = applyChange(creature, s)
+    const equip = s.kind === 'equip'
+    const r = applyChange(creature, equip ? { ...s, params: { ...s.params, item: await entry(s.params.game_id, s.params.version) } } : s)
     if (r.status === 'failed') throw Object.assign(new Error(r.reason), { rule: true })
-    return r
+    return equip && r.status === 'applied' ? { ...r, creature: tag(r.creature, s.id) } : r
   }
   const run = (s) => {
     const k = keyOf(s)
@@ -83,6 +86,7 @@ export function stepLabel(s) {
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
   const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
   if (was && now) return `Changed ${slot} ${was} → ${now}`
+  if (s.kind === 'equip') return weaponLabel(s.params)
   if (s.kind === 'add') return `Added ${addedText(s.params)}`
   if (s.kind === 'remove') return `Removed ${s.params.name || (s.params.target ? nameOf(s.params.target) : 'an item')}`
   if (CHANGES.includes(s.kind)) {
