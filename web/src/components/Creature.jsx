@@ -141,7 +141,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
-    ;(find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic')}/-`))?.focus() // reactions share a plus
+    ;(find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
@@ -213,7 +213,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   }
   const add = (step, undo) => {
     const { target } = step.params
-    const list = target ? '/stat_block/creature_type/traits' : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? target.replace(/\/@[^/]+$/, '') : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new' }
     save(orElse(act.add(step), undo))
@@ -370,6 +370,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onEdit={rewrite}
                 onTakeOff={unequip}
                 onAC={toAC}
+                onStrike={(path) => goTo(path)}
                 onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
               />

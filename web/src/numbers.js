@@ -68,6 +68,7 @@ export function drift(steps, rows) {
   return own.reduce((n, r) => n + (off(r.after) - off(r.before) || 0), 0)
 }
 
+export const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' }) // of a stat block, as the data has it
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')
 const get = (v, k) => (v == null ? undefined : k.startsWith('@') && Array.isArray(v) ? v.find((x) => x?.lab_id === k.slice(1)) : v[k])
