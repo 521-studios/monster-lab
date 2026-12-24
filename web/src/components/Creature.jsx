@@ -79,6 +79,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           setFails((n) => n + 1)
         },
         onChange: () => redraw((n) => n + 1),
+        onPending: (n) => setSaving((k) => k + n),
       }),
     [id],
   )
@@ -134,9 +135,10 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     next.current = null
     const items = valueAt(shown.creature, list) || []
     const at = i === 'end' ? '-' : i === 'last' ? items.length - 1 : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${i}.`)) : i
+    if (document.activeElement !== document.body) return
     if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
-    if (document.activeElement === document.body) (find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic')}/-`))?.focus() // reactions share a plus
+    ;(find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic')}/-`))?.focus() // reactions share a plus
   }, [still])
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
@@ -172,14 +174,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const level = shown ? levelOf(shown.creature) : undefined
   const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
   const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened ? pathAt(block, opened.target) : null
+  // Its item is gone: closed for good, or a redo would open it again.
+  if (settled && shown && opened?.target && editing === null) setEditing(null)
   const levelLabel = `Level ${minus(level)}, change`
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const end = finished && !number && editing ? endAt(block, editing) : null
   const found = finished && editing ? itemAt(block, editing) : null
-  const save = (action) => {
-    setSaving((k) => k + 1)
-    history.run(action).finally(() => setSaving((k) => k - 1))
-  }
+  const save = history.run
   const change = (n, from, to) => {
     if (n.target === LEVEL && road) return save(act.edit(road, (p) => ({ ...p, level: p.level + to - from })))
     if (n.target === LEVEL) {
@@ -192,8 +193,11 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
 
   // Closes the box first, so what was typed in it is saved before.
   const closed = () => flushSync(() => setEditing(null))
-  // An action that calls undo if it can't be saved.
-  const orElse = (action, undo) => ({ ...action, do: () => action.do().catch((e) => { undo?.(); throw e }) })
+  // An action that calls undo if it can't be saved. A redo that fails doesn't.
+  const orElse = (action, undo) => {
+    let first = undo
+    return { ...action, do: () => action.do().catch((e) => { first?.(); throw e }).finally(() => { first = null }) }
+  }
   const add = (step, undo) => {
     const { target } = step.params
     const list = target ? '/stat_block/creature_type/traits' : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list

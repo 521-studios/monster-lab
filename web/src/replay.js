@@ -84,7 +84,7 @@ export function stepLabel(s) {
   const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
   if (was && now) return `Changed ${slot} ${was} → ${now}`
   if (s.kind === 'add') return `Added ${addedText(s.params)}`
-  if (s.kind === 'remove') return `Removed ${s.params.name || nameOf(s.params.target || 'an item')}`
+  if (s.kind === 'remove') return `Removed ${s.params.name || (s.params.target ? nameOf(s.params.target) : 'an item')}`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
     if (s.kind === 'set') return `${name} changed`

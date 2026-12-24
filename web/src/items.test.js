@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { abilityFields, abilityStep, addedText, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
+import { abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
 import { parts, pathAt, targetAt, valueAt } from './numbers.js'
 import { marksOn } from './marks.js'
 import { replay, stepLabel } from './replay.js'
@@ -92,12 +92,19 @@ test('a number on an added item says where it came from', async () => {
   assert.deepEqual(parts(base, steps, rows, '/stat_block/offense/speed/movement/@S0.fly-20-feet.0/value'), [[20, 'as added']])
 })
 
-test('an alignment changes as one, and says so', () => {
+test('an alignment changes as one, and says so', async () => {
   const legacy = tag({ ...raw, stat_block: { creature_type: { traits: ['Chaotic', 'Evil'].map((name) => ({ name, classes: ['alignment'] })) } } }, 'base')
   const says = (to) => stepLabel(alignmentStep(legacy, to))
   assert.deepEqual([says('Neutral Evil'), says('Neutral'), says('')], ['Changed alignment CE → NE', 'Changed alignment CE → N', 'Changed alignment CE → none'])
-  assert.equal(alignmentStep(legacy, 'Chaotic Evil'), null)
-  assert.equal(alignmentStep(ghoul, ''), null)
+  // Fails with an engine that sets the field and leaves the traits.
+  const { creature } = await replay(legacy, [{ id: 'A', on: true, v: 1, ...alignmentStep(legacy, 'Neutral Evil') }], null, new Map())
+  assert.equal(alignmentOf(creature), 'Neutral Evil')
+})
+
+test('on a Remastered creature Evil is a trait like any other', async () => {
+  const { creature } = await run(traitStep(ghoul, TRAITS, traitItem({ name: 'evil', edition: 'remastered' })))
+  const { traits, alignment } = creature.stat_block.creature_type
+  assert.deepEqual([traits.at(-1).name, traits.at(-1).classes, alignment], ['evil', undefined, undefined])
 })
 
 test('removing a rarity makes a creature Common', async () => {

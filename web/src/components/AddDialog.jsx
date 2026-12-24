@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentStep, defenseItem, hasTrait, speedItem, traitItem, traitStep, triggered } from '../items.js'
+import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse } from '../numbers.js'
-import Popup from './Popup.jsx'
+import Popup, { dismiss } from './Popup.jsx'
 
 const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
@@ -27,9 +27,16 @@ const Picks = ({ label, names, disabled, onPick }) =>
     </div>
   ) : null
 
+// The nine alignments as every player knows them, three by three, with none below.
 const Alignments = ({ creature, settled, onAdd }) => {
-  const steps = [...NINE, ''].map((to) => [to || 'No alignment', alignmentStep(creature, to)]).filter(([, step]) => step)
-  return <Picks label="Alignment" names={steps.map(([name]) => name)} disabled={!settled} onPick={(name) => onAdd(new Map(steps).get(name))} />
+  const now = alignmentOf(creature)
+  return (
+    <div className="alignments" role="group" aria-label="Alignment">
+      {[...NINE, ''].map((to) => (
+        <button type="button" key={to} aria-pressed={to === now} disabled={!settled} onClick={(e) => (to === now ? dismiss(e.target) : onAdd(alignmentStep(creature, to)))}>{to || 'No alignment'}</button>
+      ))}
+    </div>
+  )
 }
 // Changes a legacy creature's alignment.
 export const AlignmentDialog = ({ creature, settled, onAdd, onClose }) => (
@@ -59,7 +66,7 @@ function Trait({ end, creature, edition, settled, onAdd }) {
   }, [text, edition])
   const pick = (trait) => onAdd(traitStep(creature, end.section, traitItem(trait)))
   const lacking = (names) => names.filter((name) => !hasTrait(creature, name))
-  const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name)) : []
+  const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name) && !(edition === 'remastered' && isAlignment(t.name))) : []
   const same = (name) => name.toLowerCase() === text.toLowerCase()
   const fixed = [...SIZES, ...RARITIES, ...(edition === 'legacy' ? ['Lawful', 'Chaotic', 'Good', 'Evil', 'Neutral'] : [])]
   const own = fixed.find(same) || text
@@ -77,7 +84,7 @@ function Trait({ end, creature, edition, settled, onAdd }) {
             </li>
           ))}
           {hasTrait(creature, text) ? <li><p>It already has “{text}”.</p></li> : found.q === text && rows.some((t) => same(t.name)) ? null : (
-            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own })}>Add “{own}”</button></li>
+            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own, edition })}>Add “{own}”</button></li>
           )}
         </ul>
       ) : (
@@ -162,7 +169,7 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
   const send = () => {
     if (!name) return
     drafts.delete(key)
-    onSave(abilityStep(section, { ...f, name, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }), () => drafts.set(key, f))
+    onSave(abilityStep(section, { ...f, name, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }), () => drafts.has(key) || drafts.set(key, f))
   }
   return (
     <form {...form(send)}>

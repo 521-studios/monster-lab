@@ -54,6 +54,7 @@ const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' 
 export const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']
 export const RARITIES = ['Uncommon', 'Rare', 'Unique']
 const ALIGNMENTS = ['Lawful', 'Chaotic', 'Good', 'Evil', 'Neutral']
+export const isAlignment = (name) => ALIGNMENTS.some((a) => a.toLowerCase() === name.toLowerCase())
 const classOf = (name) => (SIZES.includes(name) ? 'size' : ALIGNMENTS.includes(name) ? 'alignment' : RARITIES.includes(name) ? name.toLowerCase() : null)
 const slotOf = (trait) => {
   const classes = trait.classes || [classOf(trait.name)]
@@ -63,17 +64,18 @@ const slotOf = (trait) => {
 export const ALIGNMENT = '/stat_block/creature_type/alignment'
 export const NINE = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil']
 const initials = (alignment) => (alignment ? alignment.split(' ').map((w) => w[0]).join('') : 'none')
-const alignmentOf = (creature) => (valueAt(creature, '/stat_block/creature_type/traits') || []).filter((t) => t.classes?.includes('alignment')).map((t) => t.name).join(' ')
-// The step for an alignment, '' for none, or null if it has it already. The engine changes the traits to match.
+export const alignmentOf = (creature) => (valueAt(creature, '/stat_block/creature_type/traits') || []).filter((t) => t.classes?.includes('alignment')).map((t) => t.name).join(' ')
+// The step for an alignment, '' for none. The engine changes the traits to match.
 export function alignmentStep(creature, to) {
   const was = alignmentOf(creature)
-  return was === to ? null : { kind: 'set', params: { target: ALIGNMENT, name: 'alignment', was: initials(was), now: initials(to), value: to } }
+  return { kind: 'set', params: { target: ALIGNMENT, name: 'alignment', was: initials(was), now: initials(to), value: to } }
 }
 
 // A trait to put on a creature. Its rules text stays behind: it isn't shown, and it would
-// bring its book's licence.
+// bring its book's licence. Remastered creatures have no alignment, so there Evil is a trait
+// like any other.
 export function traitItem({ name, game_id, aonid, edition }) {
-  const kind = classOf(name)
+  const kind = edition === 'remastered' && isAlignment(name) ? null : classOf(name)
   return { name, type: 'trait', 'game-obj': 'Traits', ...(kind ? { classes: [kind] } : {}), ...(game_id ? { 'game-id': game_id, aonid, edition } : {}) }
 }
 

@@ -15,7 +15,7 @@ export const pfsrd2 = {
 
   // The first traits that match q in one edition, each with the first line of its rules.
   async traits(q, edition) {
-    const { results = [] } = await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)
+    const results = (await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)).results || [] // null when nothing matches
     const starts = (r) => r.name.toLowerCase().startsWith(q.toLowerCase())
     const rows = [...results.filter(starts), ...results.filter((r) => !starts(r))].slice(0, 8)
     return Promise.all(rows.map(async ({ game_id, aonid, name }) => {

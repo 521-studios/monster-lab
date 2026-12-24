@@ -258,6 +258,16 @@ test('a rank chosen several times in a row is one step, and goes when it comes t
   assert.deepEqual(steps().map((s) => s.params.rank), ['master'])
 })
 
+test('says how many calls are waiting, undo and redo included', async () => {
+  let pending = 0
+  const h = createHistory({ onCreature: () => {}, onError: () => {}, onPending: (n) => (pending += n) })
+  h.run({ do: async () => ({}), undo: async () => ({}) })
+  const last = h.undo()
+  assert.equal(pending, 2)
+  await last
+  assert.equal(pending, 0)
+})
+
 test('taking off an item drops the change that just added it, or adds one', async () => {
   const { h, act, steps } = setup()
   await h.run(act.add({ kind: 'add', params: {} })) // s1

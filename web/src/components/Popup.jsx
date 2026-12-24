@@ -5,6 +5,12 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 // What was pressed to open it. Looked up each time: a change to the creature can replace it.
 const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit)[aria-expanded="true"]')
 
+// Closes the box el is in, as its × does.
+export const dismiss = (el) => {
+  const box = el.closest('dialog')
+  box.popover ? box.hidePopover() : box.close()
+}
+
 // A box beside what opened it on the stat block, or a sheet on a phone. Closing it any
 // way runs onFlush, to save what was typed, then onClose.
 export default function Popup({ name, onFlush = () => {}, onClose, children }) {
@@ -69,13 +75,12 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
     }
   })
 
-  const dismiss = () => (root.current.popover ? root.current.hidePopover() : root.current.close())
   return (
-    <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss()}>
+    <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss(e.target)}>
       <div className="number-body">
         <div className="number-head">
           <h2 id="number-name">{name}</h2>
-          <button type="button" aria-label="Close" onClick={dismiss}>×</button>
+          <button type="button" aria-label="Close" onClick={(e) => dismiss(e.target)}>×</button>
         </div>
         {children}
       </div>
