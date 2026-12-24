@@ -3,6 +3,7 @@ import { SpellCard } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { nth } from '../choices.js'
+import { EDITIONS } from '../roadmaps.js'
 import { parse } from '../numbers.js'
 import { KINDS, TRADITIONS, addEntry, addSpell, changeFocus, changeOften, changeSlots, entryAt, fixedRank, kindOf, oftenChoices, oftenName, oftenOf, ranksWith, slotsOf, spellAt, spellNote, startNumbers } from '../spells.js'
 import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
@@ -72,14 +73,32 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
   const [chosen, setChosen] = useState(null)
   const text = tidy(q)
   const { found, error } = useSearch('spells', text, from)
+  const named = (s) => s.name.toLowerCase().includes(text.toLowerCase())
+  // With nothing of that name in the edition it's looking in, it looks in the other one too.
+  const miss = Boolean(text) && found.q === text && !found.rows.some(named)
+  const elsewhere = Object.keys(EDITIONS).find((k) => k !== from)
+  const other = useSearch('spells', miss ? text : '', elsewhere)
+  const looked = other.found.q === text
   const pick = (spell) => {
     const rank = fixedRank(creature, entry, spell)
     if (rank !== null && (spell.cantrip || !oftenChoices(kind).length)) return onAdd(addSpell(end.section, entry, spell, { level: rank }))
-    setChosen({ ...spell, own: rank ?? spell.level ?? 1, fixed: rank !== null })
+    setChosen({ ...spell, own: rank ?? spell.level ?? '', fixed: rank !== null })
   }
   if (chosen) return <SpellDetails {...{ end, entry, kind, chosen, settled, onAdd }} onBack={() => setChosen(null)} />
   const rows = text ? found.rows : []
-  const same = rows.some((s) => s.name.toLowerCase() === text.toLowerCase())
+  const others = miss && looked ? other.found.rows.filter(named) : []
+  const same = [...rows, ...others].some((s) => s.name.toLowerCase() === text.toLowerCase())
+  const row = (s, badge) => {
+    const has = ranksWith(entry, s.name)
+    return (
+      <li key={s.game_id}>
+        <button type="button" disabled={!settled} onClick={() => pick(s)}>
+          <b>{s.name}</b> {badge}
+          <small className="about mute">{spellNote(s, entry)}{has ? ` · it has this at ${has}` : ''}</small>
+        </button>
+      </li>
+    )
+  }
   return (
     <div className="picker">
       <input type="search" autoFocus value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder="Find a spell, or type its name" aria-label="Find a spell, or type its name" />
@@ -87,18 +106,10 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
       {error ? <p className="error" role="alert">{error}</p> : null}
       {text ? (
         <ul>
-          {rows.map((s) => {
-            const has = ranksWith(entry, s.name)
-            return (
-              <li key={s.game_id}>
-                <button type="button" disabled={!settled} onClick={() => pick(s)}>
-                  <b>{s.name}</b> <OtherEdition own={edition} value={from} />
-                  <small className="about mute">{spellNote(s, entry)}{has ? ` · it has this at ${has}` : ''}</small>
-                </button>
-              </li>
-            )
-          })}
-          {(found.q === text || error) && !same ? (
+          {rows.map((s) => row(s, <OtherEdition own={edition} value={from} />))}
+          {others.length ? <li className="mute">In {EDITIONS[elsewhere]}</li> : null}
+          {others.map((s) => row(s))}
+          {(error || (found.q === text && (!miss || looked || other.error))) && !same ? (
             <li><button type="button" disabled={!settled} onClick={() => pick({ name: text })}>Add “{text}”<small className="about mute">{kind === 'ritual' ? 'rituals have no published entries yet' : 'by name only, with no rules'}</small></button></li>
           ) : null}
         </ul>
@@ -113,18 +124,18 @@ function SpellDetails({ end, entry, kind, chosen, settled, onAdd, onBack }) {
   const choices = oftenChoices(kind)
   const ranks = Array.from({ length: 11 - (chosen.level || 1) }, (_, i) => i + (chosen.level || 1))
   return (
-    <form {...form(() => settled && onAdd(addSpell(end.section, entry, chosen, { level, often })))}>
+    <form {...form(() => settled && level !== '' && onAdd(addSpell(end.section, entry, chosen, { level, often })))}>
       <p>
         <b>{chosen.name}</b> <button type="button" className="link" onClick={onBack}>Choose another</button>
       </p>
       {chosen.level ? <p className="mute">{spellNote(chosen, entry)}</p> : null}
       {chosen.fixed ? null : (
         <Field label="Rank" hint={level > chosen.level ? `heightened from ${nth(chosen.level)}` : ''}>
-          <select autoFocus value={level} onChange={(e) => setLevel(+e.target.value)}>{ranks.map((r) => <option key={r} value={r}>{nth(r)}</option>)}</select>
+          <select autoFocus value={level} onChange={(e) => setLevel(+e.target.value)}>{level === '' ? <option value="" disabled>Choose its rank</option> : null}{ranks.map((r) => <option key={r} value={r}>{nth(r)}</option>)}</select>
         </Field>
       )}
       {choices.length ? <Often choices={kind === 'innate' ? [...choices, 'constant'] : choices} value={often} onChange={setOften} autoFocus={chosen.fixed} /> : null}
-      <Send disabled={!settled}>Add it</Send>
+      <Send disabled={!settled || level === ''}>Add it</Send>
     </form>
   )
 }
@@ -134,7 +145,7 @@ const read = (text) => (text.trim() === '' ? null : parse(text) ?? undefined) //
 // Adds an entry, which the GM then fills from its plus.
 export function AddSpells({ creature, settled, onAdd }) {
   const [start] = useState(() => startNumbers(creature))
-  const [f, setF] = useState({ tradition: 'arcane', kind: 'innate', dc: String(start.dc), attack: String(start.attack), points: '1' })
+  const [f, setF] = useState({ tradition: start.tradition, kind: 'innate', dc: String(start.dc), attack: String(start.attack), points: '1' })
   const ritual = f.kind === 'ritual'
   const [dc, attack, points] = [read(f.dc), ritual ? null : read(f.attack), read(f.points)]
   const put = (k) => (e) => setF({ ...f, [k]: e.target.value })

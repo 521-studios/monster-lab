@@ -118,12 +118,15 @@ test('slots and Focus Points are changed for the rank, beside a spell’s own no
 })
 
 test('an entry starts with the creature’s own numbers, or the book’s for its level', async () => {
-  assert.deepEqual(startNumbers(creature), { dc: 25, attack: 17 })
+  assert.deepEqual(startNumbers(creature), { tradition: 'arcane', dc: 25, attack: 17 })
+  const divine = raw()
+  divine.stat_block.offense.offensive_actions.shift()
+  assert.equal(startNumbers(divine).tradition, 'divine')
   const none = raw()
   none.stat_block.offense.offensive_actions = []
-  assert.deepEqual(startNumbers(none), { dc: 25, attack: 17 }) // level 7, high
+  assert.deepEqual(startNumbers(none), { tradition: 'arcane', dc: 25, attack: 17 }) // level 7, high
   none.stat_block.creature_type.level = 30
-  assert.deepEqual(startNumbers(none), { dc: '', attack: '' })
+  assert.deepEqual(startNumbers(none), { tradition: 'arcane', dc: '', attack: '' })
   const step = addEntry({ tradition: 'divine', kind: 'focus', dc: 22, attack: null, points: 2 })
   assert.equal(stepLabel(step), 'Added Divine Focus Spells, DC 22')
   const { creature: c } = await run(raw(), step, addEntry({ tradition: 'occult', kind: 'ritual', dc: null, attack: null, points: 1 }))

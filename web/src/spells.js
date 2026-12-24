@@ -141,7 +141,8 @@ export function startNumbers(creature) {
   const r = apply(null, { id: 'preview', v: 1, kind: 'roadmap', params: { road_map: 'spellcaster', level } })
   const book = (r.creature && entries(r.creature)[0]) || {}
   // One without the other is the book's way for a creature whose spells need no attack.
-  return { dc: Number.isFinite(own.dc) ? own.dc : book.saving_throw?.dc ?? '', attack: Number.isFinite(own.attack) ? own.attack : Number.isFinite(own.dc) ? '' : book.spell_attack ?? '' }
+  const tradition = all.map(traditionOf).find(Boolean) || 'arcane'
+  return { tradition, dc: Number.isFinite(own.dc) ? own.dc : book.saving_throw?.dc ?? '', attack: Number.isFinite(own.attack) ? own.attack : Number.isFinite(own.dc) ? '' : book.spell_attack ?? '' }
 }
 
 // The step for a new entry. dc and attack are numbers, or null for none; points are for a focus entry.
