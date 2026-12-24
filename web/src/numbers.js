@@ -8,7 +8,7 @@ const HP = '/stat_block/defense/hitpoints/(\\d+)'
 const ACTION = '/stat_block/offense/offensive_actions/(\\d+)'
 
 const ABILITY = '(/stat_block/(?:offense/offensive_actions/\\d+/ability|(?:defense/(?:hitpoints/\\d+/automatic|automatic|reactive)|interaction)_abilities/\\d+))'
-const SPEED = { sign: false, step: 5, unit: ' feet' }
+const SPEED = { sign: false, step: 5, unit: ' feet', range: [0, 9999] }
 const FORMULA = { sign: false, formula: true }
 const FORMULA_TEXT = /^(\d+d\d+([+-]\d+)?|-?\d+)$/ // what the engine can add to: not a template's "+4"
 
