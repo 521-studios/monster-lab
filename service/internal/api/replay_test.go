@@ -46,6 +46,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Fprint(w, `{"name":"Odd","stat_block":{"creature_type":{"level":2},"offense":{"offensive_actions":5}}}`)
 			return
 		}
+		if id := path.Base(strings.TrimSuffix(r.URL.Path, "/full")); fakeEntries[id] != "" {
+			_, _ = fmt.Fprint(w, fakeEntries[id])
+			return
+		}
 		if id := path.Base(strings.TrimSuffix(r.URL.Path, "/full")); fakeCredits[id] != "" {
 			_, _ = fmt.Fprintf(w, `{"name":"T","license":%s}`, fakeCredits[id])
 			return
@@ -95,6 +99,15 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(p).Encode(v)
 	}
 	_ = mw.Close()
+}
+
+// fakeEntries are a creature with a Strike, and weapons.
+var fakeEntries = map[string]string{
+	"fencer": `{"name":"Fencer","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":3,"dex":1},"offense":{"offensive_actions":[
+		{"name":"Melee","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","traits":[{"name":"agile"}],"bonus":{"bonuses":[9,5,1]},"damage":[{"formula":"1d4+3","damage_type":"bludgeoning"}]}}]}}}`,
+	"sword": `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
+		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
+	"bow": `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
 }
 
 // fakeCredits are the templates' licences.
@@ -638,6 +651,78 @@ func credits(l map[string]any) string {
 		out += "[" + strings.Join(names, ", ") + "]"
 	}
 	return out
+}
+
+func TestEquip(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"fencer","version":"1.0"}}`, 201).ID
+	equip := func(id, more string) string {
+		return `{"kind":"equip","params":{"game_id":"` + id + `","version":"1.0","name":"W"` + more + `}}`
+	}
+	check := func(strikes, gear, credit string) {
+		t.Helper()
+		got := parse[struct {
+			JSON struct {
+				License   map[string]any
+				StatBlock struct {
+					Gear    []struct{ Name string }
+					Offense struct {
+						Actions []struct {
+							Attack struct {
+								Weapon string
+								Bonus  struct{ Bonuses []int }
+								Damage []struct{ Formula string }
+							}
+						} `json:"offensive_actions"`
+					}
+				} `json:"stat_block"`
+			}
+		}](t, c.as("ann", "GET", p, "", 200)).JSON
+		var has, held []string
+		for _, a := range got.StatBlock.Offense.Actions {
+			has = append(has, fmt.Sprint(a.Attack.Weapon, a.Attack.Bonus.Bonuses, a.Attack.Damage[0].Formula))
+		}
+		for _, g := range got.StatBlock.Gear {
+			held = append(held, g.Name)
+		}
+		cr := ""
+		if got.License != nil {
+			cr = credits(got.License)
+		}
+		if strings.Join(has, ", ") != strikes || strings.Join(held, ", ") != gear || cr != credit {
+			t.Fatalf("got %v, %v, %s", has, held, cr)
+		}
+	}
+	const book = "ORC Notice[Attribution[Player Core]]"
+	got := c.do("POST", p+"/steps", equip("sword", ""), 201)
+	check("fist[9 5 1]1d4+3, longsword[9 4 -1]1d8+3", "longsword", book)
+	// The new Strike has an id, so a later step can change it.
+	id := got.Steps[0].ID
+	got = c.do("POST", p+"/steps", `{"kind":"bonus","params":{"target":"/stat_block/offense/offensive_actions/@`+id+`.melee.0/attack/damage/@`+id+`.slashing.0/formula","amount":2,"on":"value"}}`, 201)
+	if statuses(got.Results) != "applied applied" {
+		t.Fatalf("%+v", got.Results)
+	}
+	check("fist[9 5 1]1d4+3, longsword[9 4 -1]1d8+5", "longsword", book)
+	c.do("PATCH", p+"/steps/"+id, `{"on":false}`, 200)
+	check("fist[9 5 1]1d4+3", "", "")
+	c.do("PATCH", p+"/steps/"+id, `{"on":true,"params":{"game_id":"sword","version":"1.0","name":"W","replaces":"base.melee.0"}}`, 200)
+	check("longsword[9 4 -1]1d8+5", "longsword", book)
+
+	got = c.do("POST", p+"/steps", equip("bow", ""), 201)
+	if r := got.Results[2]; r.Status != lab.Failed || !strings.Contains(r.Reason, "ranged") {
+		t.Fatalf("%+v", r)
+	}
+	got = c.do("POST", p+"/steps", equip("sword", `,"replaces":"gone.0"`), 201)
+	if statuses(got.Results) != "applied applied failed waiting" {
+		t.Fatalf("%+v", got.Results)
+	}
+	got = c.do("POST", p+"/steps", equip("fencer", ""), 201) // not an item
+	if got.Results[4].Status != lab.Failed {
+		t.Fatalf("%+v", got.Results)
+	}
+	for _, bad := range []string{`"game_id":"sword","version":"1.0"`, `"game_id":"sword","version":"1.0","name":"W","replaces":3`, `"item":{},"name":"W"`} {
+		c.do("POST", p+"/steps", `{"kind":"equip","params":{`+bad+`}}`, 400)
+	}
 }
 
 func TestEditionAndCredits(t *testing.T) {

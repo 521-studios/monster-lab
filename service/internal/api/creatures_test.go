@@ -364,6 +364,7 @@ func TestEveryKindIsAccepted(t *testing.T) {
 	steps := []string{roadmap, bonus, setSize, template,
 		`{"kind":"add","params":{"section":"strikes","item":{"name":"jaws"}}}`,
 		`{"kind":"remove","params":{"target":"/strikes/@x1"}}`,
+		`{"kind":"equip","params":{"game_id":"sword","version":"1.0","name":"Longsword","replaces":"x1"}}`,
 		`{"kind":"set","params":{"target":"notes","value":[` + strings.Repeat("[],", 200) + `[]]}}`, // many lists, not deep
 		`{"kind":"training","params":{"skill":"perception","rank":"expert"}}`,
 		`{"kind":"level","params":{"by":-1,"mode":"move"}}`,

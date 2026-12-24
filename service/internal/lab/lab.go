@@ -249,6 +249,9 @@ func (s *Step) validate() error {
 		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
 	case "add":
 		ok, need = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item"), "section and item (an object)"
+	case "equip":
+		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["replaces"] == nil || filled[string](p, "replaces"))
+		need = "game_id, version, name, and replaces (if sent) as a Strike's lab_id"
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
