@@ -591,12 +591,12 @@ components:
         - `template`: `game_id`, `version` (the template's pfsrd2 schema version) and `name` (strings); `selections` (optional array: the choices made inside the template, as pfsrd2's `/templates/apply` takes them)
         - `bonus`: `target` (string), `amount` (number), `on` (`value`, or `roll` for a note beside the number that leaves it as it is); `note` (optional)
         - `set`: `target` (string), `value` (anything; a number if the target is one). `/edition`, `/license` and `/sources` can't be changed.
-        - `add`: `section` (string: a JSON Pointer to the list), `item` (an object, shaped as pfsrd2's). `/edition`, `/license` and `/sources` can't be added to.
+        - `add`: `section` (string: a JSON Pointer to the list), `item` (an object, shaped as pfsrd2's); `from` (optional: the `game_id`, `version` and `name` of the published entry it was filled in from, whose book is credited). `/edition`, `/license` and `/sources` can't be added to.
         - `equip`: `game_id`, `version` (the item's pfsrd2 schema version) and `name` (strings) of a published weapon, armor or shield; `replaces` (optional string: the `lab_id` of the Strike a weapon takes the place of). A weapon becomes a Strike worked out from the creature's own, and fails if it has none of that kind. The item goes in its gear, and its book is credited.
         - `remove`: `target` (string: a JSON Pointer to an item in a list)
         - `training`: `skill` (a skill, or `perception`), `rank` (`untrained`, `trained`, `expert`, `master` or `legendary`). The number moves by what the rank adds at its level. A skill or Lore the creature hasn't got is added.
         - `level`: `by` (a whole number, not 0), `mode` (`keep` or `move`)
-        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's), `edition` (optional: `remastered`, the default, or `legacy`; it can't change while a `template` or `equip` step is on the creature). Fills in the starting numbers. Only as the first step of a creature built from scratch.
+        - `roadmap`: `road_map` (`brute`, `magical_striker`, `skill_paragon`, `skirmisher`, `sniper`, `soldier` or `spellcaster`), `level` (whole number, -1 to 24), `toughness` (optional: `high`, `moderate` or `low` Hit Points, instead of the road map's), `edition` (optional: `remastered`, the default, or `legacy`; it can't change while a `template` step, an `equip` step or an `add` step with `from` is on the creature). Fills in the starting numbers. Only as the first step of a creature built from scratch.
       type: object
     NewStep:
       type: object

@@ -129,6 +129,8 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				case "template":
 				case "equip":
 					return r.equip(ctx, before, s)
+				case "add":
+					return r.add(ctx, before, s)
 				default:
 					return apply(ctx, before, s)
 				}
@@ -140,11 +142,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				if err != nil {
 					return state{}, err
 				}
-				if after, err = credit(after, credits); err != nil {
-					return state{}, ours(ctx, err)
-				}
-				after, err = engine.TagItems(ctx, after, s.ID)
-				return state{after, patches}, ours(ctx, err)
+				return credited(ctx, state{after, patches}, credits, s.ID)
 			})
 			var no Refused
 			switch {
@@ -230,14 +228,41 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	if err != nil {
 		return state{}, err
 	}
-	if st.creature, err = credit(st.creature, credits); err != nil {
+	return credited(ctx, st, credits, s.ID)
+}
+
+// add applies a step that adds an item written by hand. If it was filled in from a published
+// entry, from names that, and its book is credited.
+func (r *Replayer) add(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
+	st, err := apply(ctx, doc, s)
+	if err != nil {
+		return state{}, err
+	}
+	var params map[string]json.RawMessage
+	if err := json.Unmarshal(s.Params, &params); err != nil {
+		return state{}, err
+	}
+	if params["from"] == nil {
+		return st, nil
+	}
+	credits, err := r.credits(ctx, params["from"])
+	if err != nil {
+		return state{}, err
+	}
+	return credited(ctx, st, credits, s.ID)
+}
+
+// credited is st with the licence of what the step id brought in.
+func credited(ctx context.Context, st state, credits json.RawMessage, id string) (state, error) {
+	doc, err := credit(st.creature, credits)
+	if err != nil {
 		return state{}, ours(ctx, err)
 	}
-	st.creature, err = engine.TagItems(ctx, st.creature, s.ID)
+	st.creature, err = engine.TagItems(ctx, doc, id)
 	return st, ours(ctx, err)
 }
 
-// credits is the licence of a template step's template, which goes with the creature.
+// credits is the licence of the published entry that params names, which goes with the creature.
 func (r *Replayer) credits(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
 	var t lab.Base
 	if err := json.Unmarshal(params, &t); err != nil {

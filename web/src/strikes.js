@@ -69,8 +69,9 @@ export const readStrike = ({ bonus, damage, kind, range }) => ({
   range: kind !== 'ranged' || !range.trim() ? undefined : parse(range) > 0 ? parse(range) : null,
 })
 
-// The step for a hand-written Strike, or null while something in it can't be used.
-export function strikeStep(section, f) {
+// The step for a hand-written Strike, or null while something in it can't be used. from is
+// the published weapon the form was filled in from, if any: the Lab API credits its book.
+export function strikeStep(section, f, from) {
   const { bonus, damage, range } = readStrike(f)
   const weapon = f.name.trim().replace(/\s+/g, ' ')
   if (!weapon || bonus === null || damage === null || range === null) return null
@@ -86,7 +87,7 @@ export function strikeStep(section, f) {
     damage: [part('attack_damage', { formula: String(damage), ...(f.type.trim() ? { damage_type: f.type.trim() } : {}) })],
     traits: [...traits.map((t) => ({ name: t, type: 'trait' })), ...(range ? [{ name: 'Range', value: `increment ${range} feet`, type: 'trait' }] : [])],
   })
-  return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }) } }
+  return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }), ...(from ? { from: { game_id: from.game_id, version: from.version, name: from.name } } : {}) } }
 }
 const sorted = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
 const plain = (v) => JSON.stringify(v, sorted) // whatever order its keys were stored in

@@ -173,7 +173,7 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" || s.Kind == "equip" }) {
+	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, Step.published) {
 		return invalid("the edition can't change while a template or a published item is on the creature: each belongs to one edition")
 	}
 	to := i
@@ -198,6 +198,12 @@ func (c *Creature) Remove(id string) error {
 // Find returns the step's place in the stack, or -1.
 func (c *Creature) Find(id string) int {
 	return slices.IndexFunc(c.Steps, func(s Step) bool { return s.ID == id })
+}
+
+// published reports whether s brings in something published, which belongs to one edition.
+func (s Step) published() bool {
+	var p params
+	return s.Kind == "template" || s.Kind == "equip" || s.Kind == "add" && json.Unmarshal(s.Params, &p) == nil && p["from"] != nil
 }
 
 // edition is the one a road map starts a creature in, or "" for another kind of step.
@@ -248,7 +254,11 @@ func (s *Step) validate() error {
 	case "set":
 		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
 	case "add":
-		ok, need = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item"), "section and item (an object)"
+		var from params
+		_ = json.Unmarshal(p["from"], &from)
+		ok = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item") &&
+			(p["from"] == nil || filled[string](from, "game_id") && filled[string](from, "version") && filled[string](from, "name"))
+		need = "section, item (an object), and from (if sent) as an object with game_id, version and name"
 	case "equip":
 		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["replaces"] == nil || filled[string](p, "replaces"))
 		need = "game_id, version, name, and replaces (if sent) as a Strike's lab_id"

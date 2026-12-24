@@ -3,7 +3,7 @@ import { NEW_STRIKE, bestBonus, draftKey, fieldsFrom, previewStrike, readStrike,
 import { Field, Send, form, tidy, useSearch } from './form.jsx'
 
 // Finds a published weapon, each with the Strike this creature would have with it. replaces
-// is the Strike it takes the place of, if any. onRefused(item, why) is for one that the
+// is the Strike it takes the place of, if any. onRefused(row, why) is for one that the
 // engine can't work out; without it, those can't be chosen.
 export function WeaponSearch({ creature, edition, settled, replaces, q, onType, onAdd, onRefused }) {
   const text = tidy(q)
@@ -17,7 +17,7 @@ export function WeaponSearch({ creature, edition, settled, replaces, q, onType, 
         <ul>
           {rows.map((w) => (
             <li key={w.game_id}>
-              <button type="button" disabled={!settled || (w.refused && !onRefused)} onClick={() => (w.refused ? onRefused(w.item, w.refused[1]) : onAdd(weaponStep(w, replaces)))}>
+              <button type="button" disabled={!settled || (w.refused && !onRefused)} onClick={() => (w.refused ? onRefused(w, w.refused[1]) : onAdd(weaponStep(w, replaces)))}>
                 <b>{w.name}</b>
                 {w.refused ? <small className="about mute">{w.refused[0]}</small> : w.lines.map((line) => <small className="about" key={line}>{line}</small>)}
               </button>
@@ -33,7 +33,7 @@ export function WeaponSearch({ creature, edition, settled, replaces, q, onType, 
 // Adds a Strike: a published weapon's, or the GM's own.
 export function AddStrike({ end, creature, edition, settled, drafts, onAdd }) {
   const [q, setQ] = useState('')
-  const [writing, setWriting] = useState(null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its name }
+  const [writing, setWriting] = useState(null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its row }
   if (writing) {
     return (
       <>
@@ -44,7 +44,7 @@ export function AddStrike({ end, creature, edition, settled, drafts, onAdd }) {
   }
   return (
     <div className="picker">
-      <WeaponSearch creature={creature} edition={edition} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(item, why) => setWriting({ why, start: fieldsFrom(item), from: item.name })} />
+      <WeaponSearch creature={creature} edition={edition} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(w, why) => setWriting({ why, start: fieldsFrom(w.item), from: w })} />
       <button type="button" className="quiet own" onClick={() => setWriting({ start: { ...NEW_STRIKE, name: tidy(q) } })}>Write your own</button>
     </div>
   )
@@ -53,8 +53,8 @@ export function AddStrike({ end, creature, edition, settled, drafts, onAdd }) {
 // Writes a Strike. step: the one that added it, to change what it says. start: what it
 // opens with if there's no draft. from: the weapon it's filled in from, which has a draft of
 // its own. drafts and onSave are as AbilityForm's.
-export function StrikeForm({ section, step, creature, start, from = '', drafts, button, onSave }) {
-  const key = step?.id || draftKey(section) + from
+export function StrikeForm({ section, step, creature, start, from, drafts, button, onSave }) {
+  const key = step?.id || draftKey(section) + (from?.name || '')
   const [f, setF] = useState(() => {
     const draft = drafts.get(key)
     const was = draft ? { ...draft, name: draft.name || start?.name || '' } : step ? strikeFields(step.params) : start
@@ -68,7 +68,7 @@ export function StrikeForm({ section, step, creature, start, from = '', drafts, 
   const typed = (k) => ({ value: f[k], onChange: (e) => put({ [k]: e.target.value }) })
   const turn = (kind) => put({ kind, ...(!step && [bestBonus(creature, f.kind), ''].includes(f.bonus) ? { bonus: bestBonus(creature, kind) } : {}) })
   const read = readStrike(f)
-  const made = strikeStep(section, f)
+  const made = strikeStep(section, f, from)
   const send = () => {
     if (!made) return
     drafts.delete(key)
