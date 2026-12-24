@@ -247,8 +247,10 @@ func (s *Step) validate() error {
 		need = "target, amount (a number), on (value or roll), and note (if sent) as text"
 	case "set":
 		ok, need = filled[string](p, "target") && p["value"] != nil, "target and value"
-	case "add", "remove":
-		ok, need = filled[string](p, "section") && p["item"] != nil, "section and item"
+	case "add":
+		ok, need = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item"), "section and item (an object)"
+	case "remove":
+		ok, need = filled[string](p, "target"), "target"
 	case "training":
 		ok = filled[string](p, "skill") && filled(p, "rank", "untrained", "trained", "expert", "master", "legendary")
 		need = "skill (or perception) and rank (untrained, trained, expert, master or legendary)"

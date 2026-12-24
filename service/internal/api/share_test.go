@@ -143,6 +143,8 @@ func TestSharingNeedsABlockAndItsCredits(t *testing.T) {
 	id := c.do("POST", "", fromBook, 201).ID
 	for _, target := range []string{"/license", "/license/name", "license", "/sources/0", "/edition"} {
 		c.do("POST", "/"+id+"/steps", numStep("set", target, `"value":"Mine"`), 400)
+		c.do("POST", "/"+id+"/steps", `{"kind":"add","params":{"section":"`+target+`","item":{"name":"Mine"}}}`, 400)
+		c.do("POST", "/"+id+"/steps", `{"kind":"remove","params":{"target":"`+target+`"}}`, 400)
 	}
 	// A step from before those were refused.
 	step := c.do("POST", "/"+id+"/steps", numStep("set", "/licence", `"value":"Mine"`), 201)

@@ -89,13 +89,19 @@ func (c *Creature) Listing() Summary {
 // changesCredits reports whether s would change the edition, licence and credits that
 // a creature carries wherever it goes.
 func (s Step) changesCredits() bool {
-	var target string
 	var p params
-	if json.Unmarshal(s.Params, &p) != nil || json.Unmarshal(p["target"], &target) != nil {
+	if json.Unmarshal(s.Params, &p) != nil {
 		return false
 	}
-	first, _, _ := strings.Cut(strings.TrimPrefix(target, "/"), "/")
-	return first == "license" || first == "sources" || first == "edition"
+	for _, key := range []string{"target", "section"} {
+		var at string
+		_ = json.Unmarshal(p[key], &at)
+		first, _, _ := strings.Cut(strings.TrimPrefix(at, "/"), "/")
+		if first == "license" || first == "sources" || first == "edition" {
+			return true
+		}
+	}
+	return false
 }
 
 // ReportReason checks why a creature is being reported.

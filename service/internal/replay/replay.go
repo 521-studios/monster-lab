@@ -1,7 +1,6 @@
 // Package replay works out a finished creature: its base with its steps applied
 // in order (521-architect docs/architecture/monster-lab.md §2). Template steps go
-// to the rules API; bonus, set, level, training and roadmap to 521-engine. It can't apply the
-// others yet.
+// to the rules API and every other kind to 521-engine.
 //
 // While it's replayed, every list item in the creature has a lab_id, which later
 // steps target it by. The finished block has none.
@@ -21,16 +20,15 @@ import (
 
 // version is part of every key. Raise it when a replay would come out
 // differently, and stored results are worked out again as they're read.
-const version = 9
+const version = 10
 
 const maxCached = 200 // states, up to about 270 KB each
 
 const (
-	down        = "the rules service couldn't be reached"
-	notTried    = "not tried yet"
-	unsupported = "this kind of step can't be applied yet"
-	noCreature  = "there is no creature to apply it to yet"
-	broke       = "the Lab had a problem with it"
+	down       = "the rules service couldn't be reached"
+	notTried   = "not tried yet"
+	noCreature = "there is no creature to apply it to yet"
+	broke      = "the Lab had a problem with it"
 )
 
 // Row is one step with the creature before and after it, for the change stack.
@@ -121,8 +119,6 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			res.Status = lab.Off
 		case !done:
 			res.Status, res.Reason = lab.Pending, notTried
-		case s.Kind != "template" && s.Kind != "bonus" && s.Kind != "set" && s.Kind != "level" && s.Kind != "training" && s.Kind != "roadmap":
-			res.Status, res.Reason = lab.Failed, unsupported
 		case doc == nil && s.Kind != "roadmap":
 			res.Status, res.Reason = lab.Waiting, noCreature
 		default:
