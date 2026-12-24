@@ -33,29 +33,31 @@ export function WeaponSearch({ creature, edition, settled, replaces, q, onType, 
 // Adds a Strike: a published weapon's, or the GM's own.
 export function AddStrike({ end, creature, edition, settled, drafts, onAdd }) {
   const [q, setQ] = useState('')
-  const [writing, setWriting] = useState(null) // { why, start }: why it isn't worked out, and what the form starts with
+  const [writing, setWriting] = useState(null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its name }
   if (writing) {
     return (
       <>
         {writing.why ? <p>{writing.why}</p> : null}
-        <StrikeForm section={end.section} creature={creature} start={writing.start} drafts={drafts} button="Add it" onSave={onAdd} />
+        <StrikeForm section={end.section} creature={creature} start={writing.start} from={writing.from} drafts={drafts} button="Add it" onSave={onAdd} />
       </>
     )
   }
   return (
     <div className="picker">
-      <WeaponSearch creature={creature} edition={edition} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(item, why) => setWriting({ why, start: fieldsFrom(item) })} />
-      <button type="button" className="quiet own" onClick={() => setWriting({ start: tidy(q) ? { ...NEW_STRIKE, ...drafts.get(draftKey(end.section)), name: tidy(q) } : undefined })}>Write your own</button>
+      <WeaponSearch creature={creature} edition={edition} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(item, why) => setWriting({ why, start: fieldsFrom(item), from: item.name })} />
+      <button type="button" className="quiet own" onClick={() => setWriting({ start: { ...NEW_STRIKE, name: tidy(q) } })}>Write your own</button>
     </div>
   )
 }
 
 // Writes a Strike. step: the one that added it, to change what it says. start: what it
-// opens with instead of the draft. drafts and onSave are as AbilityForm's.
-export function StrikeForm({ section, step, creature, start, drafts, button, onSave }) {
-  const key = step?.id || draftKey(section)
+// opens with if there's no draft. from: the weapon it's filled in from, which has a draft of
+// its own. drafts and onSave are as AbilityForm's.
+export function StrikeForm({ section, step, creature, start, from = '', drafts, button, onSave }) {
+  const key = step?.id || draftKey(section) + from
   const [f, setF] = useState(() => {
-    const was = start || drafts.get(key) || (step ? strikeFields(step.params) : NEW_STRIKE)
+    const draft = drafts.get(key)
+    const was = draft ? { ...draft, name: draft.name || start?.name || '' } : step ? strikeFields(step.params) : start
     return step || was.bonus ? was : { ...was, bonus: bestBonus(creature, was.kind) }
   })
   const put = (changes) => {

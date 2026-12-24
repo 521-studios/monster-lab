@@ -773,6 +773,9 @@ func TestEditionAndCredits(t *testing.T) {
 		c.do("PATCH", step, road(`,"edition":"legacy"`), 400)
 		c.do("DELETE", p+"/steps/"+s.ID, "", 200)
 	}
+	gear := c.do("POST", p+"/steps", `{"kind":"equip","params":{"game_id":"sword","version":"1.0","name":"Longsword"}}`, 201).Steps[1].ID
+	c.do("PATCH", step, road(`,"edition":"legacy"`), 400) // nor while a published item is
+	c.do("DELETE", p+"/steps/"+gear, "", 200)
 	c.do("PATCH", step, road(`,"edition":"legacy"`), 200)
 	c.do("POST", p+"/steps", tmpl("old"), 201)
 	check(p, "legacy", fmt.Sprintf(ogl, ", Bestiary"))

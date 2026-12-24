@@ -2,6 +2,7 @@
 // abilities. The display library names one by its position, and a list's end by "/-"; a
 // step names a list or an item by lab_id.
 import { targetAt, valueAt } from './numbers.js'
+import { ownStrike } from './strikes.js'
 
 const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
 const HP = '/stat_block/defense/hitpoints/\\d+'
@@ -121,4 +122,4 @@ export function abilityFields({ item }) {
   return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '' }
 }
 // The step that added an ability or a Strike, if the GM wrote it here.
-export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null
+export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null

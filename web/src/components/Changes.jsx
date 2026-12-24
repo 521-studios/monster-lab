@@ -84,7 +84,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
                   {rows?.[i]?.waiting ? <p>{rows[i].waiting}. This applies again when it's back.</p> : null}
                   {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
                   <Choices step={s} row={lastRow(s)} edition={edition} onAnswer={(change) => onEdit(s, change)} />
-                  {s.kind === 'roadmap' ? <RoadMap params={s.params} locked={steps.some((x) => x.kind === 'template')} onEdit={(change) => onEdit(s, change)} /> : <div className="row">
+                  {s.kind === 'roadmap' ? <RoadMap params={s.params} locked={steps.some((x) => ['template', 'equip'].includes(x.kind))} onEdit={(change) => onEdit(s, change)} /> : <div className="row">
                     {rows?.[i]?.choices ? (
                       <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>
                     ) : null}

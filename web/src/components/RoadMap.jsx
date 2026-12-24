@@ -3,7 +3,7 @@ import { EDITIONS, ROAD_MAPS, roadMapName } from '../roadmaps.js'
 
 // What a creature built from scratch starts from. Each choice saves as it's made. onEdit
 // runs its function later.
-// locked: a template is on the creature, and templates belong to one edition.
+// locked: a template or a published weapon is on the creature, and each belongs to one edition.
 export default function RoadMap({ params, locked, onEdit }) {
   const [shown, setShown] = useState(params) // what was picked, until it's saved
   useEffect(() => setShown(params), [params])
@@ -39,7 +39,7 @@ export default function RoadMap({ params, locked, onEdit }) {
         </select>
       </label>
       <p id="edition-note" className="mute">
-        {locked ? 'Delete its templates to change the edition: each belongs to one.' : 'It decides which templates you can add, and the licence if you share.'}
+        {locked ? 'Delete its templates and published weapons to change the edition: each belongs to one.' : 'It decides which templates and weapons you can add, and the licence if you share.'}
       </p>
     </>
   )

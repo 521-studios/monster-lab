@@ -173,8 +173,8 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" }) {
-		return invalid("the edition can't change while a template is on the creature: templates belong to one edition")
+	if s.edition() != c.Steps[i].edition() && slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Kind == "template" || s.Kind == "equip" }) {
+		return invalid("the edition can't change while a template or a published item is on the creature: each belongs to one edition")
 	}
 	to := i
 	if e.Index != nil {

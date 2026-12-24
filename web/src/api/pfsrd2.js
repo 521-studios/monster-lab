@@ -31,7 +31,9 @@ export const pfsrd2 = {
     const results = (await get(`/search?${new URLSearchParams({ type: 'weapons', q, edition, limit: '100' })}`)).results || []
     const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
     const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
-    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version) })))
+    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version).catch((e) => ({ error: e })) })))
+    const failed = all.filter(({ item }) => item.error)
+    if (failed.length && failed.length === all.length) throw failed[0].item.error
     return all.filter(({ item }) => item.stat_block?.offense?.weapon_modes?.length).slice(0, 8) // not ammunition
   },
 

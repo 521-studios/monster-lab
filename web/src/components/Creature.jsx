@@ -215,7 +215,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const remove = () => {
     closed()
     next.current = { list: found.list, i: 'end' }
-    save(act.drop(removeParams(found)))
+    const by = (x) => x?.lab_id?.split('.')[0]
+    save(act.drop(removeParams(found), valueAt(block, found.list).filter((x) => by(x) === by(found.entry)).length === 1))
   }
 
   const skill = number ? skillAt(block, number.target) : null

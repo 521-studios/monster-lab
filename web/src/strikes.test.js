@@ -5,7 +5,7 @@ import { endAt, itemAt, writtenBy } from './items.js'
 import { marksOn } from './marks.js'
 import { numberAt } from './numbers.js'
 import { replay, stepLabel } from './replay.js'
-import { ACTIONS, NEW_STRIKE, bestBonus, fieldsFrom, previewStrike, strikeFields, strikeStep, strikeText, swappable, weaponStep } from './strikes.js'
+import { ACTIONS, NEW_STRIKE, bestBonus, fieldsFrom, ownStrike, previewStrike, strikeFields, strikeStep, strikeText, swappable, weaponStep } from './strikes.js'
 
 const strike = (weapon, bonuses, formula, traits = []) => ({
   name: 'Melee', offensive_action_type: 'attack',
@@ -21,7 +21,7 @@ const raw = {
 const creature = tag(raw, 'base')
 const weapon = (name, mode) => ({ name, 'game-obj': 'Weapons', aonid: 1, stat_block: { traits: [], offense: { weapon_modes: [mode] } } })
 const rapier = weapon('Rapier', { subtype: 'melee', damage: [{ formula: '1d6', die_size: 6, damage_type: 'piercing' }], traits: [{ name: 'Deadly', value: 'd8' }, { name: 'Finesse' }] })
-const bow = weapon('Longbow', { subtype: 'ranged', range: { range: 100 }, damage: [{ formula: '1d8', die_size: 8, damage_type: 'piercing' }], traits: [{ name: 'Volley', value: '30 ft.' }] })
+const bow = weapon('Longbow', { subtype: 'ranged', range: { range: 100 }, damage: [{ formula: '1d8', die_size: 8, damage_type: 'piercing' }], traits: [{ name: 'Uncommon' }, { name: 'Volley', value: '30 ft.' }] })
 const row = { game_id: 'r', version: '1.0', name: 'Rapier' }
 const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async (id) => ({ r: rapier, b: bow })[id])
 const weapons = (c) => c.stat_block.offense.offensive_actions.map((a) => a.attack?.weapon || a.name)
@@ -67,6 +67,11 @@ test('a hand-written Strike is stored, shown, and opened again as written', asyn
   assert.equal(strikeText(c.stat_block.offense.offensive_actions[at].attack), '+9 [+5/+1], 2d8+4 bludgeoning · agile, reach 10 feet, range increment 30 feet')
   assert.equal(writtenBy([{ id: 'S0', ...step }], itemAt(c, `${ACTIONS}/${at}`)).id, 'S0')
   assert.equal(numberAt(c, `${ACTIONS}/${at}/attack/bonus/bonuses`)?.value, 9)
+  // Stored with its keys in another order it's still the form's; with more in it than the form holds, it isn't.
+  const { item } = step.params
+  const own = (more) => ownStrike({ section: ACTIONS, item: { ...Object.fromEntries(Object.entries(item).reverse()), attack: { ...item.attack, ...more } } })
+  assert.deepEqual([own(), own({ damage: [...item.attack.damage, { formula: '1d6' }] }), own({ traits: undefined }), own({ bonus: undefined })], [true, false, false, false])
+  assert.ok(ownStrike(strikeStep(ACTIONS, { ...NEW_STRIKE, name: 'fist', bonus: '-1', damage: '1' }).params))
 })
 
 test('what the form refuses, and what it starts with', () => {

@@ -17,6 +17,7 @@ export function strikeText({ bonus, damage, traits = [] }) {
 }
 
 const RANGED = ({ subtype }) => subtype === 'ranged'
+const RARITY = ['uncommon', 'rare', 'unique'] // no printed Strike lists its weapon's
 const kindsOf = (item) => [...new Set(item.stat_block.offense.weapon_modes.map((m) => (RANGED(m) ? 'ranged' : 'melee')))]
 
 // What a published weapon would add: { lines: each Strike in words }, or { refused: why
@@ -55,7 +56,7 @@ export function fieldsFrom(item) {
   const modes = item.stat_block.offense.weapon_modes
   const m = modes[0]
   const damage = m.damage?.[0] || {}
-  const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].map((t) => [lower(t.name), t.value].filter(Boolean).join(' '))
+  const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].filter((t) => !RARITY.includes(lower(t.name))).map((t) => [lower(t.name), t.value].filter(Boolean).join(' '))
   return { ...NEW_STRIKE, name: lower(item.name), kind: RANGED(m) ? 'ranged' : 'melee', damage: damage.formula || '', type: damage.damage_type || '', traits: [...new Set(traits)].join(', '), range: String(m.range?.range ?? '') }
 }
 
@@ -84,6 +85,17 @@ export function strikeStep(section, f) {
     traits: [...traits.map((t) => ({ name: t, type: 'trait' })), ...(range ? [{ name: 'Range', value: `increment ${range} feet`, type: 'trait' }] : [])],
   })
   return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }) } }
+}
+const sorted = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
+const plain = (v) => JSON.stringify(v, sorted) // whatever order its keys were stored in
+// Whether the form wrote a stored Strike. One made through the API may hold more than the
+// form does, which saving it there would lose.
+export function ownStrike({ section, item }) {
+  try {
+    return plain(strikeStep(section, strikeFields({ item })).params.item) === plain(item)
+  } catch {
+    return false
+  }
 }
 // What strikeStep was given, from the step.
 export function strikeFields({ item: { attack: a } }) {

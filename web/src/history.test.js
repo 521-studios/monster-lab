@@ -280,4 +280,11 @@ test('taking off an item drops the change that just added it, or adds one', asyn
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'remove'])
   await h.undo()
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus'])
+  // A weapon just added goes with its gear, unless it made another Strike too or took one's place.
+  for (const [params, alone, left] of [[{}, true, 2], [{}, false, 4], [{ replaces: 'x' }, true, 4]]) {
+    await h.run(act.add({ kind: 'equip', params }))
+    await h.run(act.drop({ target: `/list/@${steps().at(-1).id}.melee.0` }, alone))
+    assert.equal(steps().length, left)
+    while (steps().length > 2) await h.undo()
+  }
 })
