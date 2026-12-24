@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { gearStep, mainOf, plainItem, previewGear, previewOff, sameItem, takeOff, wornBy } from './gear.js'
+import { gearStep, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy } from './gear.js'
 import { endAt, itemAt } from './items.js'
 import { replay, stepLabel } from './replay.js'
 
@@ -50,10 +50,12 @@ test('armor swaps in one change, and comes off with its numbers', async () => {
   assert.equal(stepLabel(gearStep(row('steel'))), 'Added steel shield')
 })
 
-test('armor, shields and what the GM added can be opened; other gear not yet', async () => {
+test('everything on the Items line can be opened, and a weapon leads to its Strike', async () => {
   const { creature: c } = await run(plainItem('silver key'))
-  assert.deepEqual(c.stat_block.gear.map((_, i) => itemAt(c, `/stat_block/gear/${i}`)?.name ?? null), [null, '+1 resilient studded leather', null, 'silver key'])
+  assert.deepEqual(c.stat_block.gear.map((_, i) => itemAt(c, `/stat_block/gear/${i}`)?.name ?? null), ['longsword', '+1 resilient studded leather', 'rope', 'silver key'])
   assert.equal(endAt(c, '/stat_block/gear/-').label, 'Add an item')
+  const armed = { stat_block: { gear: [link('+1 striking longsword', 1, 'Weapons'), link('dagger', 2, 'Weapons'), { name: 'rope' }], offense: { offensive_actions: [{ name: 'Leap' }, { attack: { weapon: 'longsword' } }] } } }
+  assert.deepEqual(armed.stat_block.gear.map((g) => strikeWith(armed, g)), ['/stat_block/offense/offensive_actions/1', null, null])
   assert.equal(stepLabel(plainItem('silver key')), 'Added silver key')
 })
 

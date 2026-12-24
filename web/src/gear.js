@@ -5,6 +5,7 @@ import { part } from './items.js'
 import { shown, valueAt } from './numbers.js'
 
 export const GEAR = '/stat_block/gear'
+const ACTIONS = '/stat_block/offense/offensive_actions'
 const lower = (s) => s.toLowerCase()
 const KINDS = { Armor: 'armor', Shields: 'shield' }
 const linkOf = (entry) => entry.links?.find((l) => KINDS[l['game-obj']])
@@ -21,9 +22,12 @@ export const sameItem = (entry, item) => [entry.name, linkOf(entry)?.name].some(
 // The armor or shield a creature has: { entry: on its gear, link: to the published one }[].
 export const wornBy = (creature) => (valueAt(creature, GEAR) || []).filter((e) => e.lab_id && slotOf(e)).map((entry) => ({ entry, slot: slotOf(entry), link: linkOf(entry) }))
 
-// Whether the GM can do anything with a gear entry: not yet with a weapon, or with what the
-// creature came with.
-export const editable = (entry) => Boolean(slotOf(entry)) || (!entry.lab_id.startsWith('base.') && !entry.links?.some((l) => l['game-obj'] === 'Weapons'))
+// The place of the Strike a creature makes with a weapon on its gear, or null.
+export function strikeWith(creature, entry) {
+  if (slotOf(entry) || !entry.links?.some((l) => l['game-obj'] === 'Weapons')) return null
+  const i = (valueAt(creature, ACTIONS) || []).findIndex(({ attack }) => attack?.weapon && words(entry.name).includes(words(attack.weapon)))
+  return i < 0 ? null : `${ACTIONS}/${i}`
+}
 
 const ref = ({ game_id, version, name }) => ({ game_id, version, name })
 // row is a published one, as api/pfsrd2.js finds it. old, if it takes one's place, is

@@ -9,6 +9,14 @@ export const Field = ({ label, hint, children }) => <label className="item-field
 export const Send = ({ children, disabled }) => <button type="submit" className="primary" disabled={disabled}>{children}</button>
 export const form = (send) => ({ className: 'item-form', autoComplete: 'off', onSubmit: (e) => { e.preventDefault(); send() } })
 
+// Names to choose with one tap. note(name) says more about one, or nothing.
+export const Picks = ({ label, names, disabled, note, onPick }) =>
+  names.length ? (
+    <div className="picks" role="group" aria-label={label}>
+      {names.map((name) => <button type="button" key={name} disabled={disabled} onClick={() => onPick(name)}>{name}{note?.(name) ? <small> {note(name)}</small> : null}</button>)}
+    </div>
+  ) : null
+
 // Which edition a search looks in. own is the creature's. It starts there each time a search
 // opens, so nobody mixes the two by accident. toSharing is there if the creature is shared:
 // then it can't take the other edition's content, and that takes the GM to Sharing.
