@@ -12,10 +12,11 @@ const linkOf = (entry) => entry.links?.find((l) => KINDS[l['game-obj']])
 export const slotOf = (entry) => KINDS[linkOf(entry)?.['game-obj']] ?? null
 export const kindOf = (item) => KINDS[item['game-obj']] ?? null
 
-// Some religious symbols and poisons link to a suit of armor by mistake (bd 2cez), so the
-// names must agree. A printed one can be short ("studded leather") and name its runes.
-const words = (s) => lower(s).replace(/^(\+\d+|greater|major|resilient|\s)+/, '').replace(/ armor$/, '')
-export const sameItem = (entry, item) => [entry.name, linkOf(entry)?.name || ''].some((n) => n && (words(n).endsWith(words(item.name)) || words(item.name).endsWith(words(n))))
+// Some religious symbols and poisons link to a suit of armor by mistake (bd 2cez), so one
+// name must hold the other as whole words. A printed one can be short ("studded leather"),
+// spelled its own way ("half-plate", "chainmail"), and name its runes or a decoration.
+const words = (s) => ` ${lower(s).replace(/-/g, ' ').replace('chainmail', 'chain mail').replace(/ armor\b/, '')} `
+export const sameItem = (entry, item) => [entry.name, linkOf(entry)?.name].some((n) => n && (words(n).includes(words(item.name)) || words(item.name).includes(words(n))))
 
 // The armor or shield a creature has: { entry: on its gear, link: to the published one }[].
 export const wornBy = (creature) => (valueAt(creature, GEAR) || []).filter((e) => e.lab_id && slotOf(e)).map((entry) => ({ entry, slot: slotOf(entry), link: linkOf(entry) }))
@@ -47,17 +48,28 @@ export function changes(a, b) {
     return was === now || typeof now !== 'number' ? [] : [{ name, was, now, text: `${name} ${shown(was, sign)} → ${shown(now, sign)}${unit}`, by: now - was, unit }]
   }
   // Those that move by the same amount go together: "Acrobatics and Stealth −2".
-  const grouped = (all) => [...Map.groupBy(all, (m) => m.by)].map(([by, ms]) => (ms.length === 1 ? ms[0].text : `${list(ms.map((m) => m.name))} ${shown(by, true)}${ms[0].unit}`))
+  const grouped = (all) => [...new Set(all.map((m) => m.by))].map((by) => [by, all.filter((m) => m.by === by)]).map(([by, ms]) => (ms.length === 1 ? ms[0].text : `${list(ms.map((m) => m.name))} ${shown(by, true)}${ms[0].unit}`))
   const each = (path, f) => (valueAt(b, path) || []).flatMap((x, i) => f(x, i))
   const ac = '/stat_block/defense/ac/value'
   const note = raised(b) !== raised(a) && raised(b)
   const now = valueAt(b, ac)
   return [
-    ...(note ? [`AC ${now === valueAt(a, ac) ? '' : `${valueAt(a, ac)} → `}${now} (${note})`] : moved(ac, 'AC').map((m) => m.text)),
+    ...(raised(a) && !raised(b) ? [`AC ${now} (no longer ${raised(a)})`] : note ? [`AC ${now === valueAt(a, ac) ? '' : `${valueAt(a, ac)} → `}${now} (${note})`] : moved(ac, 'AC').map((m) => m.text)),
     ...grouped([['fort', 'Fortitude'], ['ref', 'Reflex'], ['will', 'Will']].flatMap(([k, name]) => moved(`/stat_block/defense/saves/${k}/value`, name, true))),
     ...grouped(each('/stat_block/offense/speed/movement', ({ movement_type: t }, i) => moved(`/stat_block/offense/speed/movement/${i}/value`, !t || t === 'walk' ? 'Speed' : `${t} Speed`, false, ' feet'))),
     ...grouped(each('/stat_block/statistics/skills', ({ name }, i) => moved(`/stat_block/statistics/skills/${i}/value`, name, true))),
   ].concat(block(b) && !block(a) ? ['adds Shield Block'] : [])
+}
+
+// Of the armor or shields a creature has, the one that a new one takes the place of: what
+// adds most to AC, so real armor before the explorer's clothing listed with it.
+export const mainOf = (worn, slot) => worn.filter((w) => w.slot === slot).reduce((best, w) => (!best || bonusOf(w) > bonusOf(best) ? w : best), undefined)
+const bonusOf = ({ row }) => row?.item?.stat_block?.defense?.ac_bonus?.bonus_value ?? 0
+
+// What taking off { entry, row } would change.
+export function previewOff(creature, worn) {
+  const r = apply(creature, { id: 'preview', v: 1, kind: 'unequip', params: { ...takeOff(worn), item: worn.row.item } })
+  return r.status === 'applied' ? changes(creature, r.creature).join(', ') || 'no numbers change' : ''
 }
 
 // What a published armor or shield would do to the creature: { text }, or { refused: why }.

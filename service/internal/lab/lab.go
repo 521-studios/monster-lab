@@ -253,7 +253,7 @@ func (s *Step) validate() error {
 		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced")))
 		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name"
 	case "unequip":
-		ok, need = entry(p) && filled[string](p, "target"), "target, game_id, version and name"
+		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil, "target, game_id, version and name (and no replaced)"
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":

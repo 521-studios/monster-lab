@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { gearStep, kindOf, plainItem, previewGear, sameItem, wornBy } from '../gear.js'
+import { gearStep, kindOf, mainOf, plainItem, previewGear, previewOff, sameItem, wornBy } from '../gear.js'
 import { Editions, OtherEdition, tidy, useSearch } from './form.jsx'
 
 // Finds the published entry of each armor and shield a creature has, for the engine to take
@@ -28,9 +28,10 @@ const Unknown = ({ worn, onAC }) =>
     <p>{worn.entry.name[0].toUpperCase() + worn.entry.name.slice(1)} isn't in the published rules, so it can't be swapped. Change <button type="button" className="link" onClick={onAC}>AC</button> by hand.</p>
   )
 
-// Searches armor and shields, each with what it would change on this creature. only: 'armor'
-// or 'shield', to swap one for another of its kind. onStrike(text) opens the search for weapons.
-export function GearSearch({ creature, edition, toSharing, settled, only, onAdd, onAC, onStrike }) {
+// Searches armor and shields, each with what it would change on this creature. swap: what
+// useWorn found, to swap that for another of its kind. onStrike(text) opens the search for weapons.
+export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd, onAC, onStrike }) {
+  const only = swap?.slot
   const [q, setQ] = useState('')
   const [from, setFrom] = useState(edition)
   const text = tidy(q)
@@ -38,11 +39,11 @@ export function GearSearch({ creature, edition, toSharing, settled, only, onAdd,
   const { found, error } = useSearch('gear', text, from)
   const rows = useMemo(
     () => found.rows.gear?.filter(({ item }) => !only || kindOf(item) === only).map((r) => {
-      const old = worn?.find((w) => w.slot === kindOf(r.item))
+      const old = swap || mainOf(worn || [], kindOf(r.item))
       const stuck = old && !old.row?.item
       return { ...r, old, stuck, ...(stuck || !worn ? {} : previewGear(creature, r, old)) }
     }) || [],
-    [found, creature, worn, only],
+    [found, creature, worn, swap, only],
   )
   const blocked = from !== edition && toSharing
   const stuck = [...new Set(rows.filter((r) => r.stuck).map((r) => r.old))]
@@ -84,13 +85,14 @@ export function GearItem({ entry, creature, edition, toSharing, settled, onSwap,
   const all = useWorn(creature)
   const worn = all?.find((w) => w.entry.lab_id === entry.lab_id)
   if (linked && !all) return <p className="mute">Loading…</p>
-  if (swapping && worn) return <GearSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} only={worn.slot} onAdd={onSwap} onAC={onAC} />
+  if (swapping && worn) return <GearSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} swap={worn} onAdd={onSwap} onAC={onAC} />
   const known = worn?.row?.item
   return (
     <>
       {worn && !known ? <Unknown worn={worn} onAC={onAC} /> : null}
       {known ? <button type="button" className="quiet swap" onClick={() => setSwapping(true)}>Swap it</button> : null}
       {worn?.row?.error ? null : <button type="button" className="quiet remove" disabled={!settled} onClick={() => (known ? onTakeOff(worn) : onRemove())}>Remove</button>}
+      {known ? <p className="mute off">{previewOff(creature, worn)}</p> : null}
       {worn && !worn.row ? <p className="mute">Removing it leaves the numbers as they are.</p> : null}
     </>
   )

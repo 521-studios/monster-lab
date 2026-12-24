@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { gearStep, plainItem, previewGear, sameItem, takeOff, wornBy } from './gear.js'
+import { gearStep, mainOf, plainItem, previewGear, previewOff, sameItem, takeOff, wornBy } from './gear.js'
 import { endAt, itemAt } from './items.js'
 import { replay, stepLabel } from './replay.js'
 
@@ -45,6 +45,7 @@ test('armor swaps in one change, and comes off with its numbers', async () => {
   const { creature: bare, rows } = await run(swap, off)
   assert.ok(rows[1].after, rows[1].error?.message)
   assert.deepEqual([bare.stat_block.defense.ac.value, bare.stat_block.offense.speed.movement[0].value, gear(bare)], [15, 25, ['longsword', 'rope']])
+  assert.equal(previewOff(c, { entry: c.stat_block.gear[1], row: row('chain') }), 'AC 17 → 15, Speed 20 → 25 feet, Acrobatics and Stealth +2')
   assert.equal(stepLabel(off), 'Removed chain mail')
   assert.equal(stepLabel(gearStep(row('steel'))), 'Added steel shield')
 })
@@ -56,7 +57,13 @@ test('armor, shields and what the GM added can be opened; other gear not yet', a
   assert.equal(stepLabel(plainItem('silver key')), 'Added silver key')
 })
 
+test('a new one takes the place of what adds most to AC', () => {
+  const worn = (id, slot) => ({ slot, row: id && row(id) })
+  const [cloth, chain, steel] = [worn(null, 'armor'), worn('chain', 'armor'), worn('steel', 'shield')]
+  assert.deepEqual([mainOf([cloth, chain, steel], 'armor'), mainOf([steel, chain], 'shield'), mainOf([cloth], 'armor'), mainOf([], 'armor')], [chain, steel, cloth, undefined])
+})
+
 test('a link to armor counts only if the names agree', () => {
   const agree = (name, item) => sameItem(link(name, 1, 'Armor'), { name: item })
-  assert.deepEqual([agree('+1 hide armor', 'Hide Armor'), agree('studded leather', 'Studded Leather Armor'), agree('+1 invisibility studded leather', 'Studded Leather Armor'), agree('religious symbol', 'Gi')], [true, true, true, false])
+  assert.deepEqual([agree('+1 hide armor', 'Hide Armor'), agree('studded leather', 'Studded Leather Armor'), agree('+1 invisibility studded leather', 'Studded Leather Armor'), agree('religious symbol', 'Gi'), agree('+1 half-plate', 'Half Plate'), agree('chainmail armor', 'Chain Mail'), agree('chain mail with palace insignia', 'Chain Mail'), agree('giant centipede venom', 'Gi')], [true, true, true, false, true, true, true, false])
 })

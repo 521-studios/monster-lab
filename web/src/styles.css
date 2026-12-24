@@ -219,6 +219,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .picker li button { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0 4px; text-align: left; }
 .picker li button:hover { background: var(--hover); }
 .picker li button.link { width: auto; border: 0; padding: 0; }
+.off { margin: 0; }
 
 /* No room for the list: the title bar's menu does its job. */
 @media (max-width: 1199px) {

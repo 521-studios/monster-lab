@@ -763,6 +763,7 @@ func TestArmor(t *testing.T) {
 		`"kind":"equip","params":{` + ref("chain") + `,"replaces":"x","replaced":{"game_id":"leather"}}`,
 		`"kind":"equip","params":{` + ref("chain") + `,"replaced":{` + ref("leather") + `}}`,
 		`"kind":"unequip","params":{` + ref("chain") + `}`,
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","replaced":"x"}`,
 	} {
 		c.do("POST", p+"/steps", "{"+bad+"}", 400)
 	}
