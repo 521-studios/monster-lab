@@ -85,6 +85,19 @@ export function targetAt(creature, path) {
   }).join('')
 }
 
+// Where that place is now, or null if an item on the way is gone.
+export function pathAt(creature, target) {
+  let v = creature
+  let path = ''
+  for (const k of keys(target)) {
+    const at = k.startsWith('@') && Array.isArray(v) ? v.findIndex((x) => x?.lab_id === k.slice(1)) : k
+    if (at === -1) return null
+    path += `/${at}`
+    v = v?.[at]
+  }
+  return path
+}
+
 // { path, target, name, value, sign, step, unit, formula } for a number the display
 // library shows at path on a tagged creature, or null if it can't be changed here.
 export function numberAt(creature, path) {

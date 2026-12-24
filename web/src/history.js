@@ -85,6 +85,19 @@ export function actions(api, id, latest) {
         undo: () => api.addStep(id, was),
       }
     },
+    // Takes an item off. If adding it was the last change, that change goes instead.
+    drop(params) {
+      let action
+      return {
+        do: () => {
+          const last = latest().steps.at(-1)
+          const mine = last?.kind === 'add' && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          action ??= mine ? this.remove(last) : this.add({ kind: 'remove', params })
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
     toggle: (step) => ({
       do: () => api.editStep(id, step.id, { on: !step.on }),
       undo: () => api.editStep(id, step.id, { on: step.on }),

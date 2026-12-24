@@ -257,3 +257,17 @@ test('a rank chosen several times in a row is one step, and goes when it comes t
   await h.undo()
   assert.deepEqual(steps().map((s) => s.params.rank), ['master'])
 })
+
+test('taking off an item drops the change that just added it, or adds one', async () => {
+  const { h, act, steps } = setup()
+  await h.run(act.add({ kind: 'add', params: {} })) // s1
+  const drop = () => act.drop({ target: '/list/@s1.fire.0' })
+  await h.run(drop())
+  assert.deepEqual(steps(), [])
+  await h.undo()
+  h.run(act.add({ kind: 'bonus', params: {} })) // still saving when it's asked for
+  await h.run(drop())
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus', 'remove'])
+  await h.undo()
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus'])
+})

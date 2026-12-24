@@ -58,10 +58,12 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
       el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
       el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(8, at.top - height - 8)}px`
     }
-    place()
+    const grown = new ResizeObserver(place) // as search results arrive; it also runs at once
+    grown.observe(root.current)
     window.addEventListener('scroll', place)
     window.addEventListener('resize', place)
     return () => {
+      grown.disconnect()
       window.removeEventListener('scroll', place)
       window.removeEventListener('resize', place)
     }

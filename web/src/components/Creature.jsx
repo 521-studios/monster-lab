@@ -6,12 +6,13 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { actions, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
+import { marksOn } from '../marks.js'
 import { replay, ruledOut, stepLabel } from '../replay.js'
 import { editionOf } from '../roadmaps.js'
-import { endAt, itemAt, itemText, writtenBy } from '../items.js'
-import { rankOf, skillAt, skillIdAt, skillMarks, skillPath } from '../skills.js'
-import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, spanAt, valueAt, valueUnder } from '../numbers.js'
-import AddDialog from './AddDialog.jsx'
+import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
+import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
+import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
+import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
 import ItemDialog, { Remove } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
@@ -32,7 +33,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(null) // 'template' or 'skill'
-  const [opened, setEditing] = useState(null) // the path of what is being changed, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
+  const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
@@ -41,7 +42,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
-  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, or 'last' or 'end' }
+  const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'last', 'end', or the id of the step that made the item }
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
   replayed.current = shown
@@ -131,7 +132,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     if (!still || !next.current) return
     const { list, i } = next.current
     next.current = null
-    const at = i === 'end' ? '-' : i === 'last' ? (valueAt(shown.creature, list)?.length || 0) - 1 : i
+    const items = valueAt(shown.creature, list) || []
+    const at = i === 'end' ? '-' : i === 'last' ? items.length - 1 : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${i}.`)) : i
+    if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
     if (document.activeElement === document.body) (find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic')}/-`))?.focus() // reactions share a plus
   }, [still])
@@ -148,7 +151,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const row = at >= 0 ? shown.rows[at] : null
   const block = row?.after || shown?.creature
   const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: skillMarks(r, block), template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
   const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? start)
@@ -168,7 +171,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const finished = shown && !row?.after
   const level = shown ? levelOf(shown.creature) : undefined
   const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
-  const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened
+  const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened ? pathAt(block, opened.target) : null
   const levelLabel = `Level ${minus(level)}, change`
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const end = finished && !number && editing ? endAt(block, editing) : null
@@ -189,19 +192,24 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
 
   // Closes the box first, so what was typed in it is saved before.
   const closed = () => flushSync(() => setEditing(null))
-  const add = (step) => {
+  // An action that calls undo if it can't be saved.
+  const orElse = (action, undo) => ({ ...action, do: () => action.do().catch((e) => { undo?.(); throw e }) })
+  const add = (step, undo) => {
     const { target } = step.params
-    const list = target ? end.list : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
+    const list = target ? '/stat_block/creature_type/traits' : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
-    next.current = { list, i: target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'last' }
-    save(act.add(step))
+    next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'last' }
+    save(orElse(act.add(step), undo))
   }
-  const remove = ({ list, target, what, item }) => {
+  const rewrite = (step, params, undo) => {
     closed()
-    next.current = { list, i: 'end' }
-    const last = creature.steps.at(-1)
-    const mine = last?.kind === 'add' && target.split('/@').at(-1).startsWith(`${last.id}.`)
-    save(mine ? act.remove(last) : act.add({ kind: 'remove', params: { target, name: itemText(what, item) } }))
+    next.current = { list: found.list.replace(/[^/]+$/, params.section.split('/').at(-1)), i: step.id }
+    save(orElse(act.edit(step, () => params), undo))
+  }
+  const remove = () => {
+    closed()
+    next.current = { list: found.list, i: 'end' }
+    save(act.drop(removeParams(found)))
   }
 
   const skill = number ? skillAt(block, number.target) : null
@@ -283,13 +291,14 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                   editLabel={(path) => {
                     if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
                     if (!finished) return null
+                    if (path === ALIGNMENT) return 'Alignment, change'
                     const n = numberAt(block, path)
                     if (n) return `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change`
                     const it = itemAt(block, path)
                     return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
                   }}
                   editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
-                  onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : path) }}
+                  onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
                   editing={opened?.line ? null : editing}
                 />
               </Guard>
@@ -311,18 +320,20 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
                 {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
-                {found ? <Remove onRemove={() => remove(found)} /> : null}
+                {found ? <Remove onRemove={() => remove()} /> : null}
               </NumberDialog>
+            ) : finished && editing === ALIGNMENT ? (
+              <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : end ? (
-              <AddDialog key={editing} end={end} creature={block} edition={edition} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+              <AddDialog key={opened.target} end={end} creature={block} edition={edition} settled={settled} drafts={drafts.current} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : found ? (
               <ItemDialog
                 key={found.target}
                 found={found}
                 step={writtenBy(creature.steps, found)}
                 drafts={drafts.current}
-                onEdit={(step, params) => { closed(); save(act.edit(step, () => params)) }}
-                onRemove={() => remove(found)}
+                onEdit={rewrite}
+                onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
               />
             ) : null}

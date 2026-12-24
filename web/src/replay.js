@@ -81,11 +81,13 @@ export function stepLabel(s) {
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
+  const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
+  if (was && now) return `Changed ${slot} ${was} → ${now}`
   if (s.kind === 'add') return `Added ${addedText(s.params)}`
-  if (s.kind === 'remove') return `Removed ${s.params.name || nameOf(s.params.target)}`
+  if (s.kind === 'remove') return `Removed ${s.params.name || nameOf(s.params.target || 'an item')}`
   if (CHANGES.includes(s.kind)) {
     const name = s.params.name || nameOf(s.params.target)
-    if (s.kind === 'set') return s.params.was && s.params.value?.name ? `Changed ${name} ${s.params.was} → ${s.params.value.name}` : `${name} changed`
+    if (s.kind === 'set') return `${name} changed`
     return `${name} ${s.params.on === 'roll' && s.params.note ? s.params.note : signed(s.params.amount)}`
   }
   return `${s.kind[0].toUpperCase()}${s.kind.slice(1)} step`

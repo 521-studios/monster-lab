@@ -60,6 +60,16 @@ const slotOf = (trait) => {
   return classes.includes('size') ? 'size' : RARITIES.some((r) => classes.includes(r.toLowerCase())) ? 'rarity' : null
 }
 
+export const ALIGNMENT = '/stat_block/creature_type/alignment'
+export const NINE = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil']
+const initials = (alignment) => (alignment ? alignment.split(' ').map((w) => w[0]).join('') : 'none')
+const alignmentOf = (creature) => (valueAt(creature, '/stat_block/creature_type/traits') || []).filter((t) => t.classes?.includes('alignment')).map((t) => t.name).join(' ')
+// The step for an alignment, '' for none, or null if it has it already. The engine changes the traits to match.
+export function alignmentStep(creature, to) {
+  const was = alignmentOf(creature)
+  return was === to ? null : { kind: 'set', params: { target: ALIGNMENT, name: 'alignment', was: initials(was), now: initials(to), value: to } }
+}
+
 // A trait to put on a creature. Its rules text stays behind: it isn't shown, and it would
 // bring its book's licence.
 export function traitItem({ name, game_id, aonid, edition }) {
@@ -72,9 +82,11 @@ export function traitItem({ name, game_id, aonid, edition }) {
 export function traitStep(creature, section, trait) {
   const slot = slotOf(trait)
   const old = slot && valueAt(creature, section)?.find((t) => slotOf(t) === slot)
-  if (!old) return { kind: 'add', params: { section, item: trait } }
+  if (!old) return { kind: 'add', params: { section, item: trait, ...(slot === 'rarity' ? { name: slot, was: 'Common' } : {}) } }
   return { kind: 'set', params: { target: `${section}/@${old.lab_id}`, name: slot, was: old.name, value: trait } }
 }
+// What a step that removes an item is stored with. Without its rarity, a creature is Common.
+export const removeParams = ({ target, what, item }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: itemText(what, item) }) })
 export const hasTrait = (creature, name) => (valueAt(creature, '/stat_block/creature_type/traits') || []).some((t) => t.name.toLowerCase() === name.toLowerCase())
 
 export const speedItem = (type, value) => part('speed', { name: type === 'walk' ? `${value} feet` : `${type} ${value} feet`, movement_type: type, value })
@@ -87,7 +99,7 @@ export const triggered = (action) => action === 'Reaction' || action === 'Free A
 // What an ability is stored as, and where: the book keeps a defensive reaction apart.
 const TYPES = { interaction_abilities: 'interaction', automatic_abilities: 'automatic', reactive_abilities: 'reactive', offensive_actions: 'offensive' }
 export function abilityStep(section, { name, action, traits, trigger, text }) {
-  const at = triggered(action) ? section.replace(/automatic_abilities$/, 'reactive_abilities') : section
+  const at = section.replace(/(automatic|reactive)_abilities$/, triggered(action) ? 'reactive_abilities' : 'automatic_abilities')
   const when = triggered(action) ? trigger : ''
   const ability = part('ability', {
     name,

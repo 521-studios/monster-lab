@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { ACTION_TYPES, RARITIES, SIZES, abilityFields, abilityStep, defenseItem, hasTrait, speedItem, traitItem, traitStep, triggered } from '../items.js'
+import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentStep, defenseItem, hasTrait, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse } from '../numbers.js'
 import Popup from './Popup.jsx'
 
@@ -11,23 +11,33 @@ const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death eff
 const tidy = (s) => s.trim().replace(/\s+/g, ' ')
 
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it.
-export default function AddDialog({ end, creature, edition, drafts, onAdd, onClose }) {
+export default function AddDialog({ end, creature, edition, settled, drafts, onAdd, onClose }) {
   const Form = { trait: Trait, Speed, ability: Ability }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
-      <Form end={end} creature={creature} edition={edition} drafts={drafts} onAdd={onAdd} />
+      <Form end={end} creature={creature} edition={edition} settled={settled} drafts={drafts} onAdd={onAdd} />
     </Popup>
   )
 }
 
-const Picks = ({ label, names, onPick }) =>
+const Picks = ({ label, names, disabled, onPick }) =>
   names.length ? (
     <div className="picks" role="group" aria-label={label}>
-      {names.map((name) => <button type="button" key={name} onClick={() => onPick(name)}>{name}</button>)}
+      {names.map((name) => <button type="button" key={name} disabled={disabled} onClick={() => onPick(name)}>{name}</button>)}
     </div>
   ) : null
 
-function Trait({ end, creature, edition, onAdd }) {
+const Alignments = ({ creature, settled, onAdd }) => {
+  const steps = [...NINE, ''].map((to) => [to || 'No alignment', alignmentStep(creature, to)]).filter(([, step]) => step)
+  return <Picks label="Alignment" names={steps.map(([name]) => name)} disabled={!settled} onPick={(name) => onAdd(new Map(steps).get(name))} />
+}
+// Changes a legacy creature's alignment.
+export const AlignmentDialog = ({ creature, settled, onAdd, onClose }) => (
+  <Popup name="Alignment" onClose={onClose}><Alignments creature={creature} settled={settled} onAdd={onAdd} /></Popup>
+)
+
+// Waits until creature is settled, as what it has decides what a new trait replaces.
+function Trait({ end, creature, edition, settled, onAdd }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState({ q: '', rows: [] })
   const [error, setError] = useState(null)
@@ -61,21 +71,22 @@ function Trait({ end, creature, edition, onAdd }) {
         <ul>
           {rows.map((t) => (
             <li key={t.game_id}>
-              <button type="button" onClick={() => pick(t)}>
+              <button type="button" disabled={!settled} onClick={() => pick(t)}>
                 <b>{t.name}</b> <small className="about">{t.about}</small>
               </button>
             </li>
           ))}
           {hasTrait(creature, text) ? <li><p>It already has “{text}”.</p></li> : found.q === text && rows.some((t) => same(t.name)) ? null : (
-            <li><button type="button" onClick={() => pick({ name: own })}>Add “{own}”</button></li>
+            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own })}>Add “{own}”</button></li>
           )}
         </ul>
       ) : (
         <>
           <p className="mute">Size: replaces the one it has</p>
-          <Picks label="Size" names={lacking(SIZES)} onPick={(name) => pick({ name })} />
+          <Picks label="Size" names={lacking(SIZES)} disabled={!settled} onPick={(name) => pick({ name })} />
           <p className="mute">Rarity</p>
-          <Picks label="Rarity" names={lacking(RARITIES)} onPick={(name) => pick({ name })} />
+          <Picks label="Rarity" names={lacking(RARITIES)} disabled={!settled} onPick={(name) => pick({ name })} />
+          {edition === 'legacy' ? <><p className="mute">Alignment: replaces the one it has</p><Alignments creature={creature} settled={settled} onAdd={onAdd} /></> : null}
         </>
       )}
     </div>
@@ -133,7 +144,8 @@ function Defense({ end, onAdd }) {
 const Ability = ({ end, drafts, onAdd }) => <AbilityForm section={end.section} drafts={drafts} button="Add it" onSave={onAdd} />
 
 // step: the one that added it, to change what it says. drafts is a Map that outlives the
-// box, so that closing it before saving loses nothing.
+// box, so that closing it early, or a save that fails, loses nothing. onSave(step, undo):
+// undo brings the draft back.
 export function AbilityForm({ section, step, drafts, button, onSave }) {
   const key = step?.id || section
   const [f, setF] = useState(() => {
@@ -150,12 +162,12 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
   const send = () => {
     if (!name) return
     drafts.delete(key)
-    onSave(abilityStep(section, { ...f, name, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }))
+    onSave(abilityStep(section, { ...f, name, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }), () => drafts.set(key, f))
   }
   return (
     <form {...form(send)}>
       <Field label="Name"><input value={f.name} maxLength={120} onChange={put('name')} /></Field>
-      <fieldset className="actions">
+      <fieldset className="action-types">
         <legend>Actions</legend>
         {['', ...ACTION_TYPES].map((a) => (
           <label key={a}>

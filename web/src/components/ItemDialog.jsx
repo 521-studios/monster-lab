@@ -12,7 +12,7 @@ export default function ItemDialog({ found, step, drafts, onEdit, onRemove, onCl
   const title = name[0].toUpperCase() + name.slice(1)
   return (
     <Popup name={what === 'Strike' ? `${title} Strike` : title} onClose={onClose}>
-      {step ? <AbilityForm section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }) => onEdit(step, params)} /> : null}
+      {step ? <AbilityForm section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }, undo) => onEdit(step, params, undo)} /> : null}
       {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
       <Remove onRemove={onRemove} />
     </Popup>
