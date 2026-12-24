@@ -12,7 +12,7 @@ import { StrikeForm, WeaponSearch } from './Strike.jsx'
 export const Remove = ({ onRemove }) => <button type="button" className="quiet remove" onClick={onRemove}>Remove</button>
 
 // For a borrowed part whose numbers didn't all move to this creature's level.
-export const Checked = ({ onChecked }) => <p>Some of its numbers are as printed for another level. <button type="button" onClick={onChecked}>Numbers checked</button></p>
+export const Checked = ({ onChecked }) => <p>Some of its numbers may not fit its level. <button type="button" onClick={onChecked}>Numbers checked</button></p>
 
 // One thing on the stat block that isn't a number. found is items.js's itemAt. step is the
 // one that added it, if the GM wrote it here, so its words can be changed. onSwap(step) puts

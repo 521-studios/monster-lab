@@ -1,6 +1,6 @@
 // Taking one part of a published creature, the donor, for another: a Strike, an ability, a
 // sense. It's an ordinary add step, with the donor as its from, so the Lab API credits its book.
-import { moveItem } from './engine.js'
+import { TABLES, moveItem } from './engine.js'
 import { ACTIONS, strikeText } from './strikes.js'
 import { itemText, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
@@ -72,10 +72,20 @@ export function partsOf(donor, creature) {
   return [...groups].map(([label, parts]) => ({ label, parts }))
 }
 
+// Whether a damage formula adds over 2 more than the level's High Strike does (GM Core's table). Weapons keep their
+// dice, so a weak one moved far can end at 2d6+26, and no book prints that.
+// ponytail: measured on every published Strike, it marks all that end 6 over any printed one when moved up 9 levels,
+// 3 in 4 moved up 5, and under 2% of ordinary ones; fewer after small moves. v7f8 would fix the damage itself.
+const flatOf = (formula) => Number(/^\d+d\d+\+(\d+)$/.exec(formula)?.[1] ?? 0)
+const tooHigh = (formula, level) => {
+  const { columns, formulas } = TABLES.strike_damage
+  return flatOf(formula) > flatOf(formulas[level + 1]?.[columns.indexOf('high')]) + 2
+}
 const DURATION = /\d (?:rounds?|minutes?|hours?|days?|weeks?|months?|years?)$/ // it doesn't go by level
 const NAMES = [[/bonuses\/\d$/, 'attack', true], [/spell_attack$/, 'attack', true], [/\/dc$/, 'DC'], [/formula$/, 'damage']]
 // A part with its numbers moved from the donor's level to the creature's:
-// { item, about, moved: ["attack +9 → +20"], left: ["2d6 poison in its text"] }.
+// { item, about, moved: ["attack +9 → +20"], left: ["2d6 poison in its text"],
+// high: "2d6+26 damage", or null }.
 export function movePart({ what, path, item, inner, about, name }, from, to) {
   const r = ['Strike', 'spells', 'ability'].includes(what) ? moveItem(path, item, from, to) : { item, moved: [], left: [] }
   const nameOf = (at) => NAMES.find(([re]) => re.test(at))
@@ -89,14 +99,15 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
     const [, label, sign] = nameOf(at) || []
     return !label ? `${text} in its text` : label === 'damage' ? `${text} damage` : `${label} ${shown(Number(text), sign)}`
   })
+  const high = what === 'Strike' && r.moved.find((m) => /formula$/.test(m.path) && tooHigh(m.to, to))
   // The book has no table for these.
   if (from !== to && ['resistance', 'weakness'].includes(what) && inner.value) left.push(`${what} ${name}`)
   const held = HOLDS[item.offensive_action_type]
-  return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)] }
+  return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)], high: high ? `${high.to} damage` : null }
 }
 
 // The step that borrows part. donor is { game_id, version, name }. item is the part's entry
-// with its numbers moved. check: some that go by level were left as printed.
+// with its numbers moved. check: some were left as printed, or came out high.
 export function borrowStep(creature, donor, part, item = part.item, check = false) {
   const { what, path, has, name, inner } = part
   const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item

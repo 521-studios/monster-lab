@@ -90,3 +90,15 @@ test('the mark goes when the part is changed, and comes back if that is undone',
   // Not one the GM wrote, whose form would lose what it can't show.
   assert.equal(writtenBy([step], { what: 'ability', target: '/stat_block/offense/offensive_actions/@s1.stench.0' }), null)
 })
+
+test('a Strike that comes out with more flat damage than its level has is one to check', () => {
+  const high = (weapon, formula, a, b) => {
+    const item = claw(9, formula)
+    item.attack.weapon = weapon
+    return movePart({ what: 'Strike', path: '/stat_block/offense/offensive_actions', name: weapon, about: '', item, inner: item.attack }, a, b).high
+  }
+  assert.equal(high('club', '1d6+4', 1, 10), '2d6+26 damage')
+  assert.equal(high('club', '1d6+2', 1, 2), null)
+  assert.equal(high('club', '1d6+40', 10, 10), null) // nothing moved
+  assert.equal(high('club', '1d6+4', 1, 30), null) // no table there
+})

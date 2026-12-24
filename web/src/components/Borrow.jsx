@@ -113,7 +113,7 @@ function Confirm({ donor, creature, part, from, mixes, settled, onBack, onBorrow
   const { has } = part
   const goes = move.moved.length > 0
   return (
-    <form {...form(() => settled && !has?.same && onBorrow(borrowStep(creature, donor, part, item, !printed && move.left.length > 0)))}>
+    <form {...form(() => settled && !has?.same && onBorrow(borrowStep(creature, donor, part, item, !printed && Boolean(move.left.length || move.high))))}>
       <p>
         <b>{part.name}</b> <button type="button" className="link" autoFocus onClick={onBack}>Choose another part</button>
         {about ? <small className="about">{about}</small> : null}
@@ -121,6 +121,7 @@ function Confirm({ donor, creature, part, from, mixes, settled, onBack, onBorrow
       {has?.same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${part.name}` : part.name}</p> : null}
       {goes ? <p>{printed ? `Numbers as printed for level ${minus(from)}.` : `Moved from level ${minus(from)} to ${minus(to)}: ${move.moved.join(', ')}`}</p> : null}
       {!printed && !has?.same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
+      {!printed && !has?.same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}
       {goes ? <label className="keep"><input type="checkbox" checked={printed} onChange={(e) => setPrinted(e.target.checked)} /> Keep the printed numbers</label> : null}
       {mixes && !has?.same ? <p className="mute">{donor.name} is {EDITIONS[donor.edition]}. Borrowing from it mixes editions, so this creature can't be shared.</p> : null}
       <Send disabled={!settled || has?.same}>Borrow it</Send>
