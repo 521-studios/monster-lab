@@ -142,3 +142,10 @@ test('a place is found again after the items before it change', async () => {
   assert.equal(pathAt(creature, targetAt(ghoul, `${TRAITS}/0`)), null)
   assert.equal(pathAt(creature, `${TRAITS}/-`), `${TRAITS}/-`)
 })
+
+test("a Speed can be set to 0: the floor on penalties isn't for the GM", async () => {
+  const slow = tag({ ...raw, stat_block: { ...raw.stat_block, offense: { speed: { movement: [speedItem('walk', 25)] } } } }, 'base')
+  const target = targetAt(slow, '/stat_block/offense/speed/movement/0/value')
+  const { creature } = await replay(slow, [{ id: 'A', on: true, kind: 'bonus', v: 1, params: { target, amount: -25, on: 'value' } }], null, new Map())
+  assert.equal(creature.stat_block.offense.speed.movement[0].value, 0)
+})
