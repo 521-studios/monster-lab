@@ -252,4 +252,4 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .item-form .about { display: block; margin-top: 4px; }
 .item-form .left { margin: 4px 0 0; padding-left: 20px; }
 .keep { display: flex; gap: 8px; align-items: center; min-height: 32px; }
-@media (pointer: coarse) { .keep { min-height: 44px; } }
+@media (pointer: coarse) { :is(.keep, button.again) { min-height: 44px; } }

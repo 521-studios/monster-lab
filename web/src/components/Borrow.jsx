@@ -83,7 +83,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onD
   return (
     <div className="picker parts">
       <p className="mute">
-        Creature {minus(levelOf(got.entry))}, {EDITIONS[donor.edition]}. <button type="button" className="link" autoFocus onClick={() => onDonor(null)}>Choose another</button>
+        Creature {minus(levelOf(got.entry))}, {EDITIONS[donor.edition]}. <button type="button" className="link again" autoFocus onClick={() => onDonor(null)}>Choose another</button>
       </p>
       {donor.edition === edition ? null : twin ? (
         <p>{twin.name} is also in {EDITIONS[edition]}, like this creature. <button type="button" className="link" onClick={() => onDonor(twin)}>Use that one</button></p>
@@ -116,7 +116,7 @@ function Confirm({ donor, creature, part, from, mixes, settled, onBack, onBorrow
   return (
     <form {...form(() => settled && !same && onBorrow(borrowStep(creature, donor, part, item, printed ? [] : [...move.left, move.high].filter(Boolean))))}>
       <p>
-        <b>{part.name}</b> <button type="button" className="link" autoFocus onClick={onBack}>Choose another part</button>
+        <b>{part.name}</b> <button type="button" className="link again" autoFocus onClick={onBack}>Choose another part</button>
         {about ? <small className="about">{about}</small> : null}
       </p>
       {same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${part.name}` : part.name}</p> : null}

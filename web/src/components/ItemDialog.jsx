@@ -13,7 +13,7 @@ export const Remove = ({ onRemove }) => <button type="button" className="quiet r
 
 // For a borrowed part whose numbers didn't all move to this creature's level.
 // check: the numbers in words, or true from an older step.
-export const Checked = ({ check, onChecked }) => <p>{Array.isArray(check) ? `Check against its level: ${check.join(', ')}.` : 'Some of its numbers may not fit its level.'} <button type="button" onClick={onChecked}>Numbers checked</button></p>
+export const Checked = ({ check, onChecked }) => <div><p>{Array.isArray(check) ? `Check against its level: ${check.join(', ')}.` : 'Some of its numbers may not fit its level.'}</p><button type="button" onClick={onChecked}>Numbers checked</button></div>
 
 // One thing on the stat block that isn't a number. found is items.js's itemAt. step is the
 // one that added it, if the GM wrote it here, so its words can be changed. onSwap(step) puts
