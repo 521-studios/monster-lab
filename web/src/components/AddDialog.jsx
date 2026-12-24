@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
-import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, speedItem, traitItem, traitStep, triggered } from '../items.js'
-import { parse } from '../numbers.js'
+import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
+import { parse, valueAt } from '../numbers.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { AddStrike } from './Strike.jsx'
 import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
 
-const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
 
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it.
@@ -86,8 +85,8 @@ function Trait({ end, creature, edition, settled, onAdd }) {
   )
 }
 
-function Speed({ end, onAdd }) {
-  const [type, setType] = useState('walk')
+function Speed({ end, creature, onAdd }) {
+  const [type, setType] = useState(() => newSpeed(valueAt(creature, end.section)))
   const [other, setOther] = useState('')
   const [feet, setFeet] = useState('25')
   const value = parse(feet)

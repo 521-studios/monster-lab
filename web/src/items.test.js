@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
+import { SPEEDS, newSpeed, abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
 import { parts, pathAt, targetAt, valueAt } from './numbers.js'
 import { marksOn } from './marks.js'
 import { replay, stepLabel } from './replay.js'
@@ -148,4 +148,9 @@ test("a Speed can be set to 0: the floor on penalties isn't for the GM", async (
   const target = targetAt(slow, '/stat_block/offense/speed/movement/0/value')
   const { creature } = await replay(slow, [{ id: 'A', on: true, kind: 'bonus', v: 1, params: { target, amount: -25, on: 'value' } }], null, new Map())
   assert.equal(creature.stat_block.offense.speed.movement[0].value, 0)
+})
+
+test('a new Speed starts as a kind the creature lacks', () => {
+  const has = (...types) => newSpeed(types.map((movement_type) => ({ movement_type })))
+  assert.deepEqual([newSpeed(undefined), has('walk'), has('walk', 'fly', 'climb'), has(undefined, 'teleport'), has(...SPEEDS)], ['walk', 'fly', 'swim', 'fly', 'other'])
 })

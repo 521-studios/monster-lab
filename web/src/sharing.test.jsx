@@ -61,6 +61,15 @@ test('the edition is remastered until chosen, and can always change', () => {
   assert.ok(!draw({}).includes('disabled'))
 })
 
+test('creatures with the same name and level say when they were changed', () => {
+  const at = new Date()
+  const [a, b] = [new Date(at).setHours(0, 5, 0, 0), new Date(2025, 2, 4, 15, 30)].map((d) => new Date(d).toISOString())
+  const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', name: 'New brute', level: 2, updated: a }, { id: 'b', name: 'New brute', level: 2, updated: b }, { id: 'c', name: 'New brute', level: 3, updated: b }]} />)
+  const [today, before, other] = html.replace(/<li/g, '\n<li').replace(/<[^>]+>/g, '').trim().split('\n')
+  assert.match(today, /changed \S*05/)
+  assert.ok(!/20\d\d/.test(today) && before.includes('2025') && !other.includes('changed'))
+})
+
 test('lists each creature with its level, once it has one', () => {
   const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', name: 'Imp', level: -1, share: { on: true } }, { id: 'b', name: 'Blank', level: null }]} />)
   assert.match(html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'"), /^Imp · level −1 · sharedBlank\+New creature$/)

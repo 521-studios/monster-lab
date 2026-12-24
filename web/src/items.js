@@ -95,6 +95,9 @@ export function traitStep(creature, section, trait) {
 export const removeParams = ({ target, what, item }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: itemText(what, item) }) })
 export const hasTrait = (creature, name) => (valueAt(creature, '/stat_block/creature_type/traits') || []).some((t) => t.name.toLowerCase() === name.toLowerCase())
 
+export const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
+// The first kind of Speed that a creature with these lacks, or another kind if it has them all.
+export const newSpeed = (movement) => SPEEDS.find((s) => !(movement || []).some((m) => (m.movement_type || 'walk') === s)) || 'other'
 export const speedItem = (type, value) => part('speed', { name: type === 'walk' ? `${value} feet` : `${type} ${value} feet`, movement_type: type, value })
 export const defenseItem = (what, { name, value, except }) =>
   part(what, { name, ...(what === 'immunity' ? {} : { value }), ...(except ? { modifiers: [part('modifier', { name: except })] } : {}) })
