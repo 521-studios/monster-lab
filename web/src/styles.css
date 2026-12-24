@@ -135,6 +135,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet[aria-busy='true'] { opacity: 0.6; }
 
 .sheet :is(.Monster__edit, .Monster__uma-toggle) { min-height: 0; } /* inline: not our 44px buttons */
+@media (pointer: coarse) { .sheet .Monster__level .Monster__edit::after { inset: 0 -8px; } } /* one digit is narrow to tap */
 .sheet .Monster__edit:focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
 .number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px); margin: 0; inset: auto; padding: 0; overflow: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }

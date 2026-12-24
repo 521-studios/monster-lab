@@ -29,7 +29,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
   const [adding, setAdding] = useState(null) // 'template' or 'skill'
-  const [opened, setEditing] = useState(null) // the path of the number being changed, or { skill: its name or lab_id }: a skill's place can change
+  const [opened, setEditing] = useState(null) // the path of the number being changed, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
   const [error, setError] = useState(null)
@@ -152,7 +152,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const finished = shown && !row?.after
   const level = shown ? levelOf(shown.creature) : undefined
   const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
-  const editing = opened?.skill ? skillPath(block, opened.skill) : opened
+  const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened
+  const levelLabel = `Level ${minus(level)}, change`
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const save = (action) => {
     setSaving((k) => k + 1)
@@ -245,19 +246,20 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                   data={{ ...block, name: creature.name }}
                   patches={patches}
                   editLabel={(path) => {
+                    if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
                     const n = finished && numberAt(block, path)
                     return n ? `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change` : null
                   }}
                   editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
-                  onEdit={(path) => { const skill = skillIdAt(block, path); setEditing(skill ? { skill } : path) }}
-                  editing={editing}
+                  onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : path) }}
+                  editing={opened?.line ? null : editing}
                 />
               </Guard>
             </div>
             {scratch ? <p className="mute">Traits, abilities, spells and more Strikes can't be added yet.</p> : null}
             {number ? (
               <NumberDialog
-                key={number.target}
+                key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
                 number={number}
                 creature={shown.creature}
                 base={start}
@@ -286,7 +288,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         {shown?.creature ? (
           <p className="level-line">
             {Number.isInteger(level) ? (
-              <button type="button" className="level-edit" aria-label={`Level ${minus(level)}, change`} aria-haspopup="dialog" aria-expanded={editing === LEVEL} onClick={() => { setSelected(null); setChosen(want); setEditing(LEVEL) }}>
+              <button type="button" className="level-edit" aria-label={levelLabel} aria-haspopup="dialog" aria-expanded={Boolean(opened?.line)} onClick={() => { setSelected(null); setChosen(want); setEditing({ line: true }) }}>
                 Level {minus(level)}
               </button>
             ) : (
