@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { valueAt } from '../numbers.js'
-import { PRECISION, SENSES, addLanguage, addSense, addTelepathy, changeSense, fieldsOf, knows, languagesFor, senseText, sensesFor, spelled, startOf, visionInstead } from '../senses.js'
+import { PRECISION, SENSES, addLanguage, addSense, addTelepathy, changeSense, fieldsOf, knows, languagesFor, senseText, sensesFor, spelled, startOf, unitOf, visionInstead } from '../senses.js'
 import { Field, Picks, Send, form, tidy } from './form.jsx'
 
-// As typed: a number of feet, null for none, or undefined if it can't be used.
+// As typed: a number, null for none, or undefined if it can't be used.
 const readFeet = (text) => (text.trim() === '' ? null : /^\d{1,4}$/.test(text.trim()) && +text > 0 ? +text : undefined)
 
-const Range = ({ value, onChange }) => <Field label="Range in feet" hint="optional"><input type="number" min="0" max="9999" step="5" value={value} onChange={(e) => onChange(e.target.value)} /></Field>
+const Range = ({ unit = 'feet', value, onChange }) => <Field label={`Range in ${unit}`} hint="optional"><input type="number" min="0" max="9999" step={unit === 'feet' ? 5 : 1} value={value} onChange={(e) => onChange(e.target.value)} /></Field>
 const Precision = ({ value, onChange }) => (
   <Field label="Precision">
     <select value={value} onChange={(e) => onChange(e.target.value)}>
@@ -45,7 +45,7 @@ export function SenseForm({ found, settled, onSave }) {
   const step = range === undefined ? null : changeSense(found.target, found.item, { ...f, range })
   return (
     <form {...form(() => settled && step && onSave(step))}>
-      <Range value={f.range} onChange={(range) => setF({ ...f, range })} />
+      <Range unit={unitOf(found.item)} value={f.range} onChange={(range) => setF({ ...f, range })} />
       {found.what === 'sense' ? <Precision value={f.precision} onChange={(precision) => setF({ ...f, precision })} /> : null}
       <Send disabled={!settled || !step}>Save</Send>
     </form>

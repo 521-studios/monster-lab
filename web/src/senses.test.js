@@ -43,6 +43,18 @@ test("a sense's range and precision change in one step that keeps the rest of it
   assert.equal(stepLabel({ kind: 'remove', params: removeParams(found) }), 'Removed scent (imprecise, blood only) 30 feet')
 })
 
+test('what is not changed stays as printed, and miles stay miles', () => {
+  const note = (name) => ({ name })
+  const change = (item, fields) => { const s = changeSense('/x', { name: 'scent', ...item }, fields); return [senseText(s.params.value), stepLabel(s)] }
+  const mile = { modifiers: [note('imprecise')], range: { range: 1, text: '1 mile', unit: 'miles' } }
+  assert.deepEqual(change(mile, { range: 1, precision: 'vague' }), ['scent (vague) 1 mile', 'Scent imprecise → vague'])
+  assert.deepEqual(change(mile, { range: 2, precision: 'imprecise' }), ['scent (imprecise) 2 miles', 'Scent 1 → 2 miles'])
+  assert.equal(change({ modifiers: [note('imprecise')], range: { range: 300, text: '300 ft.', unit: 'ft.' } }, { range: 300, precision: '' })[0], 'scent 300 ft.')
+  assert.equal(change({ modifiers: [note('1 mile'), note('imprecise')] }, { range: 1, precision: 'vague' })[0], 'scent (1 mile, vague)')
+  assert.equal(change({ modifiers: [note('1 mile'), note('imprecise')] }, { range: 3, precision: 'imprecise' })[0], 'scent (imprecise) 3 miles')
+  assert.deepEqual(['vague', ''].map((precision) => change({ modifiers: [note('imprecise; within its bound home')] }, { range: null, precision })[0]), ['scent (vague; within its bound home)', 'scent (within its bound home)'])
+})
+
 test('a creature without languages can learn one, and telepathy', async () => {
   assert.equal(endAt(creature, `${LANGUAGES}/-`).label, 'Add a language')
   const { creature: c, rows } = await run(raw(), addTelepathy(100), addLanguage('Empyrean'))

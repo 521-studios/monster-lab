@@ -22,11 +22,18 @@ export const sameItem = (entry, item) => [entry.name, linkOf(entry)?.name].some(
 // The armor or shield a creature has: { entry: on its gear, link: to the published one }[].
 export const wornBy = (creature) => (valueAt(creature, GEAR) || []).filter((e) => e.lab_id && slotOf(e)).map((entry) => ({ entry, slot: slotOf(entry), link: linkOf(entry) }))
 
-// The place of the Strike a creature makes with a weapon on its gear, or null.
+// The place of the Strike a creature makes with a weapon on its gear, or null: the longest
+// name that the entry holds ("+1 hand crossbow"), or one that holds the weapon's own
+// ("holy warhammer"). Either can be plural.
 export function strikeWith(creature, entry) {
-  if (slotOf(entry) || !entry.links?.some((l) => l['game-obj'] === 'Weapons')) return null
-  const i = (valueAt(creature, ACTIONS) || []).findIndex(({ attack }) => attack?.weapon && words(entry.name).includes(words(attack.weapon)))
-  return i < 0 ? null : `${ACTIONS}/${i}`
+  const link = !slotOf(entry) && entry.links?.findLast((l) => l['game-obj'] === 'Weapons')
+  if (!link) return null
+  const one = (s) => words(s).replace(/s\b/g, '')
+  const [gear, own] = [one(entry.name), one(link.name || entry.name)]
+  const fit = (weapon) => (gear.includes(weapon) ? weapon.length + 100 : weapon.includes(own) ? 1 : 0)
+  const fits = (valueAt(creature, ACTIONS) || []).map(({ attack }) => (attack?.weapon ? fit(one(attack.weapon)) : 0))
+  const best = Math.max(0, ...fits)
+  return best ? `${ACTIONS}/${fits.indexOf(best)}` : null
 }
 
 const ref = ({ game_id, version, name }) => ({ game_id, version, name })

@@ -2,7 +2,7 @@
 // items, Speeds, defenses,
 // abilities. The display library names one by its position, and a list's end by "/-"; a
 // step names a list or an item by lab_id.
-import { targetAt, valueAt } from './numbers.js'
+import { part, targetAt, valueAt } from './numbers.js'
 import { LANGUAGES, SENSES, TELEPATHY, senseText } from './senses.js'
 import { ownStrike } from './strikes.js'
 
@@ -61,7 +61,7 @@ export const addedText = ({ section, item }) => {
   return what ? itemText(what, item) : item.name || 'an item'
 }
 
-export const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' })
+export { part }
 
 export const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']
 export const RARITIES = ['Uncommon', 'Rare', 'Unique']

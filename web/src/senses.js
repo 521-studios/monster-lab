@@ -1,7 +1,6 @@
 // Special senses, languages and telepathy: what each is stored as, how it reads, and the
 // steps that add or change one.
-import { part } from './items.js'
-import { valueAt } from './numbers.js'
+import { part, valueAt } from './numbers.js'
 
 export const SENSES = '/stat_block/senses/special_senses'
 export const LANGUAGES = '/stat_block/statistics/languages/languages'
@@ -21,16 +20,40 @@ export const sensesFor = (creature, text) => Object.keys(COMMON).filter((n) => !
 const VISION = ['low-light vision', 'darkvision', 'greater darkvision']
 export const visionInstead = (creature, name) => (VISION.includes(lower(name)) && (valueAt(creature, SENSES) || []).find((s) => VISION.includes(lower(s.name)) && !same(s.name, name))) || null
 
-const feet = (n) => part('range', { range: n, text: `${n} feet`, unit: 'feet' })
-const precisionOf = (item) => item.modifiers?.find((m) => PRECISION.includes(lower(m.name)))
-export const fieldsOf = (item) => ({ range: item.range?.range === undefined ? '' : String(item.range.range), precision: precisionOf(item)?.name.toLowerCase() || '' })
+// The range, which a few senses have among their notes, as "(1 mile, imprecise)"; and the
+// precision, which may start a longer note: "imprecise; within its bound home".
+const NOTED = /^(\d+) (feet|miles?)$/
+const PRECISE = new RegExp(`^(?:${PRECISION.join('|')})\\b`, 'i')
+const rangeOf = ({ range, modifiers = [] }) => {
+  const [, n, unit] = (!range && modifiers.map((m) => NOTED.exec(m.name)).find(Boolean)) || []
+  return n ? { range: +n, unit } : range
+}
+export const unitOf = (item) => (/^mile/.test(rangeOf(item)?.unit) ? 'miles' : 'feet')
+const precisionOf = ({ modifiers = [] }) => modifiers.map((m) => PRECISE.exec(m.name)?.[0].toLowerCase()).find(Boolean) || ''
+export const fieldsOf = (item) => ({ range: String(rangeOf(item)?.range ?? ''), precision: precisionOf(item) })
+const distance = (n, unit) => `${n} ${unit === 'miles' && +n === 1 ? 'mile' : unit}`
 
-// item with another range (a number or null) and precision ('' for none); the rest stays.
-function withFields({ lab_id, range: _, modifiers = [], ...item }, { range, precision }) {
-  const was = precisionOf({ modifiers })
-  const now = was && same(was.name, precision) ? was : precision && part('modifier', { name: precision })
-  const mods = [...(now ? [now] : []), ...modifiers.filter((m) => m !== was)]
-  return { ...item, ...(mods.length ? { modifiers: mods } : {}), ...(range === null ? {} : { range: feet(range) }) }
+// item with another range (a number or null) and precision ('' for none). What isn't
+// changed stays just as it was printed.
+function withFields({ lab_id, ...item }, { range, precision }) {
+  const was = fieldsOf(item)
+  const out = { ...item }
+  let notes = item.modifiers || []
+  if (precision !== was.precision) {
+    const i = notes.findIndex((m) => PRECISE.test(m.name))
+    const rest = i < 0 ? '' : notes[i].name.replace(PRECISE, '')
+    const name = precision ? precision + rest : rest.replace(/^\W+/, '')
+    const note = name && part('modifier', { name })
+    notes = i < 0 ? [note, ...notes] : notes.flatMap((m, k) => (k !== i ? [m] : note ? [note] : []))
+  }
+  if (String(range ?? '') !== was.range) {
+    const unit = unitOf(item)
+    notes = notes.filter((m) => !NOTED.test(m.name))
+    delete out.range
+    if (range !== null) out.range = part('range', { range, text: distance(range, unit), unit })
+  }
+  delete out.modifiers
+  return { ...out, ...(notes.length ? { modifiers: notes } : {}) }
 }
 const sense = (name, fields) => withFields(part('ability', { name, ability_type: 'special_sense' }), fields)
 export const telepathy = (range) => withFields(part('ability', { name: 'telepathy', ability_type: 'communication' }), { range, precision: '' })
@@ -46,10 +69,11 @@ export const addSense = (name, fields, old) =>
 // The step that changes a sense's or telepathy's range and precision, or null if they're as they were.
 export function changeSense(target, item, fields) {
   const was = fieldsOf(item)
+  const unit = unitOf(item)
   const now = { range: fields.range === null ? '' : String(fields.range), precision: fields.precision }
   const moved = [
     was.precision !== now.precision && `${was.precision || 'no precision'} → ${now.precision || 'no precision'}`,
-    was.range !== now.range && (was.range && now.range ? `${was.range} → ${now.range} feet` : `${was.range ? `${was.range} feet` : 'no range'} → ${now.range ? `${now.range} feet` : 'no range'}`),
+    was.range !== now.range && (was.range && now.range ? `${was.range} → ${distance(now.range, unit)}` : `${was.range ? distance(was.range, unit) : 'no range'} → ${now.range ? distance(now.range, unit) : 'no range'}`),
   ].filter(Boolean)
   if (!moved.length) return null
   return { kind: 'set', params: { target, text: `${item.name[0].toUpperCase()}${item.name.slice(1)} ${moved.join(', ')}`, value: withFields(item, fields) } }

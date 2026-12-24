@@ -56,6 +56,8 @@ test('everything on the Items line can be opened, and a weapon leads to its Stri
   assert.equal(endAt(c, '/stat_block/gear/-').label, 'Add an item')
   const armed = { stat_block: { gear: [link('+1 striking longsword', 1, 'Weapons'), link('dagger', 2, 'Weapons'), { name: 'rope' }], offense: { offensive_actions: [{ name: 'Leap' }, { attack: { weapon: 'longsword' } }] } } }
   assert.deepEqual(armed.stat_block.gear.map((g) => strikeWith(armed, g)), ['/stat_block/offense/offensive_actions/1', null, null])
+  const at = (strikes, name, weapon) => strikeWith({ stat_block: { offense: { offensive_actions: strikes.map((w) => ({ attack: { weapon: w } })) } } }, { ...link(weapon, 1, 'Weapons'), name })?.at(-1)
+  assert.deepEqual([at(['crossbow', 'hand crossbow'], '+1 hand crossbow', 'hand crossbow'), at(['fist', 'holy warhammer'], 'warhammer', 'warhammer'), at(['javelin'], 'javelins (5)', 'javelins'), at(['fist'], 'dagger', 'dagger')], ['1', '1', '0', undefined])
   assert.equal(stepLabel(plainItem('silver key')), 'Added silver key')
 })
 
