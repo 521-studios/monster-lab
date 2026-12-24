@@ -18,8 +18,8 @@ import (
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
-// version is part of every key. Raise it when a replay would come out
-// differently, and stored results are worked out again as they're read.
+// version is part of every key, as is engine.Sum. Raise it when a change here, not in
+// the engine, makes a replay come out differently: stored results are worked out again as they're read.
 const version = 11
 
 const maxCached = 200 // states, up to about 270 KB each
@@ -57,7 +57,7 @@ func New(rules *Rules) *Replayer {
 // Key identifies a creature's base and steps. A stored result is current when it
 // has the creature's key.
 func Key(c *lab.Creature) string {
-	b, _ := json.Marshal([]any{version, c.Base, c.Steps}) // can't fail: params were checked on the way in
+	b, _ := json.Marshal([]any{version, engine.Sum, c.Base, c.Steps}) // can't fail: params were checked on the way in
 	return hash(string(b))
 }
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
@@ -27,5 +28,15 @@ func TestEngineErrors(t *testing.T) {
 	}
 	if why(errors.New("502")) != down {
 		t.Error("a rules service error isn't called one")
+	}
+}
+
+func TestKeyFollowsTheEngine(t *testing.T) {
+	c := &lab.Creature{}
+	was, sum := Key(c), engine.Sum
+	defer func() { engine.Sum = sum }()
+	engine.Sum = "another engine"
+	if Key(c) == was {
+		t.Error("a result from another engine.js would still count as current")
 	}
 }
