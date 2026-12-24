@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { borrowStep, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
+import { borrowStep, hasSame, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
 import { writtenBy } from './items.js'
 
 const claw = (bonus, formula, more = []) => ({ name: 'Melee', type: 'stat_block_section', subtype: 'offensive_action', offensive_action_type: 'attack', attack: { type: 'stat_block_section', subtype: 'attack', name: 'Melee', attack_type: 'melee', weapon: 'claw', bonus: { bonuses: [bonus, bonus - 4, bonus - 8] }, damage: [{ formula, damage_type: 'slashing' }, ...more], traits: [{ name: 'agile' }] } })
@@ -42,8 +42,8 @@ test('a Strike moves to the level, takes the place of the one with its name, and
   const m = movePart(part('claw'), 2, 10)
   assert.match(m.moved.join(), /^attack \+9 → \+\d\d,damage 1d6\+4 → \d+d\d+/)
   assert.deepEqual(m.left, ['1d4 bleed'])
-  const step = borrowStep(creature, donor, part('claw'), m.item, m.left.length > 0)
-  assert.deepEqual([step.params.text, step.params.from, step.params.check], ['Borrowed claw from Xulgath', donor, true])
+  const step = borrowStep(creature, donor, part('claw'), m.item, m.left)
+  assert.deepEqual([step.params.text, step.params.from, step.params.check], ['Borrowed claw from Xulgath', donor, ['1d4 bleed']])
   const r = run(step)
   assert.equal(r.status, 'applied')
   const all = r.creature.stat_block.offense.offensive_actions
@@ -79,7 +79,7 @@ test("a trait leaves its rules text behind, and keeps no mark", () => {
 })
 
 test('the mark goes when the part is changed, and comes back if that is undone', () => {
-  const step = { id: 's1', on: true, ...borrowStep(creature, donor, part('Stench'), undefined, true) }
+  const step = { id: 's1', on: true, ...borrowStep(creature, donor, part('Stench'), undefined, ['2d6 poison in its text']) }
   const edit = { id: 's2', on: true, kind: 'set', params: { target: '/stat_block/offense/offensive_actions/@s1.stench.0/ability/text', value: 'x' } }
   const other = { ...edit, params: { target: '/stat_block/offense/offensive_actions/@s11.claw.0/attack' } }
   assert.equal(toCheck([step], step), true)
@@ -103,4 +103,19 @@ test('a Strike that comes out with more flat damage than its level has is one to
   assert.equal(high('club', '1d6+2', 1, 2), null)
   assert.equal(high('club', '1d6+40', 10, 10), null) // nothing moved
   assert.equal(high('club', '1d6+4', 1, 30), null) // no table there
+})
+
+test('a part borrowed again is one it already has, unless anything about it differs', () => {
+  for (const name of ['claw', 'Stench']) {
+    const { item } = movePart(part(name), 2, 10)
+    assert.equal(hasSame(part(name), item), false)
+    const again = partsOf(from, run(borrowStep(creature, donor, part(name), item)).creature).flatMap((g) => g.parts).find((p) => p.name === name)
+    assert.equal(hasSame(again, item), true)
+    assert.equal(hasSame(again, again.item), name === 'Stench') // the printed claw is another one
+  }
+  const { item } = movePart(part('claw'), 2, 10)
+  const again = partsOf(from, run(borrowStep(creature, donor, part('claw'), item)).creature).flatMap((g) => g.parts).find((p) => p.name === 'claw')
+  const knocks = structuredClone(item)
+  knocks.attack.damage.push({ effect: 'knockdown' })
+  assert.equal(hasSame(again, knocks), false)
 })

@@ -1,6 +1,6 @@
 // Taking one part of a published creature, the donor, for another: a Strike, an ability, a
 // sense. It's an ordinary add step, with the donor as its from, so the Lab API credits its book.
-import { TABLES, moveItem } from './engine.js'
+import { TABLES, diff, moveItem, untagItems } from './engine.js'
 import { ACTIONS, strikeText } from './strikes.js'
 import { itemText, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
@@ -42,15 +42,20 @@ const keyOf = (what, item) => (same[what] || ((x) => lower(x.name)))(item)
 
 const abilitiesOf = (creature) => [...ABILITIES.flatMap((p) => list(creature, p)), ...list(creature, ACTIONS).filter((a) => a.ability).map((a) => ({ ...a.ability, lab_id: a.lab_id }))]
 
-// What the creature has under the same name: { lab_id, name, about, same: it's no different }, or null.
+// What the creature has under the same name: { lab_id, about, inner, same: it's no different }, or null.
 function rival(creature, part) {
   const { what, inner, path } = part
   const all = what === 'ability' ? abilitiesOf(creature) : list(creature, path).map((x) => ({ ...(what === 'Strike' ? x.attack : what === 'spells' ? x.spells : x), lab_id: x.lab_id }))
   const old = all.find((x) => x.name && keyOf(what, x) === keyOf(what, inner))
   if (!old) return null
   const about = what === 'Strike' ? HOLDS.attack({ attack: old }).about : what === 'spells' ? spellsText(old) : what === 'ability' ? '' : words(what, old)
-  return { lab_id: old.lab_id, about, same: !['Strike', 'spells', 'ability'].includes(what) && lower(about) === lower(part.about || part.name) }
+  return { lab_id: old.lab_id, about, inner: old, same: !['Strike', 'spells', 'ability'].includes(what) && lower(about) === lower(part.about || part.name) }
 }
+
+// Whether the creature already has just this: item is the part's entry, its numbers moved or not. A Strike's
+// words leave out what else it does (knockdown), so the whole of it is compared.
+export const hasSame = ({ what, has }, item) =>
+  Boolean(has && (has.same || (['Strike', 'spells', 'ability'].includes(what) && !diff(untagItems(has.inner), untagItems(item[item.offensive_action_type] || item)).length)))
 
 // The donor's parts in stat block order: [{ label, parts: [{ what, path: its list, name, about,
 // item: the list's entry, inner: what that holds, has }] }]. A creature has one size, one
@@ -107,8 +112,8 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
 }
 
 // The step that borrows part. donor is { game_id, version, name }. item is the part's entry
-// with its numbers moved. check: some were left as printed, or came out high.
-export function borrowStep(creature, donor, part, item = part.item, check = false) {
+// with its numbers moved. check: the ones left as printed or that came out high, in words.
+export function borrowStep(creature, donor, part, item = part.item, check = []) {
   const { what, path, has, name, inner } = part
   const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
   const said = ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${name}`
@@ -120,12 +125,12 @@ export function borrowStep(creature, donor, part, item = part.item, check = fals
       text: `Borrowed ${said} from ${donor.name}`,
       from: { game_id: donor.game_id, version: donor.version, name: donor.name },
       ...(has ? { replaces: has.lab_id } : {}),
-      ...(check ? { check: true } : {}),
+      ...(check.length ? { check } : {}),
     },
   }
 }
 
-// Whether step borrowed a part whose numbers are still to be looked at. A later change to the part settles it.
+// Whether step borrowed a part whose numbers are still to be looked at. An older step's check is only true. A later change to the part settles it.
 export const toCheck = (steps, step) =>
   Boolean(step?.on && step.params.check) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && (s.params.target ?? s.params.section)?.includes(`/@${step.id}.`))
 // The step that borrowed the item at target, if so.
