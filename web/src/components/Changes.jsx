@@ -1,4 +1,5 @@
 import { creatureLevel } from '@521studios/pfsrd2-display'
+import { toCheck } from '../borrow.js'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
 import { parseFormula, shown, targetOf, valueAt } from '../numbers.js'
@@ -16,7 +17,7 @@ function refused(step, error) {
 }
 
 // What a step did, in a word or two for its row.
-function effect(step, row) {
+function effect(step, row, steps) {
   if (!step.on) return 'off'
   if (!row) return '…'
   if (row.error) return row.refused ? NEEDS : 'not applied'
@@ -27,6 +28,7 @@ function effect(step, row) {
     const [was, now] = [row.before, row.after].map((c) => numberOf(c, step.params.skill))
     return was === undefined ? shown(now, true) : was === now ? '' : `${shown(was, true)} → ${shown(now, true)}`
   }
+  if (step.kind === 'add' && toCheck(steps, step)) return 'check its numbers'
   if (['add', 'equip', 'unequip', 'remove'].includes(step.kind)) return ''
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
@@ -63,7 +65,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
       </p>
       <ol reversed>
         {steps
-          .map((s, i) => [s, i, effect(s, rows?.[i])])
+          .map((s, i) => [s, i, effect(s, rows?.[i], steps)])
           .map(([s, i, did]) => (
             <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error || rows?.[i]?.waiting ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
               {s.kind === 'roadmap' ? <span /> : (

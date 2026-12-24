@@ -6,7 +6,7 @@ import { nth } from '../choices.js'
 import { EDITIONS } from '../roadmaps.js'
 import { parse } from '../numbers.js'
 import { KINDS, TRADITIONS, addEntry, addSpell, changeFocus, changeOften, changeSlots, entryAt, fixedRank, kindOf, oftenChoices, oftenName, oftenOf, ranksWith, slotsOf, spellAt, spellNote, startNumbers } from '../spells.js'
-import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
+import { Editions, Field, OtherEdition, Send, form, tidy, useBoth } from './form.jsx'
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const Often = ({ choices, value, onChange, ...more }) => (
@@ -72,21 +72,13 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
   const [from, setFrom] = useState(edition)
   const [chosen, setChosen] = useState(null)
   const text = tidy(q)
-  const { found, error } = useSearch('spells', text, from)
-  const named = (s) => s.name.toLowerCase().includes(text.toLowerCase())
-  // With nothing of that name in the edition it's looking in, it looks in the other one too.
-  const miss = Boolean(text) && found.q === text && !found.rows.some(named)
-  const elsewhere = Object.keys(EDITIONS).find((k) => k !== from)
-  const other = useSearch('spells', miss ? text : '', elsewhere)
-  const looked = other.found.q === text
+  const { rows, others, elsewhere, looked, error } = useBoth('spells', text, from)
   const pick = (spell) => {
     const rank = fixedRank(creature, entry, spell)
     if (rank !== null && (spell.cantrip || !oftenChoices(kind).length)) return onAdd(addSpell(end.section, entry, spell, { level: rank }))
     setChosen({ ...spell, own: rank ?? spell.level ?? '', fixed: rank !== null })
   }
   if (chosen) return <SpellDetails {...{ end, entry, kind, chosen, settled, onAdd }} onBack={() => setChosen(null)} />
-  const rows = text ? found.rows : []
-  const others = miss && looked ? other.found.rows.filter(named) : []
   const same = [...rows, ...others].some((s) => s.name.toLowerCase() === text.toLowerCase())
   const row = (s, badge) => {
     const has = ranksWith(entry, s.name)
@@ -109,7 +101,7 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
           {rows.map((s) => row(s, <OtherEdition own={edition} value={from} />))}
           {others.length ? <li className="mute">In {EDITIONS[elsewhere]}</li> : null}
           {others.map((s) => row(s))}
-          {(error || (found.q === text && (!miss || looked || other.error))) && !same ? (
+          {(error || looked) && !same ? (
             <li><button type="button" disabled={!settled} onClick={() => pick({ name: text })}>Add “{text}”<small className="about mute">{kind === 'ritual' ? 'rituals have no published entries yet' : 'by name only, with no rules'}</small></button></li>
           ) : null}
         </ul>

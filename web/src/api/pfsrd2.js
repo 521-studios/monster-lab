@@ -82,6 +82,14 @@ export const pfsrd2 = {
 
   templates: (edition) => listTemplates({ get, edition }),
 
+  // The first creatures that match q in one edition, nearest names first.
+  async creatures(q, edition) {
+    const all = await Promise.all(['monsters', 'npcs'].map(async (type) => (await get(`/search?${new URLSearchParams({ type, q, edition, limit: '50' })}`)).results || []))
+    const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
+    return all.flat().sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
+      .map(({ game_id, name, level, source, current_schema_version: version }) => ({ game_id, name, level, source, version, edition }))
+  },
+
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
   async startingPoints(q) {
     const find = async (params) => {

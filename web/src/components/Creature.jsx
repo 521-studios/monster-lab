@@ -12,11 +12,13 @@ import { EDITIONS, editionOf } from '../roadmaps.js'
 import { GEAR, takeOff } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
+import { uncheckedAt } from '../borrow.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
+import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
-import ItemDialog, { Remove } from './ItemDialog.jsx'
+import ItemDialog, { Checked, Remove } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
@@ -34,7 +36,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
-  const [adding, setAdding] = useState(null) // 'template' or 'skill'
+  const [adding, setAdding] = useState(null) // 'template', 'skill' or 'borrow'
   const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
@@ -184,6 +186,8 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const end = finished && !number && editing ? endAt(block, editing) : null
   const found = finished && editing ? itemAt(block, editing) : null
   const save = history.run
+  const unchecked = found && uncheckedAt(creature.steps, found.target)
+  const checked = unchecked ? () => { closed(); next.current = { list: found.list, i: valueAt(block, found.list).indexOf(found.entry) }; save(act.edit(unchecked, ({ check, ...rest }) => rest)) } : null
   const change = (n, from, to) => {
     if (n.target === LEVEL && road) return save(act.edit(road, (p) => ({ ...p, level: p.level + to - from })))
     if (n.target === LEVEL) {
@@ -333,6 +337,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                     return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
                   }}
                   editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
+                  editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
                   onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
                   editing={opened?.line ? null : editing}
                 />
@@ -354,6 +359,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
                 {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
+                {checked ? <Checked onChecked={checked} /> : null}
                 {found ? <Remove onRemove={() => remove()} /> : null}
               </NumberDialog>
             ) : finished && editing === ALIGNMENT ? (
@@ -377,6 +383,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onStrike={(path) => goTo(path)}
                 onSlots={slots}
                 path={editing}
+                onChecked={checked}
                 onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
               />
@@ -416,6 +423,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               Add a {kind}
             </button>
           ))}
+          <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
         </div>
         {adding === 'skill' && shown?.creature ? (
           <SkillPicker
@@ -426,6 +434,19 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               setSelected(null)
               setEditing({ skill: params.skill }) // its box opens once it's there
               save(act.add({ kind: 'training', params }))
+            }}
+          />
+        ) : null}
+        {adding === 'borrow' && finished && block ? (
+          <Borrow
+            creature={block}
+            edition={edition}
+            toSharing={toSharing}
+            settled={settled}
+            onClose={() => setAdding(null)}
+            onBorrow={(step) => {
+              flushSync(() => setAdding(null))
+              add(step)
             }}
           />
         ) : null}

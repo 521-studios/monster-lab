@@ -1,0 +1,119 @@
+// Taking one part of a published creature, the donor, for another: a Strike, an ability, a
+// sense. It's an ordinary add step, with the donor as its from, so the Lab API credits its book.
+import { moveItem } from './engine.js'
+import { ACTIONS, strikeText } from './strikes.js'
+import { itemText, traitItem } from './items.js'
+import { LANGUAGES, SENSES, senseText } from './senses.js'
+import { shown, targetAt, valueAt } from './numbers.js'
+
+const HP = '/stat_block/defense/hitpoints/0'
+const ABILITIES = ['/stat_block/interaction_abilities', '/stat_block/defense/automatic_abilities', '/stat_block/defense/reactive_abilities']
+const lower = (s) => (s || '').toLowerCase()
+const list = (creature, path) => valueAt(creature, path) || []
+const cut = (s, n = 140) => (s.length > n ? `${s.slice(0, n).replace(/\s+\S*$/, '')}…` : s)
+const plain = (s) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_]{1,2}/g, '').replace(/\s+/g, ' ').trim()
+
+const abilityText = (a) => cut(plain([a.trigger, a.effect, a.text].filter(Boolean).join(' ')))
+const spellsText = (s) => [[s.saving_throw?.dc && `DC ${s.saving_throw.dc}`, s.spell_attack && `attack ${shown(s.spell_attack, true)}`].filter(Boolean).join(', '), cut((s.spell_list || []).flatMap((l) => l.spells.map((x) => x.name)).join(', '))].filter(Boolean).join('; ')
+
+// The part an entry of a list holds: { what, name, about, inner }.
+const HOLDS = {
+  attack: (e) => ({ what: 'Strike', name: e.attack.weapon || e.attack.name, about: e.attack.bonus?.bonuses && e.attack.damage ? strikeText(e.attack) : e.attack.text || '', inner: e.attack }),
+  spells: (e) => ({ what: 'spells', name: e.spells.name, about: spellsText(e.spells), inner: e.spells }),
+  ability: (e) => ({ what: 'ability', name: e.ability.name, about: abilityText(e.ability), inner: e.ability }),
+}
+
+const LISTS = [
+  ['Traits', '/stat_block/creature_type/traits', 'trait'],
+  ['Senses', SENSES, 'sense'],
+  ['Languages', LANGUAGES, 'language'],
+  ['Abilities', ABILITIES[0], 'ability'],
+  ['Immunities', `${HP}/immunities`, 'immunity'],
+  ['Resistances', `${HP}/resistances`, 'resistance'],
+  ['Weaknesses', `${HP}/weaknesses`, 'weakness'],
+  ['Defensive abilities', ABILITIES[1], 'ability'],
+  ['Defensive abilities', ABILITIES[2], 'ability'],
+  ['Speeds', '/stat_block/offense/speed/movement', 'Speed'],
+]
+const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value].filter((x) => x !== undefined).join(' '))
+// What two parts must share to be the same one at another strength.
+const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}` }
+const keyOf = (what, item) => (same[what] || ((x) => lower(x.name)))(item)
+
+const abilitiesOf = (creature) => [...ABILITIES.flatMap((p) => list(creature, p)), ...list(creature, ACTIONS).filter((a) => a.ability).map((a) => ({ ...a.ability, lab_id: a.lab_id }))]
+
+// What the creature has under the same name: { lab_id, name, about, same: it's no different }, or null.
+function rival(creature, part) {
+  const { what, inner, path } = part
+  const all = what === 'ability' ? abilitiesOf(creature) : list(creature, path).map((x) => ({ ...(what === 'Strike' ? x.attack : what === 'spells' ? x.spells : x), lab_id: x.lab_id }))
+  const old = all.find((x) => x.name && keyOf(what, x) === keyOf(what, inner))
+  if (!old) return null
+  const about = what === 'Strike' ? HOLDS.attack({ attack: old }).about : what === 'spells' ? spellsText(old) : what === 'ability' ? '' : words(what, old)
+  return { lab_id: old.lab_id, about, same: !['Strike', 'spells', 'ability'].includes(what) && lower(about) === lower(part.about || part.name) }
+}
+
+// The donor's parts in stat block order: [{ label, parts: [{ what, path: its list, name, about,
+// item: the list's entry, inner: what that holds, has }] }]. A creature has one size, one
+// rarity and one alignment, so those aren't offered.
+export function partsOf(donor, creature) {
+  const groups = new Map()
+  const put = (label, part) => groups.set(label, [...(groups.get(label) || []), { ...part, has: rival(creature, part) }])
+  for (const [label, path, what] of LISTS) {
+    for (const item of list(donor, path)) {
+      if (!item.name || (what === 'trait' && (traitItem(item).classes || item.classes?.some((c) => ['size', 'alignment', 'uncommon', 'rare', 'unique'].includes(c))))) continue
+      const text = what === 'ability' ? abilityText(item) : words(what, item)
+      put(label, { what, path, name: what === 'ability' ? item.name : text, about: what === 'ability' ? text : '', item, inner: item })
+    }
+  }
+  for (const item of list(donor, ACTIONS)) {
+    const held = HOLDS[item.offensive_action_type]
+    if (held && item[item.offensive_action_type]) put({ attack: 'Strikes', spells: 'Spells', ability: 'Offensive abilities' }[item.offensive_action_type], { path: ACTIONS, item, ...held(item) })
+  }
+  return [...groups].map(([label, parts]) => ({ label, parts }))
+}
+
+const NAMES = [[/bonuses\/\d$/, 'attack', true], [/spell_attack$/, 'attack', true], [/\/dc$/, 'DC'], [/formula$/, 'damage']]
+// A part with its numbers moved from the donor's level to the creature's:
+// { item, about, moved: ["attack +9 → +20"], left: ["2d6 poison in its text"] }.
+export function movePart({ what, path, item, inner, about, name }, from, to) {
+  const r = ['Strike', 'spells', 'ability'].includes(what) ? moveItem(path, item, from, to) : { item, moved: [], left: [] }
+  const nameOf = (at) => NAMES.find(([re]) => re.test(at))
+  const later = ({ path: at }) => !/bonuses\/[1-9]/.test(at) // the later attacks follow the first
+  const moved = r.moved.filter(later).flatMap(({ path: at, from: was, to: now }) => {
+    const [, label, sign] = nameOf(at) || []
+    return label ? [`${label} ${shown(was, sign)} → ${shown(now, sign)}`] : []
+  })
+  const left = r.left.filter(later).map(({ path: at, text }) => {
+    const [, label, sign] = nameOf(at) || []
+    return !label ? `${text} in its text` : label === 'damage' ? `${text} damage` : `${label} ${shown(Number(text), sign)}`
+  })
+  // The book has no table for these.
+  if (from !== to && ['resistance', 'weakness'].includes(what) && inner.value) left.push(`${what} ${name}`)
+  const held = HOLDS[item.offensive_action_type]
+  return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)] }
+}
+
+// The step that borrows part. donor is { game_id, version, name }. item is the part's entry
+// with its numbers moved. check: some that go by level were left as printed.
+export function borrowStep(creature, donor, part, item = part.item, check = false) {
+  const { what, path, has, name, inner } = part
+  const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
+  const said = ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : itemText(what, inner)
+  return {
+    kind: 'add',
+    params: {
+      section: targetAt(creature, path),
+      item: put,
+      text: `Borrowed ${said} from ${donor.name}`,
+      from: { game_id: donor.game_id, version: donor.version, name: donor.name },
+      ...(has ? { replaces: has.lab_id } : {}),
+      ...(check ? { check: true } : {}),
+    },
+  }
+}
+
+// Whether step borrowed a part whose numbers are still to be looked at. A later change to the part settles it.
+export const toCheck = (steps, step) =>
+  Boolean(step?.on && step.params.check) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && s.params.target?.includes(`/@${step.id}.`))
+// The step that borrowed the item at target, if so.
+export const uncheckedAt = (steps, target) => steps.find((s) => toCheck(steps, s) && target.split('/@').at(-1).startsWith(`${s.id}.`)) || null

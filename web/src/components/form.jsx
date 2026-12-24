@@ -54,3 +54,14 @@ export function useSearch(what, text, edition) {
   }, [what, text, edition])
   return { found: found.edition === edition ? found : NONE, error }
 }
+// The same, looking in the other edition too when this one has nothing of that name:
+// { rows, others: that edition's, elsewhere: which it is, looked: both have answered, error }.
+export function useBoth(what, text, edition) {
+  const { found, error } = useSearch(what, text, edition)
+  const named = (r) => r.name.toLowerCase().includes(text.toLowerCase())
+  const miss = Boolean(text) && found.q === text && !found.rows.some(named)
+  const elsewhere = Object.keys(EDITIONS).find((k) => k !== edition)
+  const other = useSearch(what, miss ? text : '', elsewhere)
+  const answered = other.found.q === text
+  return { rows: text ? found.rows : [], others: miss && answered ? other.found.rows.filter(named) : [], elsewhere, looked: found.q === text && (!miss || answered || Boolean(other.error)), error }
+}
