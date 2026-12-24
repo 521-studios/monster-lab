@@ -51,12 +51,14 @@ export const draftKey = (section) => `${section} Strike`
 export const NEW_STRIKE = { name: '', kind: 'melee', bonus: '', damage: '', type: '', traits: '', range: '' }
 const list = (s) => s.split(',').map((t) => t.trim().replace(/\s+/g, ' ')).filter(Boolean)
 
+const feet = (value) => value?.replace(/\bft\./, 'feet') // a weapon's entry says "30 ft."; stat blocks say "30 feet"
+
 // What the form starts with for a published weapon that the engine can't work out.
 export function fieldsFrom(item) {
   const modes = item.stat_block.offense.weapon_modes
   const m = modes[0]
   const damage = m.damage?.[0] || {}
-  const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].filter((t) => !RARITY.includes(lower(t.name))).map((t) => [lower(t.name), t.value].filter(Boolean).join(' '))
+  const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].filter((t) => !RARITY.includes(lower(t.name))).map((t) => [lower(t.name), feet(t.value)].filter(Boolean).join(' '))
   return { ...NEW_STRIKE, name: lower(item.name), kind: RANGED(m) ? 'ranged' : 'melee', damage: damage.formula || '', type: damage.damage_type || '', traits: [...new Set(traits)].join(', '), range: String(m.range?.range ?? '') }
 }
 

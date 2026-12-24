@@ -79,5 +79,5 @@ test('what the form refuses, and what it starts with', () => {
   assert.ok(strikeStep(ACTIONS, ok))
   for (const bad of [{ name: ' ' }, { bonus: 'x' }, { bonus: '' }, { damage: '2d' }, { kind: 'ranged', range: 'far' }, { kind: 'ranged', range: '0' }]) assert.equal(strikeStep(ACTIONS, { ...ok, ...bad }), null, JSON.stringify(bad))
   assert.deepEqual([bestBonus(creature, 'melee'), bestBonus(creature, 'ranged')], ['+11', ''])
-  assert.deepEqual(fieldsFrom(bow), { name: 'longbow', kind: 'ranged', bonus: '', damage: '1d8', type: 'piercing', traits: 'volley 30 ft.', range: '100' })
+  assert.deepEqual(fieldsFrom(bow), { name: 'longbow', kind: 'ranged', bonus: '', damage: '1d8', type: 'piercing', traits: 'volley 30 feet', range: '100' })
 })
