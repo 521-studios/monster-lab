@@ -187,7 +187,7 @@ function Confirm({ donor, creature, part, items, own, from, mixes, others, settl
     <form {...form(() => settled && !same && onBorrow(how))}>
       <p>
         <b>{part.name}</b> <button type="button" className="link again" autoFocus onClick={onBack}>Choose another part</button>
-        {about ? <small className="about">{about}</small> : null}
+        {about && part.about ? <small className="about">{about}</small> : null}
       </p>
       {same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${about || part.name}` : part.name}</p> : null}
       {news && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}

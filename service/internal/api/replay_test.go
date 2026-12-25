@@ -112,6 +112,7 @@ var fakeEntries = map[string]string{
 	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"guard":   `{"name":"Guard","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":1,"dex":1},"defense":{"ac":{"value":17}},"gear":[{"name":"leather armor"}]}}`,
+	"suits":   `{"name":"Suits","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":1,"dex":1},"defense":{"ac":{"value":20}},"gear":[{"name":"chain mail","links":[{"name":"chain mail","aonid":6,"game-obj":"Armor"}]},{"name":"leather armor","links":[{"name":"leather armor","aonid":4,"game-obj":"Armor"}]}]}}`,
 	"leather": `{"name":"Leather Armor","game-obj":"Armor","license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"GM Core"}]}]},"stat_block":{"defense":{"ac_bonus":{"bonus_value":1},"dex_cap":{"bonus_cap":4}}}}`,
 	"chain":   `{"name":"Chain Mail","game-obj":"Armor","license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},"stat_block":{"defense":{"ac_bonus":{"bonus_value":4},"dex_cap":{"bonus_cap":1}}}}`,
 	"bow":     `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
@@ -894,8 +895,45 @@ func TestArmor(t *testing.T) {
 		`"kind":"equip","params":{` + ref("chain") + `,"replaced":{` + ref("leather") + `}}`,
 		`"kind":"unequip","params":{` + ref("chain") + `}`,
 		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","replaced":"x"}`,
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":"x"}`,
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":{"y":{"game_id":"leather"}}}`,
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":{` + many(ref("leather"), 11) + `}}`,
 	} {
 		c.do("POST", p+"/steps", "{"+bad+"}", 400)
+	}
+}
+
+func many(ref string, n int) string {
+	all := make([]string, n)
+	for i := range all {
+		all[i] = fmt.Sprintf(`"w%d":{%s}`, i, ref)
+	}
+	return strings.Join(all, ",")
+}
+
+// A creature with two suits: its AC counts the better, so taking that off leaves it in the other.
+func TestTwoSuits(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"suits","version":"1.0"}}`, 201).ID
+	ref := func(id string) string { return `"game_id":"` + id + `","version":"1.0","name":"W"` }
+	off := func(more string) string {
+		return `{"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@base.chain-mail.0"` + more + `}}`
+	}
+	got := c.do("POST", p+"/steps", off(""), 201)
+	if statuses(got.Results) != "failed" || !strings.Contains(got.Results[0].Reason, "leather armor") {
+		t.Fatalf("%+v", got.Results)
+	}
+	c.do("DELETE", p+"/steps/"+got.Steps[0].ID, "", 200)
+	got = c.do("POST", p+"/steps", off(`,"worn":{"base.leather-armor.0":{`+ref("leather")+`}}`), 201)
+	ac := parse[struct {
+		JSON struct {
+			StatBlock struct {
+				Defense struct{ AC struct{ Value int } }
+			} `json:"stat_block"`
+		}
+	}](t, c.as("ann", "GET", p, "", 200)).JSON.StatBlock.Defense.AC.Value
+	if statuses(got.Results) != "applied" || ac != 17 { // chain mail is +4 and leather +1, both with Dex +1
+		t.Fatalf("AC %d, %+v", ac, got.Results)
 	}
 }
 

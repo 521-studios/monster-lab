@@ -276,10 +276,10 @@ test('a resistance or weakness moves with the level', () => {
   to.stat_block.defense.hitpoints[0].resistances[0].value = 3
   const all = partsOf(giver, to).flatMap((g) => g.parts)
   const p = (name) => all.find((x) => x.name === name)
-  // GM Core p. 119: level 10 is 13 and 7, level 1 is 3 and 2. It goes no lower than the 2.
+  // GM Core p. 119: level 10 is 13 and 7, level 1 is 3 and 2. A value between them stays between them.
   const moved = (name) => { const m = movePart(p(name), 10, 1); return [m.moved, m.about, m.left] }
   assert.deepEqual(moved('fire 13'), [['fire 13 → 3'], 'fire 3', []])
-  assert.deepEqual(moved('cold 10 (except magical)'), [['cold 10 → 2'], 'cold 2 (except magical)', []])
+  assert.deepEqual(moved('cold 10 (except magical)'), [['cold 10 → 3'], 'cold 3 (except magical)', []])
   assert.deepEqual(moved('acid 7'), [['acid 7 → 2'], 'acid 2', []])
   assert.deepEqual(moved('splash'), [[], '', []])
   // It has fire 3 already: that's what 13 comes to here, but not as printed.

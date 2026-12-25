@@ -203,12 +203,14 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 }
 
 // equip applies a step that gives the creature a published item, and credits its book, or
-// one that takes it off. The engine also needs the entry of armor or a shield that goes.
+// one that takes it off. The engine also needs the entry of armor or a shield that goes,
+// and of the creature's other suits, as its AC counts only one.
 func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
 	var params map[string]json.RawMessage
 	var from struct {
 		lab.Base
-		Replaced *lab.Base `json:"replaced"`
+		Replaced *lab.Base           `json:"replaced"`
+		Worn     map[string]lab.Base `json:"worn"`
 	}
 	if err := errors.Join(json.Unmarshal(s.Params, &params), json.Unmarshal(s.Params, &from)); err != nil {
 		return state{}, err
@@ -227,6 +229,17 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	params["item"] = item
 	if from.Replaced != nil {
 		if params["replaced"], err = entry(*from.Replaced); err != nil {
+			return state{}, err
+		}
+	}
+	if from.Worn != nil {
+		worn := map[string]json.RawMessage{}
+		for id, b := range from.Worn {
+			if worn[id], err = entry(b); err != nil {
+				return state{}, err
+			}
+		}
+		if params["worn"], err = json.Marshal(worn); err != nil {
 			return state{}, err
 		}
 	}

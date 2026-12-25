@@ -352,10 +352,10 @@ func (s *Step) validate() error {
 			(p["from"] == nil || entry(p.in("from")))
 		need = "section, item (an object), and from (if sent) as an object with game_id, version and name"
 	case "equip":
-		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced")))
-		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name"
+		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced"))) && worn(p)
+		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed
 	case "unequip":
-		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil, "target, game_id, version and name (and no replaced)"
+		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil && worn(p), "target, game_id, version and name (and no replaced)"+wornNeed
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
@@ -392,6 +392,25 @@ func (p params) in(key string) (v params) {
 // entry reports whether p names a published entry.
 func entry(p params) bool {
 	return filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name")
+}
+
+const (
+	maxWorn  = 10 // each is looked up; the published most is 2
+	wornNeed = ", and worn (if sent) as the creature's other armor, at most 10: an object of lab_id to an object with game_id, version and name"
+)
+
+// worn reports whether p's worn, if there is one, names a published entry for each lab_id.
+func worn(p params) bool {
+	if p["worn"] == nil {
+		return true
+	}
+	all := p.in("worn")
+	for id := range all {
+		if !entry(all.in(id)) {
+			return false
+		}
+	}
+	return all != nil && len(all) <= maxWorn
 }
 
 // is reports whether key holds a T.

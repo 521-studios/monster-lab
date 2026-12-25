@@ -41,7 +41,7 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
     () => found.rows.gear?.filter(({ item }) => !only || kindOf(item) === only).map((r) => {
       const old = swap || mainOf(worn || [], kindOf(r.item))
       const stuck = old && !old.row?.item
-      return { ...r, old, stuck, ...(stuck || !worn ? {} : previewGear(creature, r, old)) }
+      return { ...r, old, stuck, ...(stuck || !worn ? {} : previewGear(creature, r, old, worn)) }
     }) || [],
     [found, creature, worn, swap, only],
   )
@@ -58,7 +58,7 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
         <ul>
           {blocked ? null : rows.map((r) => (
             <li key={r.game_id}>
-              <button type="button" disabled={!settled || !worn || r.stuck || Boolean(r.refused)} onClick={() => onAdd(gearStep(r, r.old))}>
+              <button type="button" disabled={!settled || !worn || r.stuck || Boolean(r.refused)} onClick={() => onAdd(gearStep(r, r.old, worn))}>
                 <b>{r.name}</b> <OtherEdition own={edition} value={from} />
                 {r.old && !only && !r.refused && !r.stuck ? <small> in place of {r.old.entry.name}</small> : null}
                 <small className="about">{r.refused || r.text || (r.stuck ? "can't be swapped in" : '…')}</small>
@@ -78,7 +78,7 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
 }
 
 // What can be done with something on the Items line: armor and shields can be swapped, or
-// taken off with their numbers. onTakeOff({ entry, row }) does that; onRemove() takes only the words.
+// taken off with their numbers. onTakeOff({ entry, row }, all it wears) does that; onRemove() takes only the words.
 export function GearItem({ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onRemove, onAC }) {
   const [swapping, setSwapping] = useState(false)
   const linked = wornBy(creature).some((w) => w.entry.lab_id === entry.lab_id)
@@ -91,8 +91,8 @@ export function GearItem({ entry, creature, edition, toSharing, settled, onSwap,
     <>
       {worn && !known ? <Unknown worn={worn} onAC={onAC} /> : null}
       {known ? <button type="button" className="quiet swap" onClick={() => setSwapping(true)}>Swap it</button> : null}
-      {worn?.row?.error ? null : <button type="button" className="quiet remove" disabled={!settled} onClick={() => (known ? onTakeOff(worn) : onRemove())}>Remove</button>}
-      {known ? <p className="mute off">{previewOff(creature, worn)}</p> : null}
+      {worn?.row?.error ? null : <button type="button" className="quiet remove" disabled={!settled} onClick={() => (known ? onTakeOff(worn, all) : onRemove())}>Remove</button>}
+      {known ? <p className="mute off">{previewOff(creature, worn, all)}</p> : null}
       {worn && !worn.row ? <p className="mute">Removing it leaves the numbers as they are.</p> : null}
     </>
   )
