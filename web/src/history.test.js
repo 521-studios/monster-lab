@@ -13,6 +13,7 @@ function setup() {
     fail: false,
     async addStep(_, { index = steps.length, ...s }) {
       if (api.fail) throw new Error('offline')
+      if (steps.some((x) => x.id === s.id)) throw Object.assign(new Error('exists'), { status: 409, body: { error: 'step_exists' } })
       steps.splice(index, 0, { on: true, id: `s${++n}`, ...s })
       return c()
     },
@@ -342,9 +343,10 @@ test('several steps are one change: undo, redo, off, moved past and deleted toge
 test('Elite is one press to put on and one to take off, each undone in one', async () => {
   const { h, act, steps } = setup()
   const find = (name) => async () => ({ kind: 'template', params: { name } })
-  const press = (name) => h.run(act.template(name, find(name)))
+  const press = (name) => h.run(act.template(name, name === 'Elite' ? 'Weak' : 'Elite', find(name)))
   const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-')).join(' ')
-  await press('Elite'); await press('Weak'); assert.equal(order(), 'Elite Weak')
+  for (const n of ['Elite', 'Weak']) await h.run(act.add(await find(n)())) // both, from Add a template
+  assert.equal(order(), 'Elite Weak')
   const { id } = steps()[0]
   await press('Elite'); assert.equal(order(), 'Weak')
   await h.undo(); assert.equal(order(), 'Elite Weak')
@@ -353,4 +355,89 @@ test('Elite is one press to put on and one to take off, each undone in one', asy
   await h.redo(); assert.equal(steps()[0].id, id)
   await h.run(act.toggle(steps()[0])); await press('Elite'); assert.equal(order(), 'Elite') // the one that was off
   await Promise.all([press('Elite'), press('Elite')]); assert.equal(order(), 'Elite') // two quick presses
+})
+
+test('Elite takes Weak off and Weak takes Elite off, as one change', async () => {
+  const { h, act, steps } = setup()
+  const add = (name) => h.run(act.add({ kind: 'template', params: { name } }))
+  const press = (name) => h.run(act.template(name, name === 'Elite' ? 'Weak' : 'Elite', async () => ({ kind: 'template', params: { name } })))
+  const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-')).join(' ')
+  await press('Elite'); await press('Weak'); assert.equal(order(), 'Weak')
+  await h.undo(); assert.equal(order(), 'Elite')
+  await h.redo(); assert.equal(order(), 'Weak')
+  await press('Elite'); assert.equal(order(), 'Elite')
+  await Promise.all([press('Weak'), press('Elite'), press('Weak')]); assert.equal(order(), 'Weak') // quick ones
+  await press('Weak'); assert.equal(order(), '')
+
+  // Every Elite goes, and comes back where it was. One that's off stays.
+  for (const n of ['Elite', 'Ghoul', 'Elite', 'Elite', 'Elite']) await add(n)
+  await h.run(act.toggle(steps()[2]))
+  const was = JSON.stringify(steps())
+  await press('Weak'); assert.equal(order(), 'Ghoul Elite- Weak')
+  await h.undo(); assert.equal(JSON.stringify(steps()), was)
+  await h.redo(); assert.equal(order(), 'Ghoul Elite- Weak')
+  await h.undo()
+
+  await h.undo(); await h.undo(); assert.equal(order(), 'Elite Ghoul Elite Elite') // the toggle, then the last Elite
+})
+
+test('a template that another tab took off stays off', async () => {
+  for (const [on, name] of [['Elite', 'Elite'], ['Weak', 'Elite']]) for (const redo of [false, true]) {
+    const { h, act, api, steps, errors } = setup()
+    const press = () => h.run(act.template(name, 'Weak', async () => ({ kind: 'template', params: { name } })))
+    await h.run(act.add({ kind: 'set', params: { name: 'x' } }))
+    await h.run(act.add({ kind: 'template', params: { name: on } }))
+    if (redo) { await press(); await h.undo() }
+    await api.removeStep('', steps().at(-1).id)
+    await (redo ? h.redo() : press())
+    assert.deepEqual([steps().map((s) => s.params.name), errors.length], [['x'], 1], `${on}, ${redo}`)
+  }
+})
+
+test('a swap is all or none, wherever a call fails or only its reply is lost', async () => {
+  const make = async (list) => {
+    const t = setup()
+    for (const s of list.split(' ')) {
+      await t.h.run(t.act.add({ kind: 'template', params: { name: s.replace('-', '') } }))
+      if (s.endsWith('-')) await t.h.run(t.act.toggle(t.steps().at(-1)))
+    }
+    const calls = ['addStep', 'removeStep', 'editStep']
+    const real = Object.fromEntries(calls.map((c) => [c, t.api[c]]))
+    // From now, the nth call fails: before it's saved, or after.
+    t.failAt = (n, saved) => {
+      let k = 0
+      for (const c of calls) t.api[c] = async (...args) => {
+        if (++k !== n) return real[c](...args)
+        if (saved) await real[c](...args)
+        throw new Error('offline')
+      }
+      return () => k
+    }
+    t.press = () => t.h.run(t.act.template('Elite', 'Weak', async () => ({ kind: 'template', params: { name: 'Elite' } })))
+    t.now = () => JSON.stringify(t.steps())
+    return t
+  }
+  for (const list of ['Weak', 'Ghoul Weak Weak Ghoul', 'Weak Weak Weak', 'Elite- Weak Weak']) {
+    const calls = 1 + list.split(' ').filter((n) => n === 'Weak').length
+    for (let n = 1; n <= calls; n++) for (const saved of [false, true]) {
+      const what = `${list}, call ${n}, ${saved ? 'saved' : 'not saved'}`
+      const t = await make(list)
+      const was = t.now()
+      t.failAt(n, saved)
+      await t.press()
+      assert.equal(t.errors.length, 1, what)
+      assert.equal(t.now(), was, what)
+      t.failAt(0)
+      await t.press()
+      const swapped = t.now()
+      assert.ok(!/"Weak"/.test(swapped), what)
+      // An undo that fails can be tried again. If it's lost only the last reply, it's done already.
+      t.failAt(n, saved)
+      await t.h.undo()
+      t.failAt(0)
+      if (t.now() !== was) await t.h.undo()
+      assert.equal(t.now(), was, what)
+      if (t.h.canRedo()) { await t.h.redo(); assert.equal(t.now(), swapped, what) }
+    }
+  }
 })

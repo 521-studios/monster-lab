@@ -52,6 +52,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
+  const [pressed, setPressed] = useState({}) // Elite and Weak as they were pressed, until everything is saved
   const [error, setError] = useState(null)
   const [baseError, setBaseError] = useState(null)
   const [fails, setFails] = useState(0) // failed saves: each resets the name field to what is saved
@@ -117,6 +118,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     setError(`That wasn't saved: ${refusal}. This is what is saved.`)
     setFails((n) => n + 1)
   }, [api, refusal])
+
+  useEffect(() => {
+    if (!saving) setPressed({})
+  }, [saving])
 
   const from = creature?.base
   useEffect(() => {
@@ -345,6 +350,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!t) throw Object.assign(new Error(`there is no ${name} template for this edition`), { status: 404 })
     return templateStep(t)
   }
+  const isOn = (name) => (saving ? pressed[name] : undefined) ?? creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)
+  const press = (name, other) => {
+    setSelected(null)
+    setPressed(isOn(name) ? { ...pressed, [name]: false } : { [name]: true, [other]: false })
+    save(act.template(name, other, () => findTemplate(name)))
+  }
   const count = changesOf(creature.steps).length - (road ? 1 : 0)
 
   const used = () => { lastUsed = root.current }
@@ -378,8 +389,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       <div className="row">
         <button type="button" className="primary" aria-expanded={adding === 'template'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'template' ? null : 'template')}>Add a template</button>
         <span className="toggles">
-          {['Elite', 'Weak'].map((name) => (
-            <button type="button" key={name} className="toggle" aria-pressed={creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)} disabled={!shown?.creature} onClick={() => { setSelected(null); save(act.template(name, () => findTemplate(name))) }}>
+          {[['Elite', 'Weak'], ['Weak', 'Elite']].map(([name, other]) => (
+            <button type="button" key={name} className="toggle" aria-pressed={isOn(name)} disabled={!shown?.creature} onClick={() => press(name, other)}>
               {name}
             </button>
           ))}
