@@ -675,7 +675,7 @@ func TestReplayRecord(t *testing.T) {
 		step(id, "") + "," + step(id, ""),
 		step(id, `"group":"x",`),
 		step(id, `"group":"`+group+`",`) + "," + strings.Replace(step(id2, `"group":"`+group+`",`), "true", "false", 1),
-		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", "") + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB0", `"group":"`+group+`",`), // split
+		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", "") + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB0", `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB1", `"group":"`+group+`",`), // split
 		step(id, "") + "," + strings.Replace(step(id2, ""), bonus[1:], roadmap[1:], 1),
 		step(id, `"extra":1,`),
 		step(id, `"group":"`+group+`",`),
