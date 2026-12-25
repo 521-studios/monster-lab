@@ -57,15 +57,31 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
   }
 }
 
-// The step that a change of level goes into.
-export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level')
+// The steps as changes: a list for each, of one step or of a group's.
+export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
+
+// The step that a change of level goes into. A group's is left as it is.
+export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level' && !s.group)
 
 // The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
 // as last saved: an action asked for while another is saving must build on that, not
 // on what was on screen.
 export function actions(api, id, latest) {
   const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
+  const alone = () => { const last = latest().steps.at(-1); return last?.group ? undefined : last } // the last change, if more can go into it
   return {
+    // Several steps as one change.
+    addGroup(steps) {
+      let body = steps
+      return {
+        do: async () => {
+          const c = await api.addGroup(id, { steps: body })
+          body = c.steps.slice(-steps.length) // with their ids, as in add
+          return c
+        },
+        undo: () => api.removeStep(id, body[0].id),
+      }
+    },
     add(step) {
       const body = { ...step }
       return {
@@ -78,26 +94,28 @@ export function actions(api, id, latest) {
       }
     },
     remove(step) {
-      let was
+      let was, index
       return {
         do: () => {
-          const index = place(step)
-          was = { ...step, ...latest().steps[index], index: Math.max(index, 0) }
+          const all = latest().steps
+          const { group } = all[place(step)] ?? step
+          was = group ? all.filter((s) => s.group === group) : [all[place(step)] ?? step]
+          index = Math.max(place(was[0]), 0)
           return api.removeStep(id, step.id)
         },
-        undo: () => api.addStep(id, was),
+        undo: () => (was.length > 1 ? api.addGroup(id, { steps: was, index }) : api.addStep(id, { ...was[0], index })),
       }
     },
-    // Takes an item off. If adding it was the last change, that change goes instead. alone:
+    // Takes an item off. If adding it was the last change, that change goes instead. whole:
     // it's all that change added to its list, so a weapon goes from the gear too.
     // kind: 'unequip' for armor and shields, whose numbers go with them.
-    drop(params, alone = true, kind = 'remove') {
+    drop(params, whole = true, kind = 'remove') {
       let action
       return {
         do: () => {
-          const last = latest().steps.at(-1)
+          const last = alone()
           const inside = last?.params.item?.spells?.spell_list && params.target.includes('/spell_list/') // of a whole entry it added
-          const mine = !inside && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && alone)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const mine = !inside && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind, params })
           return action.do()
         },
@@ -125,7 +143,7 @@ export function actions(api, id, latest) {
       let action
       return {
         do: () => {
-          const last = latest().steps.at(-1)
+          const last = alone()
           const p = last?.params
           const same = last?.kind === 'bonus' && last.on && p.target === target && p.on === 'value' && !p.note
           if (!same) action ??= this.add({ kind: 'bonus', params: { target, name, amount: by, on: 'value' } })
@@ -142,7 +160,7 @@ export function actions(api, id, latest) {
       let action
       return {
         do: () => {
-          const last = latest().steps.at(-1)
+          const last = alone()
           const same = last?.kind === 'set' && last.on && last.params.target === target
           if (!same) action ??= this.add({ kind: 'set', params: { target, name, value: to } })
           else if (under(latest().steps) === to) action ??= this.remove(last)
@@ -158,7 +176,7 @@ export function actions(api, id, latest) {
       let action
       return {
         do: () => {
-          const last = latest().steps.at(-1)
+          const last = alone()
           const same = last?.kind === 'training' && last.on && last.params.skill.toLowerCase() === skill.toLowerCase()
           if (!same) action ??= this.add({ kind: 'training', params: { skill, rank: to } })
           else if (under(latest().steps) === to) action ??= this.remove(last)
@@ -229,9 +247,12 @@ export function actions(api, id, latest) {
       let from
       return {
         do: () => {
-          from = place(step)
-          const first = latest().steps[0]?.kind === 'roadmap' ? 1 : 0 // which stays first
-          return api.editStep(id, step.id, { index: Math.min(Math.max(from + by, first), latest().steps.length - 1) })
+          const all = changesOf(latest().steps)
+          const i = all.findIndex((c) => c.some((s) => s.id === step.id))
+          from = place(all[i][0])
+          const past = all[i + by] // past the whole of the next change
+          const to = !past || past[0].kind === 'roadmap' ? from : from + by * past.length // a road map stays first
+          return api.editStep(id, step.id, { index: to })
         },
         undo: () => api.editStep(id, step.id, { index: from }),
       }

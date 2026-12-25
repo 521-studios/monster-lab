@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const maxBody = 64 << 10
+const maxBody = 128 << 10 // all the parts of the biggest published creature are 67 KB
 
 // replayTime is how long one request may spend replaying, however many times it
 // has to: the Lambda and CloudFront stop at 30 seconds.
@@ -116,6 +117,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Patch("/api/ml/creatures/{id}", h.rename)
 	r.Delete("/api/ml/creatures/{id}", h.delete)
 	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
+	r.Post("/api/ml/creatures/{id}/groups", h.addGroup)
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
@@ -301,6 +303,33 @@ func (h creatures) addStep(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// newStep is a step as it's sent: what's left out gets its default.
+type newStep lab.Step
+
+func (s *newStep) UnmarshalJSON(b []byte) error {
+	type plain newStep // without this method
+	p := plain{ID: ulid.New(), On: true, V: lab.StepVersion}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&p)
+	*s = newStep(p)
+	return err
+}
+
+func (h creatures) addGroup(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Steps []newStep `json:"steps"`
+		Index *int      `json:"index"`
+	}
+	if readJSON(w, r, &in) {
+		steps := make([]lab.Step, len(in.Steps))
+		for i, s := range in.Steps {
+			steps[i] = lab.Step(s)
+		}
+		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.AddGroup(steps, in.Index) })
+	}
+}
+
 func (h creatures) editStep(w http.ResponseWriter, r *http.Request) {
 	var in lab.StepEdit
 	if readJSON(w, r, &in) {
@@ -346,7 +375,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		writeError(w, http.StatusRequestEntityTooLarge, "too_big", "the request body can be at most 64 KB")
+		writeError(w, http.StatusRequestEntityTooLarge, "too_big", "the request body can be at most 128 KB")
 		return false
 	}
 	writeError(w, http.StatusBadRequest, "invalid_request", "bad request body: "+err.Error())

@@ -1,10 +1,11 @@
 import { creatureLevel } from '@521studios/pfsrd2-display'
 import { toCheck } from '../borrow.js'
+import { changesOf } from '../history.js'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
 import { parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
-import { stepLabel } from '../replay.js'
+import { changeLabel, stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
@@ -41,6 +42,9 @@ function effect(step, row, steps) {
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : 'same level'
 }
 
+// The same for a change of several steps: whatever most needs a look.
+const effectOf = (all) => [NEEDS, 'not applied', 'waiting', CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
+
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
   if (!steps[i].on) return null
@@ -48,13 +52,28 @@ function repeat(steps, i) {
   return n > 1 ? <span className="mute"> (applied {n === 2 ? 'twice' : `${n} times`})</span> : null
 }
 
+// What became of one step, and what it still asks for.
+function Detail({ step: s, row, lastRow, edition, onEdit }) {
+  return (
+    <>
+      {row?.refused ? <p role="alert">{refused(s, row.error)}</p> : row?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(row.error)}</p> : null}
+      {row?.waiting ? <p>{row.waiting}. This applies again when it's back.</p> : null}
+      <Choices step={s} row={lastRow(s)} edition={edition} onAnswer={(change) => onEdit(s, change)} />
+      {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : null}
+      {row?.choices ? <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button> : null}
+    </>
+  )
+}
+
 // The change stack, newest first. rows is the replay's, or null while it runs.
 // lastRow(step) is its row from the last replay that finished, so the choices its
 // template asks for stay put while a new one runs.
 export default function Changes({ steps, rows, origin, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
+  const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
-  const count = steps.length - road
-  const off = steps.filter((s) => !s.on).length
+  const count = changes.length - road
+  const off = changes.filter(([s]) => !s.on).length
+  const placeOf = (s) => steps.indexOf(s)
   return (
     <section className="changes">
       <h2>
@@ -65,40 +84,46 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
         {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose anything on the stat block, add a skill or a template, or borrow from a creature.'}
       </p>
       <ol reversed>
-        {steps
-          .map((s, i) => [s, i, effect(s, rows?.[i], steps)])
-          .map(([s, i, did]) => (
-            <li key={s.id} className={`${s.on ? '' : 'off'} ${rows?.[i]?.error || rows?.[i]?.waiting ? 'failed' : ''} ${s.id === selected ? 'selected' : ''}`}>
-              {s.kind === 'roadmap' ? <span /> : (
-                <label className="tick">
-                  <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${stepLabel(s)}`} />
-                </label>
-              )}
-              <button type="button" className="step" aria-expanded={s.id === selected} onClick={() => onSelect(s.id)}>
-                <span className="step-name">
-                  {stepLabel(s)}
-                  {repeat(steps, i)}
-                </span>
-                <span className={`effect ${did === NEEDS ? 'todo' : did === CHECK ? 'to-check' : ''}`}>{did}</span>
-              </button>
-              {s.id === selected ? (
-                <div className="step-more">
-                  {rows?.[i]?.refused ? <p role="alert">{refused(s, rows[i].error)}</p> : rows?.[i]?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(rows[i].error)}</p> : null}
-                  {rows?.[i]?.waiting ? <p>{rows[i].waiting}. This applies again when it's back.</p> : null}
-                  {!s.on ? <p>Off, so the creature is worked out without it.</p> : null}
-                  <Choices step={s} row={lastRow(s)} edition={edition} onAnswer={(change) => onEdit(s, change)} />
-                  {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : <div className="row">
-                    {rows?.[i]?.choices ? (
-                      <button type="button" onClick={() => onEdit(s, ({ selections, ...rest }) => rest)}>Clear its choices</button>
-                    ) : null}
-                    <button type="button" disabled={i === steps.length - 1} onClick={() => onMove(s, 1)}>Apply later</button>
-                    <button type="button" disabled={i === road} onClick={() => onMove(s, -1)}>Apply earlier</button>
-                    <button type="button" onClick={() => onRemove(s)}>Delete</button>
-                  </div>}
-                </div>
-              ) : null}
-            </li>
-          ))
+        {changes
+          .map((group, n) => {
+            const [s] = group
+            const did = group.map((x) => effect(x, rows?.[placeOf(x)], steps))
+            const all = effectOf(did)
+            const open = group.some((x) => x.id === selected)
+            const bad = group.some((x) => rows?.[placeOf(x)]?.error || rows?.[placeOf(x)]?.waiting)
+            const label = changeLabel(group)
+            return (
+              <li key={s.id} className={`${s.on ? '' : 'off'} ${bad ? 'failed' : ''} ${open ? 'selected' : ''}`}>
+                {s.kind === 'roadmap' ? <span /> : (
+                  <label className="tick">
+                    <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${label}`} />
+                  </label>
+                )}
+                <button type="button" className="step" aria-expanded={open} onClick={() => onSelect(open ? null : group.at(-1).id)}>
+                  <span className="step-name">
+                    {label}
+                    {group.length === 1 ? repeat(steps, placeOf(s)) : null}
+                  </span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{all}</span>
+                </button>
+                {open ? (
+                  <div className="step-more">
+                    {group.length > 1 ? (
+                      <ul className="parts">{group.map((x, k) => <li key={x.id}>{stepLabel(x).replace(/^Borrowed (.*) from .*$/, '$1')}{did[k] && s.on ? <span className="mute"> · {did[k]}</span> : null}<Detail step={x} row={rows?.[placeOf(x)]} {...{ lastRow, edition, onEdit }} /></li>)}</ul>
+                    ) : <Detail step={s} row={rows?.[placeOf(s)]} {...{ lastRow, edition, onEdit }} />}
+                    {!s.on ? <p>Off, so the creature is worked out without {group.length > 1 ? 'them' : 'it'}.</p> : null}
+                    {s.kind === 'roadmap' ? null : (
+                      <div className="row">
+                        <button type="button" disabled={n === changes.length - 1} onClick={() => onMove(s, 1)}>Apply later</button>
+                        <button type="button" disabled={n === road} onClick={() => onMove(s, -1)}>Apply earlier</button>
+                        <button type="button" onClick={() => onRemove(s)}>Delete</button>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </li>
+            )
+          })
           .reverse()}
       </ol>
       {origin ? <p className="base">{origin}</p> : null}

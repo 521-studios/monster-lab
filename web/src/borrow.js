@@ -4,7 +4,7 @@ import { TABLES, diff, moveItem, untagItems } from './engine.js'
 import { ACTIONS, strikeText } from './strikes.js'
 import { itemText, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
-import { shown, targetAt, valueAt } from './numbers.js'
+import { levelOf, shown, targetAt, valueAt } from './numbers.js'
 
 const HP = '/stat_block/defense/hitpoints/0'
 const ABILITIES = ['/stat_block/interaction_abilities', '/stat_block/defense/automatic_abilities', '/stat_block/defense/reactive_abilities']
@@ -130,8 +130,28 @@ export function borrowStep(creature, donor, part, item = part.item, check = []) 
   }
 }
 
-// Whether step borrowed a part whose numbers are still to be looked at. An older step's check is only true. A later change to the part settles it.
+// The steps that borrow several of entry's parts as one change. picks: [{ n: which of its parts,
+// printed: as printed, not moved to the creature's level }]. They're worked out afresh for the
+// creature as it is now. Leaves out what it already has. Two that would replace the same thing
+// both come, and it goes once.
+export function borrowSteps(creature, donor, entry, picks) {
+  const parts = partsOf(entry, creature).flatMap((g) => g.parts)
+  const gone = new Set()
+  return picks.flatMap(({ n, printed }) => {
+    const part = parts[n]
+    const move = movePart(part, levelOf(entry), levelOf(creature))
+    const item = printed ? part.item : move.item
+    if (hasSame(part, item)) return []
+    const step = borrowStep(creature, donor, part, item, printed ? [] : [...move.left, move.high].filter(Boolean))
+    const { replaces, ...params } = step.params
+    if (gone.has(replaces)) return [{ ...step, params }]
+    if (replaces) gone.add(replaces)
+    return [step]
+  })
+}
+
+// Whether step borrowed a part whose numbers are still to be looked at. A later change to the part settles it.
 export const toCheck = (steps, step) =>
-  Boolean(step?.on && step.params.check) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && (s.params.target ?? s.params.section)?.includes(`/@${step.id}.`))
+  Boolean(step?.on && Array.isArray(step.params.check)) && !steps.slice(steps.indexOf(step) + 1).some((s) => s.on && (s.params.target ?? s.params.section)?.includes(`/@${step.id}.`))
 // The step that borrowed the item at target, if so.
 export const uncheckedAt = (steps, target) => steps.find((s) => toCheck(steps, s) && target.split('/@').at(-1).startsWith(`${s.id}.`)) || null

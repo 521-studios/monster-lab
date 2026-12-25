@@ -125,6 +125,7 @@ type creatureJSON struct {
 	Steps []struct {
 		ID, Kind string
 		On       bool
+		Group    string `json:"group,omitempty"`
 		V        int
 		Params   json.RawMessage
 	}
@@ -297,6 +298,51 @@ func TestSteps(t *testing.T) {
 	}
 	c.do("DELETE", first, "", 404)
 	c.do("PATCH", first, `{"on":true}`, 404)
+}
+
+func TestGroups(t *testing.T) {
+	c := newClient(t)
+	at := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", at+"/steps", template, 201)
+	got := c.do("POST", at+"/groups", `{"steps":[`+bonus+`,`+setSize+`]}`, 201)
+	g := got.Steps[1:]
+	if got.kinds() != "template bonus set" || g[0].Group == "" || g[0].Group != g[1].Group || got.Steps[0].Group != "" || !g[1].On || g[1].V != 1 {
+		t.Fatalf("added %+v", got.Steps)
+	}
+	last, first := at+"/steps/"+g[1].ID, at+"/steps/"+got.Steps[0].ID
+	if got = c.do("PATCH", last, `{"on":false}`, 200); got.Steps[1].On || got.Steps[2].On || !got.Steps[0].On {
+		t.Errorf("switched off: %+v", got.Steps)
+	}
+	if got = c.do("PATCH", last, `{"params":{"target":"size","value":"huge"}}`, 200); strings.Contains(string(got.Steps[1].Params), "huge") || !strings.Contains(string(got.Steps[2].Params), "huge") {
+		t.Errorf("edited: %+v", got.Steps)
+	}
+	if got = c.do("PATCH", last, `{"index":0}`, 200); got.kinds() != "bonus set template" {
+		t.Errorf("moved: %s", got.kinds())
+	}
+	c.do("PATCH", last, `{"index":2}`, 400)
+	c.do("PATCH", first, `{"index":1}`, 400) // inside the group
+	c.do("POST", at+"/steps", `{"index":1,`+bonus[1:], 400)
+	group, _ := json.Marshal(got.Steps[:2])
+	c.do("POST", at+"/groups", `{"steps":`+string(group)+`}`, 400) // still there
+	if got = c.do("DELETE", last, "", 200); got.kinds() != "template" {
+		t.Errorf("deleted: %s", got.kinds())
+	}
+	if got = c.do("POST", at+"/groups", `{"index":0,"steps":`+string(group)+`}`, 201); got.kinds() != "bonus set template" || got.Steps[1].ID != g[1].ID || got.Steps[1].Group != g[1].Group || got.Steps[1].On {
+		t.Errorf("put back: %+v", got.Steps)
+	}
+	for _, bad := range []string{
+		`{}`, `{"steps":[` + bonus + `]}`,
+		`{"steps":[` + bonus + `,{"kind":"set","params":{}}]}`,
+		`{"steps":[` + bonus + `,{"x":1,` + bonus[1:] + `]}`,
+		`{"steps":[` + bonus + `,{"on":false,` + bonus[1:] + `]}`,
+		`{"steps":[` + bonus + `,{"group":"` + g[0].Group + `",` + bonus[1:] + `]}`,
+	} {
+		c.do("POST", at+"/groups", bad, 400)
+	}
+	c.do("POST", at+"/steps", `{"group":"`+g[0].Group+`",`+bonus[1:], 400)
+	if got = c.do("GET", at, "", 200); got.kinds() != "bonus set template" {
+		t.Errorf("a refused group left something: %s", got.kinds())
+	}
 }
 
 func TestStepID(t *testing.T) {
