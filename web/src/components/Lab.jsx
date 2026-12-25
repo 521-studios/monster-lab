@@ -6,7 +6,8 @@ import Editor from './Editor.jsx'
 // The editor in another app, which keeps the creature (521-architect labs.md section 4).
 // value: { name, base, steps }, read once: give it a key for each creature.
 // gear: { steps, onOpen } if the app keeps the creature's equipment, so that items aren't changed here.
-// steps: its equip and unequip steps, drawn over the creature and never in the record. onOpen(entry)
+// steps: its equip and unequip steps, drawn over the creature and never in the record. They name things
+// on the creature by the ids that the engine's tag(json, 'base') gives the finished one. onOpen(entry)
 // is called to change an item: entry is the line or the Strike tapped, as the stat block has it, or
 // null to add one.
 // onChange: see ../host.js. onClose: for its Done button. children: the app's own line, between

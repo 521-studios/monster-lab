@@ -182,7 +182,8 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
   const marks = shown && (row ? pickedRows : [...shown.steps.map((s, i) => [s, shown.rows[i]]), ...shown.worn.map((s, i) => [s, shown.dressed.rows[i]])])
   const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
-  const failed = [...errors.filter((r) => !ruledOut(r.error)).map((r) => r.s), ...(shown?.worn.filter((_, i) => shown.dressed.rows[i].error) ?? [])]
+  const wornErrors = shown?.worn.map((s, i) => ({ s, error: shown.dressed.rows[i].error })).filter((r) => r.error) ?? []
+  const failed = [...errors, ...wornErrors].filter((r) => !ruledOut(r.error)).map((r) => r.s)
   const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? start)
   const against = errors
     .filter((r) => ruledOut(r.error))
@@ -225,9 +226,9 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
     if (!gear) return null
     if (path.endsWith('/-')) return endAt(block, path)?.what === 'item' ? { entry: null } : null
     const target = targetAt(block, path)
-    const own = shown.worn.some((s) => target.includes(`/@${s.id}.`)) // it isn't in the record
+    const own = shown.worn.find((s) => target.includes(`/@${s.id}.`)) // it isn't in the record
     const [at] = /^\/stat_block\/(gear|offense\/offensive_actions)\/\d+/.exec(path) || []
-    if (own) return { entry: valueAt(block, at || path.replace(/(\/\d+)\D*$/, '$1')) }
+    if (own) return { entry: (at ? valueAt(block, at) : valueAt(block, GEAR)?.find((e) => e.lab_id?.startsWith(`${own.id}.`))) ?? null } // a shield's, for Shield Block
     const it = itemAt(block, path)
     if (it?.what === 'item') return { entry: it.entry }
     const line = it?.what === 'Strike' && lineOf(shown.creature, it.entry)
@@ -440,6 +441,9 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
                 <button type="button" disabled={!settled} onClick={() => { [...root.current.querySelectorAll('.level-edit, .fold')].find((b) => b.offsetParent)?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
               )}
             </p>
+          ))}
+          {wornErrors.filter((r) => ruledOut(r.error)).map(({ s, error }) => (
+            <p className="notice" role="alert" key={s.id}>{s.params.name} isn't shown on the creature: {errorMessage(error)}.</p>
           ))}
           {refused.map((s) => (
             <p className="notice" role="alert" key={s.id}>

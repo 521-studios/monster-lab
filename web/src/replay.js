@@ -2,7 +2,7 @@
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
 // every other kind it knows. Any other kind is kept, and shown as not applied.
-import { apply as applyChange, tag } from './engine.js'
+import { apply as applyChange, tag, untagItems } from './engine.js'
 import { gearLabel } from './gear.js'
 import { addedText } from './items.js'
 import { signed } from './numbers.js'
@@ -75,7 +75,23 @@ export async function replay(base, steps, apply, cache, entry) {
 // The same, with the gear of an app that keeps it (521-architect labs.md section 4) put on last.
 // worn: its equip and unequip steps, as ./gear.js's wornSteps fills them in. An item can be in its step, as the app may
 // have put runes on it. creature and rows are without the gear; dressed: { creature, rows } has it.
+// The app only has the finished creature, without ids, so it names what's on that by tag(json, 'base').
 export async function replayWorn(base, steps, worn, ...rest) {
+  if (worn.some(({ params: p }) => p.target || p.replaces)) {
+    const { creature } = await replay(base, steps, ...rest)
+    const ids = new Map()
+    const pair = (theirs, ours) => {
+      if (!theirs || typeof theirs !== 'object') return
+      if (theirs.lab_id) ids.set(theirs.lab_id, ours.lab_id)
+      for (const k of Object.keys(theirs)) pair(theirs[k], ours[k])
+    }
+    if (creature) pair(tag(untagItems(creature), 'base'), creature)
+    const ours = (id) => ids.get(id) ?? id
+    worn = worn.map((s) => {
+      const { target, replaces } = s.params
+      return { ...s, params: { ...s.params, ...(target ? { target: target.replace(/@([^/]+)/g, (_, id) => `@${ours(id)}`) } : {}), ...(replaces ? { replaces: ours(replaces) } : {}) } }
+    })
+  }
   const r = await replay(base, [...steps, ...worn], ...rest)
   const rows = r.rows.slice(0, steps.length)
   return { base: r.base, creature: rows.findLast((x) => x.after)?.after ?? r.base, rows, dressed: { creature: r.creature, rows: r.rows.slice(steps.length) } }

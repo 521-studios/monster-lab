@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tag } from './engine.js'
+import { tag, untagItems } from './engine.js'
 import { gearStep, lineOf, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy, wornSteps } from './gear.js'
 import { endAt, itemAt } from './items.js'
 import { actions } from './history.js'
@@ -113,4 +113,17 @@ test("a Strike is a weapon's if the creature's items have it", () => {
   const strike = (weapon) => ({ attack: { weapon } })
   const c = { stat_block: { gear: [link('+1 striking longsword', 1, 'Weapons'), link('daggers (2)', 2, 'Weapons')], offense: { offensive_actions: [strike('claw'), strike('longsword'), strike('dagger'), strike('dagger'), { name: 'Leap' }] } } }
   assert.deepEqual(c.stat_block.offense.offensive_actions.map((a) => lineOf(c, a)?.name ?? null), [null, '+1 striking longsword', 'daggers (2)', 'daggers (2)', null])
+})
+
+test('an app takes off and swaps what the record put on, naming it as the finished creature has it', async () => {
+  const bare = { ...raw, stat_block: { ...raw.stat_block, gear: [{ name: 'rope' }] } }
+  const steps = [{ id: 'R0', on: true, v: 1, ...gearStep(row('chain')) }]
+  const show = (worn) => replayWorn(bare, steps, wornSteps(worn), null, new Map(), async (id) => items[id])
+  const { creature: made } = await show([])
+  const { lab_id } = tag(untagItems(made), 'base').stat_block.gear[1]
+  assert.notEqual(lab_id, made.stat_block.gear[1].lab_id)
+  const off = await show([{ kind: 'unequip', params: { item: items.chain, target: `/stat_block/gear/@${lab_id}` } }])
+  assert.deepEqual([gear(off.creature), gear(off.dressed.creature), off.dressed.creature.stat_block.defense.ac.value], [['rope', 'chain mail'], ['rope'], 18])
+  const swap = await show([{ kind: 'equip', params: { item: items.leather, replaces: lab_id, replaced: items.chain } }])
+  assert.deepEqual(gear(swap.dressed.creature), ['rope', 'studded leather armor'])
 })
