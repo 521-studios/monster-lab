@@ -3,7 +3,7 @@ import { toCheck } from '../borrow.js'
 import { changesOf } from '../history.js'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
-import { parseFormula, shown, targetOf, valueAt } from '../numbers.js'
+import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { changeLabel, stepLabel } from '../replay.js'
 import Choices from './Choices.jsx'
@@ -35,7 +35,8 @@ function effect(step, row, steps) {
   if (step.kind !== 'template') {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
-    return plain(was) && plain(now) && was !== now ? `${shown(was)} → ${shown(now)}` : ''
+    const sign = isSigned(row.after, targetOf(step))
+    return plain(was) && plain(now) && was !== now ? `${shown(was, sign)} → ${shown(now, sign)}` : ''
   }
   if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
   const d = creatureLevel(row.after) - creatureLevel(row.before)

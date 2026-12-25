@@ -106,6 +106,12 @@ test('a Strike that comes out with more flat damage than its level has is one to
   assert.equal(high('club', '1d6+4', 1, 30), null) // no table there
 })
 
+test("a trait's rules have nothing to check, but its value does", () => {
+  const item = claw(9, '1d6+4')
+  item.attack.traits = [{ name: 'Fatal', value: '1d10', text: 'For example, 2d8 extra damage.', uuid: '4d91-4029' }]
+  assert.deepEqual(movePart({ what: 'Strike', path: '/stat_block/offense/offensive_actions', name: 'claw', about: '', item, inner: item.attack }, 2, 10).left, ['1d10 in its text'])
+})
+
 test('a part borrowed again is one it already has, unless anything about it differs', () => {
   for (const name of ['claw', 'Stench']) {
     const { item } = movePart(part(name), 2, 10)
@@ -135,4 +141,30 @@ test('several parts at once: worked out for the creature, without what it has, r
   assert.equal(done.stat_block.offense.offensive_actions.length, 2)
   assert.equal(changeLabel(steps), 'Borrowed 3 parts from Xulgath')
   assert.equal(changeLabel(steps.slice(0, 1)), 'Borrowed trait Xulgath from Xulgath')
+})
+
+test("a borrowed weapon goes into the items too, in the place of the one it replaces", () => {
+  const armed = (more, gear) => { const c = block(10); c.stat_block.offense.offensive_actions = more; c.stat_block.gear = gear; return c }
+  const strike = (weapon, bonus = 9, type = 'melee') => { const s = claw(bonus, '1d8+4'); return { ...s, attack: { ...s.attack, weapon, attack_type: type } } }
+  const line = (name, weapon, more) => ({ name, type: 'stat_block_section', subtype: 'item', links: [{ name: weapon, 'game-obj': 'Weapons', aonid: 1 }], ...more })
+  const giver = armed([strike('claw'), strike('dagger'), strike('dagger', 8, 'ranged'), strike('shortbow', 9, 'ranged')], [line('+1 dagger', 'dagger'), line('shortbow', 'shortbow', { modifiers: [{ name: '20 arrows' }] })])
+  const borrow = (to, ...picks) => {
+    const steps = borrowSteps(to, donor, giver, picks.map((n) => ({ n: partsOf(giver, to).flatMap((g) => g.parts).findIndex((p) => p.item === giver.stat_block.offense.offensive_actions[n]) })))
+    return { steps, items: steps.reduce((c, s, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...s }); assert.equal(r.status, 'applied', r.reason); return r.creature }, to).stat_block.gear }
+  }
+  const bare = tag(armed([strike('claw', 3)], []), 'base')
+  assert.deepEqual(borrow(bare, 0).items, []) // a natural attack has no line
+
+  const bow = borrow(bare, 3)
+  assert.deepEqual(bow.items.map((g) => [g.name, g.modifiers[0].name]), [['shortbow', '20 arrows']])
+  assert.deepEqual(bow.steps.map((s) => [s.params.text, s.params.from]), [['Borrowed item shortbow (20 arrows) from Xulgath', donor], ['Borrowed shortbow from Xulgath', donor]])
+  assert.equal(changeLabel(bow.steps), 'Borrowed shortbow from Xulgath') // one part
+
+  const thrown = borrow(bare, 1, 2) // one dagger, for both of its Strikes
+  assert.deepEqual([thrown.items.map((g) => g.name), changeLabel(thrown.steps)], [['+1 dagger'], 'Borrowed 2 parts from Xulgath'])
+
+  const own = tag(armed([strike('dagger', 3), strike('dagger', 3, 'ranged')], [line('dagger', 'dagger'), line('torch', 'torch')]), 'base')
+  assert.deepEqual(borrow(own, 1, 2).items.map((g) => g.name), ['+1 dagger', 'torch'])
+  const has = tag(armed([strike('dagger', 3)], [line('+1 Dagger', 'dagger')]), 'base')
+  assert.deepEqual([borrow(has, 1).items.map((g) => g.name), borrow(has, 1).steps.length], [['+1 Dagger'], 1])
 })

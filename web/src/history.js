@@ -1,3 +1,4 @@
+import { GEAR } from './gear.js'
 import { newName } from './roadmaps.js'
 import { ulid } from './store.js'
 
@@ -61,6 +62,12 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
 // The steps as changes: a list for each, of one step or of a group's.
 export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
 
+// The parts of a change, without the lines that borrowed weapons have among the items.
+export function partsIn(steps) {
+  const parts = steps.filter((s) => s.params.section !== GEAR)
+  return parts.length ? parts : steps
+}
+
 // The step that a change of level goes into. A group's is left as it is.
 export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level' && !s.group)
 
@@ -69,7 +76,7 @@ export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'le
 // on what was on screen.
 export function actions(api, id, latest) {
   const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
-  const alone = () => { const last = latest().steps.at(-1); return last?.group ? undefined : last } // the last change, if more can go into it
+  const alone = () => { const all = partsIn(changesOf(latest().steps).at(-1) ?? []); return all.length === 1 ? all[0] : undefined } // the last change, if more can go into it
   return {
     // Several steps as one change.
     addGroup(steps) {
