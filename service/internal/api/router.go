@@ -1,6 +1,6 @@
 // Package api builds the HTTP surface shared by the Lambda and local
 // entrypoints. Routes live under /api/ml/* (the path CloudFront sends to this
-// service). Health and the contract are public; everything else needs a
+// service). Health, the contract and /replay are public; everything else needs a
 // verified bearer token.
 package api
 
@@ -82,6 +82,7 @@ func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux 
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	r.Get("/api/ml/openapi.yaml", serveOpenAPI)
+	r.Post("/api/ml/replay", creatures{st, rp}.replayRecord) // no one's data, so tokens aren't looked at
 
 	r.Group(func(r chi.Router) {
 		r.Use(v.Middleware)

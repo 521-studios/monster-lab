@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/textproto"
 	"path"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
 // fakeRules is the rules API: applying a template adds a level and logs its id.
@@ -586,6 +588,134 @@ func TestRef(t *testing.T) {
 		if got := c.as("ann", "GET", "/"+c.do("POST", "", body, 201).ID+"/ref", "", 409); !strings.Contains(string(got), reason) {
 			t.Errorf("%s: %s", body, got)
 		}
+	}
+}
+
+// A record another app keeps comes out as the same creature saved here does, and nothing is kept.
+func TestReplayRecord(t *testing.T) {
+	c := newClient(t)
+	type answer struct {
+		Replay  string
+		Error   string `json:"replay_error"`
+		Results []lab.Result
+		Level   *int
+		Mixed   bool
+		JSON    json.RawMessage
+		Ref     map[string]json.RawMessage
+	}
+	run := func(body string, want int) (a answer) {
+		t.Helper()
+		if err := json.Unmarshal(c.at("", "POST", "/api/ml/replay", body, want), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	record := func(id string) string {
+		var all map[string]json.RawMessage
+		_ = json.Unmarshal(c.as("ann", "GET", "/"+id, "", 200), &all)
+		b, err := json.Marshal(map[string]any{"name": all["name"], "base": all["base"], "steps": all["steps"]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	saved := c.do("POST", "", fromBook, 201)
+	p := "/" + saved.ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	c.do("POST", p+"/steps", tmpl("no"), 201)
+	c.do("POST", p+"/groups", `{"steps":[{"on":false,`+tmpl("b")[1:]+`,{"on":false,`+tmpl("b")[1:]+`]}`, 201)
+	saved = c.do("POST", p+"/steps", tmpl("elite"), 201)
+	var want struct {
+		JSON          json.RawMessage
+		Modifications []map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(c.as("ann", "GET", p+"/ref", "", 200), &want); err != nil {
+		t.Fatal(err)
+	}
+	rows := len(c.db.rows)
+	got := run(record(saved.ID), 200)
+	var mods []map[string]json.RawMessage
+	_ = json.Unmarshal(got.Ref["modifications"], &mods)
+	if got.Replay != "done" || string(got.JSON) != string(want.JSON) || !strings.Contains(string(got.JSON), "ORC Notice") || *got.Level != *saved.Level || len(got.Results) != 5 {
+		t.Errorf("got %+v, want %s", got, want.JSON)
+	}
+	if last := len(mods) - 1; len(mods) != len(want.Modifications) || last < 1 || string(mods[0]["id"]) != string(want.Modifications[0]["id"]) || string(mods[last]["params"]) != string(want.Modifications[last]["params"]) || got.Ref["json"] != nil || got.Ref["base"] == nil {
+		t.Errorf("ref %s, want %v", got.Ref, want.Modifications)
+	}
+	if again := run(record(saved.ID), 200); string(again.Ref["modifications"]) != string(got.Ref["modifications"]) {
+		t.Error("the same record made another ref")
+	}
+	if len(c.db.rows) != rows+1 { // the limit's count
+		t.Errorf("it kept %d rows", len(c.db.rows)-rows)
+	}
+
+	if a := run(`{"name":"Goblin","base":{"game_id":"g1","version":"1.4"},"steps":[]}`, 200); string(a.Ref["game_id"]) != `"g1"` || a.Ref["modifications"] != nil {
+		t.Errorf("unchanged: %+v", a)
+	}
+	scratch := c.do("POST", "", `{"name":"New"}`, 201)
+	scratch = c.do("POST", "/"+scratch.ID+"/steps", roadmap, 201)
+	if a := run(record(scratch.ID), 200); a.Ref == nil || len(a.Ref) != 0 || *a.Level != 0 || strings.Contains(string(a.JSON), `"lab"`) {
+		t.Errorf("from scratch: %+v", a)
+	}
+	if a := run(`{"name":"New"}`, 200); a.Ref != nil || a.Replay != "done" {
+		t.Errorf("nothing in it: %+v", a)
+	}
+
+	c.rules.down = true
+	if a := run(`{"name":"X","base":{"game_id":"g2","version":"1.4"},"steps":[]}`, 200); a.Replay != "pending" || a.Error == "" || string(a.JSON) != "null" || a.Ref != nil {
+		t.Errorf("while the rules service is down: %+v", a)
+	}
+
+	id, id2, group := "01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAW", "01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	step := func(id, more string) string { return `{"id":"` + id + `","on":true,"v":1,` + more + bonus[1:] }
+	for _, steps := range []string{
+		bonus,         // no id or v
+		step("x", ""), // not a ULID
+		step(id, "") + "," + step(id, ""),
+		step(id, `"group":"x",`),
+		step(id, `"group":"`+group+`",`) + "," + strings.Replace(step(id2, `"group":"`+group+`",`), "true", "false", 1),
+		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", "") + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB0", `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB1", `"group":"`+group+`",`), // split
+		step(id, "") + "," + strings.Replace(step(id2, ""), bonus[1:], roadmap[1:], 1),
+		step(id, `"extra":1,`),
+		step(id, `"group":"`+group+`",`),
+		strings.Replace(step(id, ""), `"on":true,`, "", 1),
+		step("0000000000000000000000NAME", ""),
+	} {
+		c.at("", "POST", "/api/ml/replay", `{"name":"X","steps":[`+steps+`]}`, 400)
+	}
+	c.at("", "POST", "/api/ml/replay", `{"steps":[]}`, 400)
+	c.at("", "POST", "/api/ml/replay", `{"name":"`+strings.Repeat("x", 130<<10)+`"}`, 413)
+}
+
+func TestReplayLimit(t *testing.T) {
+	c := newClient(t)
+	from := func(ip string) int {
+		req := httptest.NewRequest("POST", "/api/ml/replay", strings.NewReader(`{"name":"X"}`))
+		req.Header.Set("X-Viewer-Ip", ip)
+		rec := httptest.NewRecorder()
+		c.h.ServeHTTP(rec, req)
+		if rec.Code == 429 && rec.Header().Get("Retry-After") != "300" {
+			t.Errorf("Retry-After %q", rec.Header().Get("Retry-After"))
+		}
+		return rec.Code
+	}
+	from("2001:db8:1:2::1")
+	from("")
+	for _, row := range c.db.rows { // as if they had asked for all but one
+		row["n"] = &types.AttributeValueMemberN{Value: "299"}
+	}
+	for i, want := range []struct {
+		ip   string
+		code int
+	}{{"2001:db8:1:2::9", 200}, {"2001:db8:1:2::1", 429}, {"2001:db8:1:3::1", 200}, {"203.0.113.9", 200}, {"junk", 200}, {"", 429}} {
+		if got := from(want.ip); got != want.code {
+			t.Errorf("%d: %q = %d, want %d", i, want.ip, got, want.code)
+		}
+	}
+	c.db.down = true
+	if got := from("203.0.113.9"); got != 500 {
+		t.Errorf("with no count = %d", got)
 	}
 }
 

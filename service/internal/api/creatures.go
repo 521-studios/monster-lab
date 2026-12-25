@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
@@ -259,22 +260,101 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusOK, contentRef{JSON: v.JSON}, err)
 		return
 	}
+	ref := refTo(c, v, block.Name)
+	if ref.From != nil {
+		ref.JSON = v.JSON
+	}
+	reply(w, http.StatusOK, ref, nil)
+}
+
+// refTo is c's ContentRef without its json. was is the name of the block c.Name replaced.
+func refTo(c lab.Creature, v creatureView, was string) contentRef {
+	if c.Base == nil {
+		return contentRef{}
+	}
 	var mods []mod
 	for i, s := range c.Steps {
 		if v.Results[i].Status == lab.Applied {
 			mods = append(mods, mod{s.Kind, s.ID, s.V, s.Params})
 		}
 	}
-	if c.Name != block.Name { // the name isn't a step
+	if c.Name != was { // the name isn't a step
 		params, _ := json.Marshal(map[string]string{"target": "/name", "value": c.Name})
 		mods = append(mods, mod{"set", c.ID, lab.StepVersion, params})
 	}
 	if mods == nil {
-		reply(w, http.StatusOK, contentRef{Base: c.Base}, nil)
+		return contentRef{Base: c.Base}
+	}
+	return contentRef{From: c.Base, Modifications: mods}
+}
+
+// recordID stands for a creature the Lab doesn't keep. It's the id of the modification that
+// names it, so it has to be the same each time.
+const recordID = "0000000000000000000000NAME"
+
+// replayRecord works out a creature that another app keeps, and keeps nothing.
+func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
+	ok, err := h.store.AllowReplay(r.Context(), r.Header.Get(viewerIPHeader))
+	if err == nil && !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(store.ReplayWindow.Seconds())))
+		writeError(w, http.StatusTooManyRequests, "slow_down", "too many requests; try again in a few minutes")
 		return
 	}
-	reply(w, http.StatusOK, contentRef{From: c.Base, Modifications: mods, JSON: v.JSON}, nil)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	var in struct {
+		Name  string    `json:"name"`
+		Base  *lab.Base `json:"base"`
+		Steps []struct {
+			lab.Step
+			On *bool `json:"on"` // left out, it would read as off
+		} `json:"steps"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	steps := make([]lab.Step, len(in.Steps))
+	for i, s := range in.Steps {
+		if s.On == nil || s.ID == recordID {
+			writeError(w, http.StatusBadRequest, "invalid_request", "every step needs on, and an id of its own")
+			return
+		}
+		steps[i], steps[i].On = s.Step, *s.On
+	}
+	c, err := lab.Restore(in.Name, in.Base, steps)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	c.ID = recordID
+	h.finish(r.Context(), &c)
+	var block struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(c.Finished.JSON, &block) // before view put the creature's name in
+	v := view(c)
+	out := struct {
+		Replay  string          `json:"replay"`
+		Error   string          `json:"replay_error,omitempty"`
+		Results []lab.Result    `json:"results"`
+		Level   *int            `json:"level"`
+		Reads   *int            `json:"read_level"`
+		Mixed   bool            `json:"mixed"`
+		JSON    json.RawMessage `json:"json"`
+		Ref     *contentRef     `json:"ref"`
+	}{v.Replay, v.Error, v.Results, v.Level, v.Reads, v.Mixed, v.JSON, nil}
+	if v.Replay == "done" && v.Level != nil {
+		ref := refTo(c, v, block.Name)
+		out.Ref = &ref
+	}
+	reply(w, http.StatusOK, out, nil)
 }
+
+// viewerIPHeader is set by a CloudFront Function to the viewer's address, over any the
+// viewer sent. Where it isn't set up, everyone shares one limit.
+const viewerIPHeader = "X-Viewer-Ip"
 
 func (h creatures) rename(w http.ResponseWriter, r *http.Request) {
 	var in struct {
