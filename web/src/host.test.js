@@ -80,10 +80,15 @@ test('when the server has not answered three times in a row, the app hears why, 
   await t.name('C')
   assert.deepEqual(said().slice(2), [['B', true, 'offline'], ['C', true, 'offline']])
   await fail()
-  tries.at(-1)[1].ok(made(tries.at(-1)[0]))
-  await settle()
+  const ok = async () => { tries.at(-1)[1].ok(made(tries.at(-1)[0])); await settle() }
   await t.name('D')
-  assert.deepEqual(said().slice(4), [['C', undefined, undefined], ['D', true, undefined]])
+  await ok() // for C, which D has overtaken, so nothing is safe yet
+  await t.name('E')
+  assert.deepEqual(said().slice(4), [['D', true, 'offline'], ['E', true, 'offline']])
+  await ok()
+  await ok()
+  await t.name('F')
+  assert.deepEqual(said().slice(6), [['E', undefined, undefined], ['F', true, undefined]])
 })
 
 test('a refusal goes back to the last record that was taken, dropping what came after', async () => {

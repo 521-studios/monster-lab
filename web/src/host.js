@@ -56,9 +56,11 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
         const { replay: state, replay_error, ref, ...made } = await replay(record)
         if (state !== 'done') throw new Error(replay_error)
         tries = 0
-        failing = undefined
         done = at
-        if (at === n && !over) told = tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
+        if (at === n && !over) {
+          failing = undefined
+          told = tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
+        }
       } catch (e) {
         // Only these say that the record is wrong. For the rest, it stays pending.
         if (e.status === 400 || e.status === 413) {
