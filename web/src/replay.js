@@ -34,9 +34,10 @@ export async function replay(base, steps, apply, cache, entry, on) {
       return { ...r, creature: tag(r.creature, s.id) }
     }
     const equip = s.kind === 'equip'
-    const { game_id, version, replaced } = s.params
+    const { game_id, version, replaced, worn } = s.params
+    const full = async (x) => (x.stat_block ? x : entry(x.game_id, x.version))
     const gear = equip || s.kind === 'unequip'
-    const r = applyChange(creature, gear ? { ...s, params: { ...s.params, item: s.params.item ?? await entry(game_id, version), ...(replaced ? { replaced: replaced.stat_block ? replaced : await entry(replaced.game_id, replaced.version) } : {}) } } : s)
+    const r = applyChange(creature, gear ? { ...s, params: { ...s.params, item: s.params.item ?? await entry(game_id, version), ...(replaced ? { replaced: await full(replaced) } : {}), ...(worn ? { worn: Object.fromEntries(await Promise.all(Object.entries(worn).map(async ([id, x]) => [id, await full(x)]))) } : {}) } } : s)
     if (r.status === 'failed') throw Object.assign(new Error(r.reason), { rule: true })
     return equip && r.status === 'applied' ? { ...r, creature: tag(r.creature, s.id) } : r
   }
@@ -83,10 +84,11 @@ export async function replayWorn(base, steps, worn, apply, cache, entry) {
   // An id is only one of a kind in its list.
   const ours = (list, id) => valueAt(r.creature, list)?.[valueAt(theirs, list).findIndex((x) => x.lab_id === id)]?.lab_id ?? id
   const named = worn.map((s) => {
-    const { target, replaces, slot } = s.params
+    const { target, replaces, slot, worn: rest } = s.params
     const own = {
       ...(target ? { target: target.replace(/^(.*)\/@([^/]+)$/, (_, list, id) => `${list}/@${ours(list, id)}`) } : {}),
       ...(replaces ? { replaces: ours(slot ? '/stat_block/gear' : '/stat_block/offense/offensive_actions', replaces) } : {}),
+      ...(rest ? { worn: Object.fromEntries(Object.entries(rest).map(([id, x]) => [ours('/stat_block/gear', id), x])) } : {}),
     }
     return { ...s, params: { ...s.params, ...own } }
   })

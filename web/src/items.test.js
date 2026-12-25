@@ -47,7 +47,7 @@ test('a second size takes the place of the first; other traits are added', async
   assert.deepEqual([rare, evil].map(stepLabel), ['Changed rarity Common → Rare', 'Added trait Evil'])
   assert.ok(!JSON.stringify(evil).includes('rules text'))
   const { creature_type: type } = (await run(large, rare, evil)).creature.stat_block
-  assert.deepEqual(type.traits.map((t) => t.name), ['Large', 'Undead', 'Rare', 'Evil'])
+  assert.deepEqual(type.traits.map((t) => t.name), ['Rare', 'Evil', 'Large', 'Undead'])
   assert.deepEqual([type.size, type.rarity], ['Large', 'Rare'])
 })
 
@@ -104,13 +104,13 @@ test('an alignment changes as one, and says so', async () => {
 test('on a Remastered creature Evil is a trait like any other', async () => {
   const { creature } = await run(traitStep(ghoul, TRAITS, traitItem({ name: 'evil', edition: 'remastered' })))
   const { traits, alignment } = creature.stat_block.creature_type
-  assert.deepEqual([traits.at(-1).name, traits.at(-1).classes, alignment], ['evil', undefined, undefined])
+  assert.deepEqual([traits[1].name, traits[1].classes, alignment], ['evil', undefined, undefined])
 })
 
 test('removing a rarity makes a creature Common', async () => {
   const rare = traitStep(ghoul, TRAITS, traitItem({ name: 'Rare' }))
   const { creature } = await run(rare)
-  const back = { kind: 'remove', params: removeParams(itemAt(creature, `${TRAITS}/2`)) }
+  const back = { kind: 'remove', params: removeParams(itemAt(creature, `${TRAITS}/0`)) }
   assert.equal(stepLabel(back), 'Changed rarity Rare → Common')
   assert.equal((await run(rare, back)).creature.stat_block.creature_type.rarity, 'Common')
 })

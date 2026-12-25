@@ -39,6 +39,7 @@ const LISTS = [
 // The kinds of part there are, in words for several: "no Strikes".
 export const KINDS = { trait: 'traits', sense: 'senses', language: 'languages', ability: 'abilities', immunity: 'immunities', resistance: 'resistances', weakness: 'weaknesses', Speed: 'Speeds', Strike: 'Strikes', spells: 'spells' }
 const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value, item.modifiers?.length ? `(${item.modifiers.map((m) => m.name).join(', ')})` : undefined].filter((x) => x !== undefined).join(' '))
+const VALUED = ['resistance', 'weakness'] // these move with the level, and are nothing but their value
 // What two parts must share to be the same one at another strength.
 const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}`, trait: (x) => slotOf(x) || lower(x.name) }
 const keyOf = (what, item) => (same[what] || ((x) => lower(x.name)))(item)
@@ -52,13 +53,13 @@ function rival(creature, part) {
   const old = all.find((x) => x.name && keyOf(what, x) === keyOf(what, inner))
   if (!old) return null
   const about = what === 'Strike' ? HOLDS.attack({ attack: old }).about : what === 'spells' ? spellsText(old) : what === 'ability' ? '' : words(what, old)
-  return { lab_id: old.lab_id, about, inner: old, same: !['Strike', 'spells', 'ability'].includes(what) && lower(about) === lower(part.about || part.name) }
+  return { lab_id: old.lab_id, about, inner: old, same: !['Strike', 'spells', 'ability', ...VALUED].includes(what) && lower(about) === lower(part.about || part.name) }
 }
 
 // Whether the creature already has just this: item is the part's entry, its numbers moved or not. A Strike's
 // words leave out what else it does (knockdown), so the whole of it is compared.
 export const hasSame = ({ what, has }, item) =>
-  Boolean(has && (has.same || (['Strike', 'spells', 'ability'].includes(what) && !diff(untagItems(has.inner), untagItems(item[item.offensive_action_type] || item)).length)))
+  Boolean(has && (has.same || (VALUED.includes(what) && lower(words(what, item)) === lower(has.about)) || (['Strike', 'spells', 'ability'].includes(what) && !diff(untagItems(has.inner), untagItems(item[item.offensive_action_type] || item)).length)))
 
 // The donor's parts in stat block order: [{ label, parts: [{ what, path: its list, name, about,
 // item: the list's entry, inner: what that holds, has }] }]. A size takes the
@@ -94,10 +95,10 @@ const NAMES = [[/bonuses\/\d$/, 'attack', true], [/spell_attack$/, 'attack', tru
 // A part with its numbers moved from the donor's level to the creature's:
 // { item, about, moved: ["attack +9 → +20"], left: ["2d6 poison in its text"],
 // high: "2d6+26 damage", or null }.
-export function movePart({ what, path, item, inner, about, name }, from, to) {
-  const r = ['Strike', 'spells', 'ability'].includes(what) ? moveItem(path, item, from, to) : { item, moved: [], left: [] }
+export function movePart({ what, path, item, about }, from, to) {
+  const r = ['Strike', 'spells', 'ability', ...VALUED].includes(what) ? moveItem(path, item, from, to) : { item, moved: [], left: [] }
   const unmoved = r.left.filter((l) => !/\/traits\/\d+\/(?!value$)/.test(l.path)) // a trait's own rules aren't the creature's numbers
-  const nameOf = (at) => NAMES.find(([re]) => re.test(at))
+  const nameOf = (at) => (VALUED.includes(what) ? [null, item.name] : NAMES.find(([re]) => re.test(at)))
   const later = ({ path: at }) => !/bonuses\/[1-9]/.test(at) // the later attacks follow the first
   const moved = r.moved.filter(later).flatMap(({ path: at, from: was, to: now }) => {
     const [, label, sign] = nameOf(at) || []
@@ -109,10 +110,8 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
     return !label ? `${text} in its text` : label === 'damage' ? `${text} ${valueAt(r.item, at.replace(/formula$/, 'damage_type')) || 'damage'}` : `${label} ${shown(Number(text), sign)}`
   })
   const high = what === 'Strike' && r.moved.find((m) => /formula$/.test(m.path) && tooHigh(m.to, to))
-  // The book has no table for these.
-  if (from !== to && ['resistance', 'weakness'].includes(what) && inner.value) left.push(`${what} ${name}`)
   const held = HOLDS[item.offensive_action_type]
-  return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)], high: high ? `${high.to} damage` : null }
+  return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : VALUED.includes(what) && r.moved.length ? words(what, r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)], high: high ? `${high.to} damage` : null }
 }
 
 // The step that borrows part. donor is { game_id, version, name }. item is the part's entry
@@ -120,7 +119,7 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
 export function borrowStep(creature, donor, part, item = part.item, check = []) {
   const { what, path, has, name, inner } = part
   const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
-  const said = what === 'trait' && slotOf(item) ? `size ${name}` : ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${name}`
+  const said = what === 'trait' && slotOf(item) ? `size ${name}` : ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${VALUED.includes(what) ? words(what, item) : name}`
   return {
     kind: 'add',
     params: {

@@ -294,10 +294,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     setEditing({ target: targetAt(block, path), ...more })
   }
   const toAC = () => goTo('/stat_block/defense/ac/value')
-  const unequip = (worn) => {
+  const unequip = (worn, all) => {
     closed()
     next.current = { list: GEAR, i: 'end' }
-    save(act.drop(takeOff(worn), true, 'unequip'))
+    save(act.drop(takeOff(worn, all), true, 'unequip'))
   }
   const slots = (steps) => {
     closed()

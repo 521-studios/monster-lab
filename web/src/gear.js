@@ -43,13 +43,19 @@ export function lineOf(creature, { attack } = {}) {
 }
 
 const ref = ({ game_id, version, name }) => ({ game_id, version, name })
+// The other suits of armor among all, by lab id, as f makes them: { worn }, or {} if there's one suit. AC counts
+// only one, so the engine asks for the rest when one goes. all is what wornBy finds, each with its row.
+function others(all, { entry }, f) {
+  const suits = all.filter((w) => w.slot === 'armor' && w.row?.item && w.entry.lab_id !== entry.lab_id)
+  return suits.length ? { worn: Object.fromEntries(suits.map((w) => [w.entry.lab_id, f(w.row)])) } : {}
+}
 // row is a published one, as api/pfsrd2.js finds it. old, if it takes one's place, is
 // { entry, row }.
-export const gearStep = (row, old) => ({
+export const gearStep = (row, old, all = []) => ({
   kind: 'equip',
-  params: { ...ref(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: ref(old.row), was: old.entry.name } : {}) },
+  params: { ...ref(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: ref(old.row), was: old.entry.name, ...(kindOf(row.item) === 'armor' ? others(all, old, ref) : {}) } : {}) },
 })
-export const takeOff = ({ entry, row }) => ({ target: `${GEAR}/@${entry.lab_id}`, ...ref(row), name: entry.name })
+export const takeOff = ({ entry, row }, all = []) => ({ target: `${GEAR}/@${entry.lab_id}`, ...ref(row), name: entry.name, ...(kindOf(row.item) === 'armor' ? others(all, { entry }, ref) : {}) })
 export const plainItem = (name) => ({ kind: 'add', params: { section: GEAR, item: part('item', { name }) } })
 export const gearLabel = ({ name, was }) => (was ? `Swapped ${was} for ${lower(name)}` : `Added ${lower(name)}`)
 
@@ -74,6 +80,8 @@ export function wornText(steps) {
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`
 }
 
+const strikes = (c) => (valueAt(c, ACTIONS) || []).flatMap(({ attack }) => attack?.weapon || [])
+
 // What changes from one creature to another, in the order the stat block has it.
 export function changes(a, b) {
   const moved = (path, name, sign, unit = '') => {
@@ -91,6 +99,7 @@ export function changes(a, b) {
     ...grouped([['fort', 'Fortitude'], ['ref', 'Reflex'], ['will', 'Will']].flatMap(([k, name]) => moved(`/stat_block/defense/saves/${k}/value`, name, true))),
     ...grouped(each('/stat_block/offense/speed/movement', ({ movement_type: t }, i) => moved(`/stat_block/offense/speed/movement/${i}/value`, !t || t === 'walk' ? 'Speed' : `${t} Speed`, false, ' feet'))),
     ...grouped(each('/stat_block/statistics/skills', ({ name }, i) => moved(`/stat_block/statistics/skills/${i}/value`, name, true))),
+    ...strikes(a).filter((w) => !strikes(b).includes(w)).map((w) => `loses its ${w} Strike`), // a shield's boss or spikes
   ].concat(block(b) && !block(a) ? ['adds Shield Block'] : [])
 }
 
@@ -100,19 +109,19 @@ export const mainOf = (worn, slot) => worn.filter((w) => w.slot === slot).reduce
 const bonusOf = ({ row }) => row?.item?.stat_block?.defense?.ac_bonus?.bonus_value ?? 0
 
 // What taking off { entry, row } would change.
-export function previewOff(creature, worn) {
-  const r = apply(creature, { id: 'preview', v: 1, kind: 'unequip', params: { ...takeOff(worn), item: worn.row.item } })
+export function previewOff(creature, worn, all = []) {
+  const r = apply(creature, { id: 'preview', v: 1, kind: 'unequip', params: { ...takeOff(worn), item: worn.row.item, ...others(all, worn, (r) => r.item) } })
   return r.status === 'applied' ? changes(creature, r.creature).join(', ') || 'no numbers change' : ''
 }
 
 // What a published armor or shield would do to the creature: { text }, or { refused: why }.
-export function previewGear(creature, row, old) {
+export function previewGear(creature, row, old, all = []) {
   if (old && lower(old.entry.name) === lower(row.name)) return { refused: 'It has this already' }
   const { params } = gearStep(row, old)
-  const r = apply(creature, { id: 'preview', v: 1, kind: 'equip', params: { ...params, item: row.item, ...(old ? { replaced: old.row.item } : {}) } })
+  const r = apply(creature, { id: 'preview', v: 1, kind: 'equip', params: { ...params, item: row.item, ...(old ? { replaced: old.row.item, ...others(all, old, (r) => r.item) } : {}) } })
   if (r.status !== 'applied') return { refused: r.reason[0].toUpperCase() + r.reason.slice(1) }
   const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map((m) => m.name) || []
-  const all = changes(creature, r.creature)
-  const last = all.at(-1) === 'adds Shield Block' ? all.splice(-1) : []
-  return { text: [...all, ...stats, ...last].join(', ') || 'no numbers change' }
+  const moved = changes(creature, r.creature)
+  const last = moved.at(-1) === 'adds Shield Block' ? moved.splice(-1) : []
+  return { text: [...moved, ...stats, ...last].join(', ') || 'no numbers change' }
 }

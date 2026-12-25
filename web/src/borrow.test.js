@@ -69,7 +69,7 @@ test('dice in words, resistances, and the same level', () => {
   assert.deepEqual(left(breath), ['2d6 fire in its text'])
   // A wait with the same dice as the damage doesn't hide the damage.
   assert.deepEqual(left({ name: 'Breath', text: 'It can’t do so again for 1d4 rounds.', damage: [{ formula: '1d4', damage_type: 'fire' }] }), ['1d4 fire'])
-  assert.deepEqual(movePart(part('fire 2'), 2, 10).left, ['resistance fire 2'])
+  assert.deepEqual(movePart(part('fire 2'), 2, 10).left, [])
   for (const name of ['claw', 'Stench', 'fire 2']) assert.deepEqual([movePart(part(name), 2, 2).moved, movePart(part(name), 2, 2).left], [[], []])
 })
 
@@ -240,31 +240,53 @@ test("a borrowed size takes the place of the creature's, and a trait that of the
   giver.stat_block.defense.hitpoints[0].immunities = [{ name: 'fire', modifiers: [{ name: 'except magical' }] }]
   const own = block(2)
   own.stat_block.creature_type.creature_types = ['Humanoid', 'Human', 'Fire']
-  own.stat_block.creature_type.traits.push({ name: 'Human' }, { name: 'Good', classes: ['alignment'] }, { name: 'Fire' })
+  own.stat_block.creature_type.traits = [{ name: 'Rare', classes: ['rare'] }, { name: 'Good', classes: ['alignment'] }, { name: 'Medium', classes: ['size'] }, { name: 'Fire' }, { name: 'Human' }, { name: 'Humanoid' }] // as printed
   own.stat_block.defense.hitpoints[0].immunities = [{ name: 'fire' }]
   const to = tag(own, 'base')
-  assert.deepEqual(swappable(to).map((t) => t.name), ['Humanoid', 'Human', 'Fire'])
+  assert.deepEqual(swappable(to).map((t) => t.name), ['Fire', 'Human', 'Humanoid'])
   const all = partsOf(giver, to).flatMap((g) => g.parts)
   const n = (name) => all.findIndex((p) => p.name === name)
   assert.deepEqual([all[n('Large')].has.about, all[n('Large')].has.same, n('Evil')], ['Medium', false, -1])
-  assert.equal(partsOf(own, to)[0].parts[0].has.same, true) // Medium already
+  assert.equal(partsOf(own, to)[0].parts.find((p) => p.name === 'Medium').has.same, true)
   const id = (name) => swappable(to).find((t) => t.name === name).lab_id
   const traits = (...picks) => {
     const steps = borrowSteps(to, donor, giver, picks)
     const end = steps.reduce((c, s, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...s }); assert.equal(r.status, 'applied', r.reason); return r.creature }, to)
     return [end.stat_block.creature_type.traits.map((t) => t.name).join(), changeLabel(steps), end.stat_block.creature_type.creature_types.join()]
   }
-  assert.deepEqual(traits({ n: n('Large') }, { n: n('Xulgath'), over: id('Human') }), ['Large,Rare,Humanoid,Good,Fire,Xulgath', 'Borrowed 2 parts from Xulgath', 'Humanoid,Fire'])
+  assert.deepEqual(traits({ n: n('Large') }, { n: n('Xulgath'), over: id('Human') }), ['Rare,Good,Large,Fire,Humanoid,Xulgath', 'Borrowed 2 parts from Xulgath', 'Humanoid,Fire'])
   assert.equal(traits({ n: n('Xulgath'), over: id('Human') })[1], 'Borrowed trait Xulgath from Xulgath in place of Human')
   // A removal that came with something else is a part of its own.
   assert.match(changeLabel([{ kind: 'add', params: { section: '/x', item: {}, text: 'Borrowed scent', from: donor } }, { kind: 'remove', params: { target: '/stat_block/creature_type/traits/@base.human.0', name: 'trait Human' } }]), /and 1 more$/)
   assert.equal(traits({ n: n('Large') })[1], 'Borrowed size Large from Xulgath')
-  assert.equal(traits({ n: n('Xulgath') })[0], 'Medium,Rare,Humanoid,Human,Good,Fire,Xulgath')
+  assert.equal(traits({ n: n('Xulgath') })[0], 'Rare,Good,Medium,Fire,Human,Humanoid,Xulgath')
   // One that has gone since is no trouble: it's added.
-  assert.equal(traits({ n: n('Xulgath'), over: 'base.gone.0' })[0], 'Medium,Rare,Humanoid,Human,Good,Fire,Xulgath')
+  assert.equal(traits({ n: n('Xulgath'), over: 'base.gone.0' })[0], 'Rare,Good,Medium,Fire,Human,Humanoid,Xulgath')
   // The trait fire and the immunity fire have the same lab id, and both go.
   assert.equal(id('Fire'), to.stat_block.defense.hitpoints[0].immunities[0].lab_id)
   const both = borrowSteps(to, donor, giver, [{ n: n('Xulgath'), over: id('Fire') }, { n: n('fire (except magical)') }])
   assert.deepEqual([both[0].params.target, both[2].params.replaces], [`/stat_block/creature_type/traits/@${id('Fire')}`, id('Fire')])
   assert.deepEqual(both.map((s) => s.kind), ['remove', 'add', 'add'])
+})
+
+test('a resistance or weakness moves with the level', () => {
+  const giver = block(10)
+  giver.stat_block.defense.hitpoints[0] = { hp: 20, resistances: [{ name: 'fire', value: 13 }, { name: 'cold', value: 10, modifiers: [{ name: 'except magical' }] }], weaknesses: [{ name: 'acid', value: 7 }, { name: 'splash' }] }
+  const to = tag(block(1), 'base')
+  to.stat_block.defense.hitpoints[0].resistances[0].value = 3
+  const all = partsOf(giver, to).flatMap((g) => g.parts)
+  const p = (name) => all.find((x) => x.name === name)
+  // GM Core p. 119: level 10 is 13 and 7, level 1 is 3 and 2. A value between them stays between them.
+  const moved = (name) => { const m = movePart(p(name), 10, 1); return [m.moved, m.about, m.left] }
+  assert.deepEqual(moved('fire 13'), [['fire 13 → 3'], 'fire 3', []])
+  assert.deepEqual(moved('cold 10 (except magical)'), [['cold 10 → 3'], 'cold 3 (except magical)', []])
+  assert.deepEqual(moved('acid 7'), [['acid 7 → 2'], 'acid 2', []])
+  assert.deepEqual(moved('splash'), [[], '', []])
+  // It has fire 3 already: that's what 13 comes to here, but not as printed.
+  const n = all.indexOf(p('fire 13'))
+  assert.deepEqual([false, true].map((printed) => borrowSteps(to, donor, giver, [{ n, printed }]).map((s) => s.params.text)), [[], ['Borrowed resistance fire 13 from Xulgath']])
+  const [step] = borrowSteps(to, donor, giver, [{ n: all.indexOf(p('acid 7')) }])
+  assert.deepEqual([step.params.text, step.params.item.value, step.params.check], ['Borrowed weakness acid 2 from Xulgath', 2, undefined])
+  // The book's table stops at 24, so past that it stays, to be looked at.
+  assert.deepEqual(movePart(p('acid 7'), 10, 25).left, ['acid 7'])
 })

@@ -128,9 +128,37 @@ test('an app takes off and swaps what the record put on, naming it as the finish
   assert.deepEqual([gear(off.creature), gear(off.dressed.creature), off.dressed.creature.stat_block.defense.ac.value], [['rope', 'chain mail'], ['rope'], 18])
   // The same id in another list: a later item's link has the armor's name.
   steps.push({ id: 'R1', on: true, v: 1, kind: 'add', params: { section: '/stat_block/gear', item: { name: 'odd charm', links: [{ name: 'chain mail', aonid: 6, 'game-obj': 'Armor', type: 'link' }] } } })
-  const both = await show([{ kind: 'unequip', params: { item: items.chain, target: `/stat_block/gear/@${lab_id}` } }])
+  const both = await show([{ kind: 'unequip', params: { item: items.chain, target: `/stat_block/gear/@${lab_id}`, worn: { 'base.odd-charm.0': items.leather } } }])
   assert.deepEqual(gear(both.dressed.creature), ['rope', 'odd charm'])
   steps.pop()
   const swap = await show([{ kind: 'equip', params: { item: items.leather, replaces: lab_id, replaced: items.chain } }])
   assert.deepEqual(gear(swap.dressed.creature), ['rope', 'studded leather armor'])
+})
+
+test('of two suits, taking off the one that counts leaves the other', async () => {
+  const two = structuredClone(raw)
+  two.stat_block.gear.push(link('chain mail', 6, 'Armor'))
+  const c = tag(two, 'base')
+  const all = wornBy(c).map((w, i) => ({ ...w, row: row(['leather', 'chain'][i]) }))
+  const step = { kind: 'unequip', params: takeOff(all[0], all) }
+  assert.deepEqual(step.params.worn, { 'base.chain-mail.0': { game_id: 'chain', version: '1.0', name: 'Chain Mail' } })
+  assert.deepEqual([takeOff(all[0], [all[0]]).worn, gearStep(row('steel'), undefined, all).params.worn], [undefined, undefined])
+  const { creature: after, rows } = await replay(two, [{ id: 'S0', on: true, v: 1, ...step }], null, new Map(), async (id) => items[id])
+  assert.ok(rows[0].after, rows[0].error?.message)
+  assert.deepEqual(gear(after), ['longsword', 'rope', 'chain mail'])
+  const text = previewOff(c, all[0], all)
+  assert.match(text, /^AC 18 → /)
+  assert.ok(previewGear(c, row('steel'), undefined, all).text)
+  // A swap says so too, and its preview is what it does.
+  const swap = gearStep({ ...row('chain'), name: 'Other mail' }, all[0], all)
+  assert.deepEqual(Object.keys(swap.params.worn), ['base.chain-mail.0'])
+  assert.equal(previewGear(c, { ...row('chain'), name: 'Other mail' }, all[0], all).refused, undefined)
+})
+
+test('taking off a shield says that its boss goes too', () => {
+  const c = structuredClone(raw)
+  c.stat_block.gear = [{ name: 'steel shield with shield boss', links: [...link('steel shield', 3, 'Shields').links, ...link('shield boss', 9, 'Weapons').links] }]
+  c.stat_block.offense.offensive_actions = [{ name: 'Melee', attack: { weapon: 'shield boss' } }, { name: 'Melee', attack: { weapon: 'fist' } }]
+  const tagged = tag(c, 'base')
+  assert.equal(previewOff(tagged, { entry: tagged.stat_block.gear[0], row: row('steel') }), 'loses its shield boss Strike')
 })
