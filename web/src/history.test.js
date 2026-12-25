@@ -338,3 +338,19 @@ test('several steps are one change: undo, redo, off, moved past and deleted toge
   // Taking one of them off the stat block doesn't delete the rest.
   await h.run(act.drop({ target: `/list/@${c.id}.claw.0` })); assert.deepEqual(steps().map((s) => s.kind), ['set', 'add', 'add', 'remove'])
 })
+
+test('Elite is one press to put on and one to take off, each undone in one', async () => {
+  const { h, act, steps } = setup()
+  const find = (name) => async () => ({ kind: 'template', params: { name } })
+  const press = (name) => h.run(act.template(name, find(name)))
+  const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-')).join(' ')
+  await press('Elite'); await press('Weak'); assert.equal(order(), 'Elite Weak')
+  const { id } = steps()[0]
+  await press('Elite'); assert.equal(order(), 'Weak')
+  await h.undo(); assert.equal(order(), 'Elite Weak')
+  assert.equal(steps()[0].id, id)
+  await h.undo(); await h.undo(); assert.equal(order(), '')
+  await h.redo(); assert.equal(steps()[0].id, id)
+  await h.run(act.toggle(steps()[0])); await press('Elite'); assert.equal(order(), 'Elite') // the one that was off
+  await Promise.all([press('Elite'), press('Elite')]); assert.equal(order(), 'Elite') // two quick presses
+})

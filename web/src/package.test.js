@@ -27,7 +27,8 @@ test('another app can install the package and use it in plain Node', () => {
     assert.deepEqual(host(`
       import { createElement } from 'react'
       import { renderToString } from 'react-dom/server'
-      import Lab from '@521studios/monster-lab'
+      import Lab, { alignmentStep } from '@521studios/monster-lab'
+      if (alignmentStep({}, 'Lawful Good').params.now !== 'LG') throw new Error('alignmentStep')
       console.log(JSON.stringify(renderToString(createElement(Lab, { value: { name: 'Boss', base: { game_id: 'g', version: '1.4' }, steps: [] }, onChange() {} }))))`), '<p class="mute">Loading…</p>')
     // Its styles stay inside it.
     const css = readFileSync(join(mods, '@521studios/monster-lab/dist/lab.css'), 'utf8').replace(/\/\*.*?\*\//gs, '')

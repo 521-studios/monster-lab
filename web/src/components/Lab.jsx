@@ -3,6 +3,8 @@ import { lab } from '../api/lab.js'
 import { hostStore } from '../host.js'
 import Editor from './Editor.jsx'
 
+export { alignmentStep } from '../items.js' // for an app that turns changes of its own into steps
+
 // The editor in another app, which keeps the creature (521-architect labs.md section 4).
 // value: { name, base, steps }, read once: give it a key for each creature.
 // gear: { steps, onOpen } if the app keeps the creature's equipment, so that items aren't changed here.
