@@ -19,7 +19,7 @@ export default function Borrow({ creature, edition, toSharing, settled, draft, o
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find {...{ edition, toSharing }} onPick={setDonor} /> : (
-        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, onBorrow }} onPart={setPart} onDonor={(d) => { setPart(null); setDonor(d) }} />
+        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
