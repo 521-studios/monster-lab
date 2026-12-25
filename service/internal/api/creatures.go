@@ -20,7 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const maxBody = 64 << 10
+const maxBody = 128 << 10 // all the parts of the biggest published creature are 67 KB
 
 // replayTime is how long one request may spend replaying, however many times it
 // has to: the Lambda and CloudFront stop at 30 seconds.
@@ -375,7 +375,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
-		writeError(w, http.StatusRequestEntityTooLarge, "too_big", "the request body can be at most 64 KB")
+		writeError(w, http.StatusRequestEntityTooLarge, "too_big", "the request body can be at most 128 KB")
 		return false
 	}
 	writeError(w, http.StatusBadRequest, "invalid_request", "bad request body: "+err.Error())

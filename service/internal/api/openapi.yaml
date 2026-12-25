@@ -463,7 +463,7 @@ components:
         `mixed` or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
         block; `mixed`: it would be shared with both ORC and OGL content in it;
         `hidden`: a moderator has hidden it),
-        `too_big` (413: a request over 64 KB, or a creature over 380 KB), or `pending`
+        `too_big` (413: a request over 128 KB, or a creature over 380 KB), or `pending`
         (503: it couldn't be worked out just now; try again)
       content:
         application/json:

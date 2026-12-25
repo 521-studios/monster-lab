@@ -61,7 +61,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onD
   const [got, setGot] = useState(null) // { entry } or { error }
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
-  const [kept, setKept] = useState([]) // parts chosen so far: [{ n, printed }]
+  const [chosen, setKept] = useState([]) // parts chosen so far: [{ n, printed }]
   useEffect(() => {
     let alive = true
     setGot(null)
@@ -83,6 +83,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onD
   if (got.error) return <p className="error" role="alert">Couldn't load {donor.name}: {got.error}. <button type="button" onClick={() => setTries(tries + 1)}>Try again</button></p>
   // Looked up again, as an undo can change what the creature has of it.
   const all = groups.flatMap((g) => g.parts)
+  const kept = chosen.filter((k) => borrowSteps(creature, donor, got.entry, [k]).length) // a redo can give the creature one of them
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
   const borrow = (picks) => {
     const steps = borrowSteps(creature, donor, got.entry, picks)
