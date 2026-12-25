@@ -79,8 +79,8 @@ export function partsOf(donor, creature) {
 
 // Whether a damage formula adds over 2 more than the level's High Strike does (GM Core's table). Weapons keep their
 // dice, so a weak one moved far can end at 2d6+26, and no book prints that.
-// ponytail: measured on every published Strike, it marks all that end 6 over any printed one when moved up 9 levels,
-// 3 in 4 moved up 5, and under 2% of ordinary ones; fewer after small moves. v7f8 would fix the damage itself.
+// ponytail: measured on every published Strike, it marks nearly all that end 6 over any printed one when moved up 9
+// levels, about half moved up 5, and under 2% of ordinary ones; fewer after small moves.
 const flatOf = (formula) => Number(/^\d+d\d+\+(\d+)$/.exec(formula)?.[1] ?? 0)
 const tooHigh = (formula, level) => {
   const { columns, formulas } = TABLES.strike_damage
