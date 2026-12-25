@@ -1,4 +1,5 @@
 import { newName } from './roadmaps.js'
+import { ulid } from './store.js'
 
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
 // { do, undo }: async functions that each make one API call and return the creature.
@@ -160,10 +161,6 @@ export function actions(api, id, latest) {
     template(name, other, find) {
       let action
       let others = []
-      const undo = async (offs) => {
-        for (const a of offs) await a.undo() // in their order, as each goes back to its old place
-        return action.undo()
-      }
       return {
         do: async () => {
           if (!action) {
@@ -171,22 +168,27 @@ export function actions(api, id, latest) {
             const all = named(name)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
             if (!on) others = named(other).filter((s) => s.on).map((s) => this.remove(s))
-            action = on ? this.remove(on) : off ? this.toggle(off) : this.add(await find())
+            action = on ? this.remove(on) : off ? this.toggle(off) : this.add({ id: ulid(), ...(await find()) }) // with an id, it can be taken back if the reply is lost
           }
-          let c = await action.do()
-          for (const [i, a] of others.entries()) {
-            try {
+          const tried = []
+          try {
+            let c
+            for (const a of [action, ...others]) {
+              tried.push(a)
               c = await a.do()
-            } catch (e) {
-              // All or none. This one too: it may have saved and only the reply been lost.
-              await a.undo().catch(() => {})
-              await undo(others.slice(0, i)).catch(() => {})
-              throw e
             }
+            return c
+          } catch (e) {
+            // All or none. The one that failed too: it may have saved and only the reply been lost.
+            for (const a of [...tried.slice(1), action]) await a.undo().catch(() => {})
+            throw e
           }
-          return c
         },
-        undo: () => undo(others),
+        undo: async () => {
+          // In their order, as each goes back to its old place. An undo that failed may have put some back.
+          for (const a of others) await a.undo().catch((e) => { if (e.body?.error !== 'step_exists') throw e })
+          return action.undo()
+        },
       }
     },
     // Changes a damage formula's dice, which a bonus can't. Several in a row are one step.
