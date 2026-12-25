@@ -35,12 +35,15 @@ const minus = (n) => String(n).replace('-', '−')
 // and children(tools) goes under the changes.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
-export default function Editor({ api, id, refusal, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+// inRow: { onClose, slot } in another app: a bar of its own instead of titleActions, with the
+// app's slot under it, and the changes folded up where there's no room beside the block.
+export default function Editor({ api, id, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
   const [selected, setSelected] = useState(null) // a step's id
+  const [unfolded, setUnfolded] = useState(false) // the changes, in a narrow row
   const [adding, setAdding] = useState(null) // 'template', 'skill' or 'borrow'
   const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
@@ -137,6 +140,7 @@ export default function Editor({ api, id, refusal, titleActions, onChanged = () 
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
+      if (inRow && e.target !== document.body && !root.current?.contains(e.target)) return // the app's own undo
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
     }
@@ -180,11 +184,11 @@ export default function Editor({ api, id, refusal, titleActions, onChanged = () 
     .map(({ s, i, error }) => ({ s, error, noTable: s.kind === 'level' && s.params.mode === 'move' ? levelChoice(s.params, null, levelBelow(i), s.params.by).noTable : undefined }))
   const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
   const fix = (s) => {
-    flushSync(() => setSelected(s.id))
+    flushSync(() => { setSelected(s.id); setUnfolded(true) })
     const li = root.current.querySelector('.changes .selected')
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
-  const again = <button type="button" onClick={() => { focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
+  const again = <button type="button" onClick={() => { inRow ? root.current.querySelector('.bar input').focus() : focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = shown?.steps !== creature.steps
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
@@ -299,199 +303,221 @@ export default function Editor({ api, id, refusal, titleActions, onChanged = () 
   const reads = shown?.creature ? readLevel(shown.creature) : null
   const gap = reads !== null && Number.isInteger(level) && reads !== level && drift(shown.steps, shown.rows) !== 0
 
-  return (
-    <div className="lab" ref={root}>
-      {titleActions &&
-        createPortal(
-          <>
-            <button type="button" disabled={!history.canUndo()} onClick={history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-            <button type="button" disabled={!history.canRedo()} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
-          </>,
-          titleActions,
-        )}
-      <div className="sheet-side">
-        <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
-        {error ? <p className="error" role="alert">{error}</p> : null}
-        {scratch && shown && !block ? (
-          <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
-        ) : block ? (
-          <>
-            {row?.after ? (
-              <p className="notice">
-                Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked)}.{' '}
-                <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
-              </p>
-            ) : null}
-            {failed.length ? (
-              <p className="notice" role="alert">
-                Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map(stepLabel).join(', ')}. {again}
-              </p>
-            ) : null}
-            {against.map(({ s, error, noTable }) => (
-              <p className="notice" role="alert" key={s.id}>
-                Shown without {s.kind === 'template' ? 'the ' : ''}{stepLabel(s)}: {noTable === undefined ? errorMessage(error) : `no book table for level ${minus(noTable)}`}.{' '}
-                {noTable === undefined ? (
-                  <button type="button" onClick={() => fix(s)}>See the change</button>
-                ) : (
-                  <button type="button" disabled={!settled} onClick={() => { root.current.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
-                )}
-              </p>
-            ))}
-            {refused.map((s) => (
-              <p className="notice" role="alert" key={s.id}>
-                {s.params.name} needs a different choice, so the creature is shown without it.{' '}
-                <button type="button" onClick={() => fix(s)}>Change it</button>
-              </p>
-            ))}
-            <div className="sheet" aria-busy={waiting}>
-              <Guard block={block} message="This stat block can't be drawn. Switch off or delete the change that broke it.">
-                <CreatureStatBlock
-                  data={{ ...block, name: creature.name }}
-                  patches={patches}
-                  editLabel={(path) => {
-                    if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
-                    if (!finished) return null
-                    if (path === ALIGNMENT) return 'Alignment, change'
-                    const n = numberAt(block, path)
-                    if (n) return `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change`
-                    const it = itemAt(block, path)
-                    return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
-                  }}
-                  editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
-                  editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
-                  onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
-                  editing={opened?.line ? null : editing}
-                />
-              </Guard>
-            </div>
-            {number ? (
-              <NumberDialog
-                key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
-                number={number}
-                creature={shown.creature}
-                base={start}
-                from={scratch ? 'to start with' : undefined}
-                steps={road ? shown.steps.slice(1) : shown.steps}
-                rows={road ? shown.rows.slice(1) : shown.rows}
-                sent={sent.current}
-                settled={settled}
-                onChange={(from, to) => change(number, from, to)}
-                onClose={() => setEditing((e) => (e === opened ? null : e))}
-              >
-                {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
-                {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
-                {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
-                {found ? <Remove onRemove={() => remove()} /> : null}
-              </NumberDialog>
-            ) : finished && editing === ALIGNMENT ? (
-              <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
-            ) : end && opened.borrow ? (
-              <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
-            ) : end ? (
-              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
-            ) : found ? (
-              <ItemDialog
-                key={found.target}
-                found={found}
-                step={writtenBy(creature.steps, found)}
-                creature={block}
-                edition={edition}
-                toSharing={toSharing}
-                settled={settled}
-                onSwap={add}
-                drafts={drafts.current}
-                onEdit={rewrite}
-                onTakeOff={unequip}
-                onAC={toAC}
-                onStrike={(path) => goTo(path)}
-                onSlots={slots}
-                path={editing}
-                check={unchecked?.params.check}
-                onChecked={checked}
-                onRemove={() => remove()}
-                onClose={() => setEditing((e) => (e === opened ? null : e))}
-              />
-            ) : null}
-          </>
-        ) : baseError ? (
-          <p className="error" role="alert">
-            {baseError} {again}
-          </p>
-        ) : (
-          <p className="mute">Loading the stat block…</p>
-        )}
-      </div>
-      <aside className="panel">
-        {shown?.creature ? <p className="mute">Tap anything in the stat block to change or remove it.</p> : null}
-        {shown?.creature ? (
-          <p className="level-line">
-            {Number.isInteger(level) ? (
-              <button type="button" className="level-edit" aria-label={levelLabel} aria-haspopup="dialog" aria-expanded={Boolean(opened?.line)} onClick={() => { setSelected(null); setChosen(want); setEditing({ line: true }) }}>
-                Level {minus(level)}
-              </button>
-            ) : (
-              <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
-            )}
-            {base ? <span className="mute">{base.name} is level {minus(creatureLevel(base) ?? '?')} in the book</span> : null}
-          </p>
-        ) : null}
-        {gap ? (
-          <p className="reads">
-            Its numbers read as level {minus(reads)}.{' '}
-            <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
-          </p>
-        ) : null}
-        <div className="row">
-          {['template', 'skill'].map((kind) => (
-            <button type="button" key={kind} className={kind === 'template' ? 'primary' : undefined} aria-expanded={adding === kind} disabled={!shown?.creature} onClick={() => setAdding(adding === kind ? null : kind)}>
-              Add a {kind}
+  const nameField = <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
+  const undoRedo = (
+    <>
+      <button type="button" disabled={!history.canUndo()} onClick={history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" disabled={!history.canRedo()} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+    </>
+  )
+  const count = changesOf(creature.steps).length - (road ? 1 : 0)
+
+  const fold = (
+    <button type="button" className="fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+      {count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'Level, templates, skills and borrowing'} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
+    </button>
+  )
+  const panel = (
+    <aside className="panel">
+      {shown?.creature ? <p className="mute">Tap anything in the stat block to change or remove it.</p> : null}
+      {shown?.creature ? (
+        <p className="level-line">
+          {Number.isInteger(level) ? (
+            <button type="button" className="level-edit" aria-label={levelLabel} aria-haspopup="dialog" aria-expanded={Boolean(opened?.line)} onClick={() => { setSelected(null); setChosen(want); setEditing({ line: true }) }}>
+              Level {minus(level)}
             </button>
-          ))}
-          <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
-        </div>
-        {adding === 'skill' && shown?.creature ? (
-          <SkillPicker
-            creature={shown.creature}
-            onClose={() => setAdding(null)}
-            onPick={(params) => {
-              setAdding(null)
-              setSelected(null)
-              setEditing({ skill: params.skill }) // its box opens once it's there
-              save(act.add({ kind: 'training', params }))
-            }}
-          />
-        ) : null}
-        {adding === 'borrow' && finished && block ? (
-          <Borrow {...borrow} onClose={() => setAdding(null)} />
-        ) : null}
-        {adding === 'template' ? (
-          <TemplatePicker
-            key={edition} // it starts on this one
-            edition={edition}
-            toSharing={toSharing}
-            onClose={() => setAdding(null)}
-            onPick={(t) => {
-              setAdding(null)
-              setSelected(null)
-              history.run(act.add({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } }))
-            }}
-          />
-        ) : null}
-        <Changes
-          steps={creature.steps}
-          rows={waiting ? null : shown.rows}
-          origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
-          selected={selected}
-          onSelect={setSelected}
-          edition={edition}
-          lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
-          onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
-          onToggle={(s) => history.run(act.toggle(s))}
-          onMove={(s, by) => history.run(act.move(s, by))}
-          onRemove={(s) => history.run(act.remove(s))}
+          ) : (
+            <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
+          )}
+          {base ? <span className="mute">{base.name} is level {minus(creatureLevel(base) ?? '?')} in the book</span> : null}
+        </p>
+      ) : null}
+      {gap ? (
+        <p className="reads">
+          Its numbers read as level {minus(reads)}.{' '}
+          <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
+        </p>
+      ) : null}
+      <div className="row">
+        {['template', 'skill'].map((kind) => (
+          <button type="button" key={kind} className={kind === 'template' ? 'primary' : undefined} aria-expanded={adding === kind} disabled={!shown?.creature} onClick={() => setAdding(adding === kind ? null : kind)}>
+            Add a {kind}
+          </button>
+        ))}
+        <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
+      </div>
+      {adding === 'skill' && shown?.creature ? (
+        <SkillPicker
+          creature={shown.creature}
+          onClose={() => setAdding(null)}
+          onPick={(params) => {
+            setAdding(null)
+            setSelected(null)
+            setEditing({ skill: params.skill }) // its box opens once it's there
+            save(act.add({ kind: 'training', params }))
+          }}
         />
-        {children?.({ creature, edition: scratch || base ? edition : undefined, fix, quietly, onError: setError })}
-      </aside>
+      ) : null}
+      {adding === 'borrow' && finished && block ? (
+        <Borrow {...borrow} onClose={() => setAdding(null)} />
+      ) : null}
+      {adding === 'template' ? (
+        <TemplatePicker
+          key={edition} // it starts on this one
+          edition={edition}
+          toSharing={toSharing}
+          onClose={() => setAdding(null)}
+          onPick={(t) => {
+            setAdding(null)
+            setSelected(null)
+            history.run(act.add({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } }))
+          }}
+        />
+      ) : null}
+      <Changes
+        steps={creature.steps}
+        rows={waiting ? null : shown.rows}
+        origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
+        selected={selected}
+        onSelect={setSelected}
+        edition={edition}
+        lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
+        onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
+        onToggle={(s) => history.run(act.toggle(s))}
+        onMove={(s, by) => history.run(act.move(s, by))}
+        onRemove={(s) => history.run(act.remove(s))}
+      />
+      {children?.({ creature, edition: scratch || base ? edition : undefined, fix, quietly, onError: setError })}
+    </aside>
+  )
+
+  const sheet = (
+    <div className="sheet-side">
+      {inRow ? null : nameField}
+      {error ? <p className="error" role="alert">{error}</p> : null}
+      {scratch && shown && !block ? (
+        <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
+      ) : block ? (
+        <>
+          {row?.after ? (
+            <p className="notice">
+              Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked)}.{' '}
+              <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
+            </p>
+          ) : null}
+          {failed.length ? (
+            <p className="notice" role="alert">
+              Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map(stepLabel).join(', ')}. {again}
+            </p>
+          ) : null}
+          {against.map(({ s, error, noTable }) => (
+            <p className="notice" role="alert" key={s.id}>
+              Shown without {s.kind === 'template' ? 'the ' : ''}{stepLabel(s)}: {noTable === undefined ? errorMessage(error) : `no book table for level ${minus(noTable)}`}.{' '}
+              {noTable === undefined ? (
+                <button type="button" onClick={() => fix(s)}>See the change</button>
+              ) : (
+                <button type="button" disabled={!settled} onClick={() => { root.current.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+              )}
+            </p>
+          ))}
+          {refused.map((s) => (
+            <p className="notice" role="alert" key={s.id}>
+              {s.params.name} needs a different choice, so the creature is shown without it.{' '}
+              <button type="button" onClick={() => fix(s)}>Change it</button>
+            </p>
+          ))}
+          <div className="sheet" aria-busy={waiting}>
+            <Guard block={block} message="This stat block can't be drawn. Switch off or delete the change that broke it.">
+              <CreatureStatBlock
+                data={{ ...block, name: creature.name }}
+                patches={patches}
+                editLabel={(path) => {
+                  if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
+                  if (!finished) return null
+                  if (path === ALIGNMENT) return 'Alignment, change'
+                  const n = numberAt(block, path)
+                  if (n) return `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change`
+                  const it = itemAt(block, path)
+                  return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
+                }}
+                editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
+                editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
+                onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
+                editing={opened?.line ? null : editing}
+              />
+            </Guard>
+          </div>
+          {number ? (
+            <NumberDialog
+              key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
+              number={number}
+              creature={shown.creature}
+              base={start}
+              from={scratch ? 'to start with' : undefined}
+              steps={road ? shown.steps.slice(1) : shown.steps}
+              rows={road ? shown.rows.slice(1) : shown.rows}
+              sent={sent.current}
+              settled={settled}
+              onChange={(from, to) => change(number, from, to)}
+              onClose={() => setEditing((e) => (e === opened ? null : e))}
+            >
+              {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
+              {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
+              {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
+              {found ? <Remove onRemove={() => remove()} /> : null}
+            </NumberDialog>
+          ) : finished && editing === ALIGNMENT ? (
+            <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+          ) : end && opened.borrow ? (
+            <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+          ) : end ? (
+            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+          ) : found ? (
+            <ItemDialog
+              key={found.target}
+              found={found}
+              step={writtenBy(creature.steps, found)}
+              creature={block}
+              edition={edition}
+              toSharing={toSharing}
+              settled={settled}
+              onSwap={add}
+              drafts={drafts.current}
+              onEdit={rewrite}
+              onTakeOff={unequip}
+              onAC={toAC}
+              onStrike={(path) => goTo(path)}
+              onSlots={slots}
+              path={editing}
+              check={unchecked?.params.check}
+              onChecked={checked}
+              onRemove={() => remove()}
+              onClose={() => setEditing((e) => (e === opened ? null : e))}
+            />
+          ) : null}
+        </>
+      ) : baseError ? (
+        <p className="error" role="alert">
+          {baseError} {again}
+        </p>
+      ) : (
+        <p className="mute">Loading the stat block…</p>
+      )}
+    </div>
+  )
+
+  return (
+    <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} ref={root}>
+      {titleActions && createPortal(undoRedo, titleActions)}
+      {inRow ? (
+        <div className="bar">
+          {nameField}
+          {undoRedo}
+          <button type="button" className="primary" onClick={inRow.onClose}>Done</button>
+        </div>
+      ) : null}
+      {inRow?.slot}
+      {inRow ? <div className="both">{fold}{panel}{sheet}</div> : <>{sheet}{panel}</>}
     </div>
   )
 }

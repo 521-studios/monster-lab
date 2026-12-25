@@ -6,7 +6,7 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
 
 // Where the headers that stay on the screen end.
-const headers = (el) => parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0
+const headers = (el) => el.closest('.lab').querySelector('.bar')?.getBoundingClientRect().bottom ?? (parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0)
 
 // Closes the box el is in, as its × does.
 export const dismiss = (el) => {
