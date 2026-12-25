@@ -96,6 +96,36 @@ func New(owner, name string, base *Base) (Creature, error) {
 	return c, c.Rename(name)
 }
 
+// Restore is a creature that another app keeps as its name, base and steps. The steps
+// must be ones this package could have made.
+func Restore(name string, base *Base, steps []Step) (Creature, error) {
+	c, err := New("", name, base)
+	if err != nil {
+		return c, err
+	}
+	groups := map[string]bool{}
+	for i, s := range steps {
+		switch {
+		case s.Group == "":
+		case i > 0 && s.Group == steps[i-1].Group:
+			if s.On != steps[i-1].On {
+				return c, invalid("a group's steps are on or off together")
+			}
+		case !ulid.Valid(s.Group):
+			return c, invalid("group must be a ULID")
+		case groups[s.Group]:
+			return c, invalid("a group's steps must be next to each other")
+		default:
+			groups[s.Group] = true
+		}
+	}
+	err = c.insert(slices.Clone(steps), nil)
+	if errors.Is(err, ErrStepExists) {
+		err = invalid("two steps have the same id")
+	}
+	return c, err
+}
+
 func (c *Creature) Rename(name string) error {
 	name = strings.TrimSpace(name)
 	if !shortText(name) {

@@ -7,6 +7,8 @@
 //	LABSHARED        / LABCREATURE#<id>      its row in the community's list
 //	LABHIDDEN        / LABCREATURE#<id>      the same, once a moderator has hidden it
 //	LABREPORTS       / LABCREATURE#<id>#<n>  one report about it, n from 00 to 19
+//
+// And, until its ttl, THROTTLE#ip#<ip> / W#<window>: the replays an address has asked for.
 package store
 
 import (
@@ -47,6 +49,7 @@ type DynamoAPI interface {
 	GetItem(context.Context, *dynamodb.GetItemInput, ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
 	Query(context.Context, *dynamodb.QueryInput, ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
 	TransactWriteItems(context.Context, *dynamodb.TransactWriteItemsInput, ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+	UpdateItem(context.Context, *dynamodb.UpdateItemInput, ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error)
 }
 
 type Store struct {

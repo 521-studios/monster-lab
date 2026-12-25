@@ -209,6 +209,38 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/ml/replay:
+    post:
+      summary: Work out a creature that another app keeps
+      description: |
+        For an app that has the Lab's editor in it and keeps the creature itself. Send its
+        name, base and every step, off ones too, as the editor gave them. Nothing is kept.
+        It needs no sign-in, and a token isn't looked at. An address gets 300 requests in
+        5 minutes, then 429.
+
+        If the replay can't finish, `replay` is `pending`, `json` and `ref` are null, and the
+        steps it didn't get to are `pending`: try again.
+      security: []
+      x-scopes: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { $ref: "#/components/schemas/Name" }
+                base: { $ref: "#/components/schemas/Base" }
+                steps: { type: array, items: { $ref: "#/components/schemas/Step" }, description: A group's steps are next to each other }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Replayed" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}/share:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -580,6 +612,26 @@ components:
         read_level: { type: [integer, "null"], description: "The level the block's numbers read as, from 521-engine's formula. Advice only: nothing enforces it. Null if there are no numbers to read, or it could not be worked out." }
         mixed: { type: boolean, description: "As in the list" }
         json: { type: [object, "null"], description: "The finished creature, as a pfsrd2 entry with your name for it. Null if there is nothing to build on: no base, or a base that isn't published any more." }
+    Replayed:
+      type: object
+      description: The same as in Creature, for what was sent
+      required: [replay, results, level, read_level, mixed, json, ref]
+      properties:
+        replay: { type: string, enum: [done, pending] }
+        replay_error: { type: string }
+        results: { type: array, items: { $ref: "#/components/schemas/Result" } }
+        level: { type: [integer, "null"] }
+        read_level: { type: [integer, "null"] }
+        mixed: { type: boolean }
+        json: { type: [object, "null"] }
+        ref:
+          type: [object, "null"]
+          description: "The ContentRef to keep, without its `json`: unless it has a `game_id`, put the `json` above in it. Null if there is no finished block."
+          properties:
+            game_id: { type: string }
+            version: { type: string }
+            base: { $ref: "#/components/schemas/Base" }
+            modifications: { type: array, items: { type: object } }
     ContentRef:
       oneOf:
         - type: object

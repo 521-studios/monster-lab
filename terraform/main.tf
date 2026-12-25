@@ -48,6 +48,12 @@ resource "aws_dynamodb_table" "lab" {
     type = "S"
   }
 
+  # Only the replay limit's counts have one.
+  ttl {
+    attribute_name = "ttl"
+    enabled        = true
+  }
+
   point_in_time_recovery {
     enabled = var.env == "production"
   }

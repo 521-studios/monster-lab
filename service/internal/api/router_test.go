@@ -102,7 +102,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 	t.Setenv("ENV", "staging")
 	t.Setenv("OIDC_ISSUER", issuer.URL)
 	t.Setenv("OIDC_AUDIENCE", "lab-web")
-	open := map[string]bool{"GET /api/ml/healthz": true, "GET /api/ml/openapi.yaml": true}
+	open := map[string]bool{"GET /api/ml/healthz": true, "GET /api/ml/openapi.yaml": true, "POST /api/ml/replay": true}
 	shared := map[string]bool{"GET /api/ml/search": true, "GET /api/ml/creatures/{id}/ref": true}
 	admins := map[string]bool{"GET /api/ml/reports": true, "PUT /api/ml/creatures/{id}/hidden": true, "DELETE /api/ml/creatures/{id}/reports/{report}": true}
 	for readers, let := range map[string]bool{"eb-web, rules-web": true, "": false, " , ": false} {

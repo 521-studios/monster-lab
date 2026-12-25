@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,28 @@ func (f *fakeDynamo) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func
 		Items:            []map[string]types.AttributeValue{it},
 		LastEvaluatedKey: map[string]types.AttributeValue{"pk": it["pk"], "sk": it["sk"]},
 	}, nil
+}
+
+// UpdateItem knows only the update the replay limit sends.
+func (f *fakeDynamo) UpdateItem(_ context.Context, in *dynamodb.UpdateItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.UpdateItemOutput, error) {
+	if f.down {
+		return nil, errors.New("down")
+	}
+	if aws.ToString(in.UpdateExpression) != "ADD n :one SET #ttl = :ttl" || in.ExpressionAttributeNames["#ttl"] != "ttl" || aws.ToString(in.ConditionExpression) != "attribute_not_exists(n) OR n < :max" {
+		return nil, errors.New("unknown update")
+	}
+	number := func(v types.AttributeValue) int {
+		n, _ := strconv.Atoi(v.(*types.AttributeValueMemberN).Value)
+		return n
+	}
+	k, n := rowKey(in.Key), 0
+	if cur := f.rows[k]; cur != nil {
+		if n = number(cur["n"]); n >= number(in.ExpressionAttributeValues[":max"]) {
+			return nil, &types.ConditionalCheckFailedException{}
+		}
+	}
+	f.rows[k] = map[string]types.AttributeValue{"pk": in.Key["pk"], "sk": in.Key["sk"], "ttl": in.ExpressionAttributeValues[":ttl"], "n": &types.AttributeValueMemberN{Value: strconv.Itoa(n + 1)}}
+	return &dynamodb.UpdateItemOutput{}, nil
 }
 
 func (f *fakeDynamo) TransactWriteItems(_ context.Context, in *dynamodb.TransactWriteItemsInput, _ ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error) {
@@ -172,6 +195,7 @@ func newClient(t *testing.T) client {
 	h.routes(r)
 	h.sharedRoutes(r)
 	h.publicRoutes(r)
+	r.Post("/api/ml/replay", h.replayRecord)
 	r.With(adminOnly).Group(h.adminRoutes)
 	return client{t, db, r, rules}
 }
