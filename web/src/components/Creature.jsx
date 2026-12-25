@@ -225,6 +225,15 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new', plus: step.params.item?.spells && '/spells/spell_list' }
     save(orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo))
   }
+  const borrow = {
+    creature: block, edition, toSharing, settled, draft: borrowing,
+    onBorrow: (steps) => {
+      const was = borrowing.current
+      borrowing.current = null
+      flushSync(() => setAdding(null))
+      add(steps.at(-1), () => { borrowing.current ??= was }, steps)
+    },
+  }
   const rewrite = (step, params, undo) => {
     closed()
     next.current = { list: found.list.replace(/[^/]+$/, params.section.split('/').at(-1)), i: step.id }
@@ -367,8 +376,10 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               </NumberDialog>
             ) : finished && editing === ALIGNMENT ? (
               <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+            ) : end && opened.borrow ? (
+              <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : end ? (
-              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+              <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
             ) : found ? (
               <ItemDialog
                 key={found.target}
@@ -442,20 +453,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           />
         ) : null}
         {adding === 'borrow' && finished && block ? (
-          <Borrow
-            creature={block}
-            edition={edition}
-            toSharing={toSharing}
-            settled={settled}
-            draft={borrowing}
-            onClose={() => setAdding(null)}
-            onBorrow={(steps) => {
-              const was = borrowing.current
-              borrowing.current = null
-              flushSync(() => setAdding(null))
-              add(steps.at(-1), () => { borrowing.current ??= was }, steps)
-            }}
-          />
+          <Borrow {...borrow} onClose={() => setAdding(null)} />
         ) : null}
         {adding === 'template' ? (
           <TemplatePicker

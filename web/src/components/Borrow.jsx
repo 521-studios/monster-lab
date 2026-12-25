@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { borrowSteps, hasSame, movePart, partsOf } from '../borrow.js'
+import { KINDS, borrowSteps, hasSame, movePart, partsOf } from '../borrow.js'
 import { levelOf } from '../numbers.js'
 import { EDITIONS } from '../roadmaps.js'
 import Popup from './Popup.jsx'
@@ -12,14 +12,16 @@ const minus = (n) => String(n).replace('-', '−')
 // Takes parts of a published creature for this one: find the creature, choose a part, then see
 // it as it will read here. It can be borrowed then, or kept while others are chosen.
 // onBorrow(steps) saves them as one change. draft is a ref that outlives the box, which a press
-// outside closes: { donor, chosen } while parts are chosen, or null.
-export default function Borrow({ creature, edition, toSharing, settled, draft, onBorrow, onClose }) {
+// outside closes: { donor, chosen } while parts are chosen, or null. kind is the only kind of part
+// it lists at first, when it was opened from that kind's place on the stat block, and at is that
+// place: its group comes first.
+export default function Borrow({ creature, edition, toSharing, settled, draft, kind, at, onBorrow, onClose }) {
   const [donor, setDonor] = useState(draft.current?.donor ?? null) // { game_id, version, name, edition }
   const [part, setPart] = useState(null)
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find {...{ edition, toSharing }} onPick={setDonor} /> : (
-        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
+        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
@@ -58,10 +60,11 @@ function Find({ edition, toSharing, onPick }) {
 
 const focusOn = (el) => el?.focus() // once, as it appears
 
-function Parts({ donor, creature, edition, toSharing, settled, part, draft, onPart, onDonor, onBorrow }) {
+function Parts({ donor, creature, edition, toSharing, settled, part, draft, kind, at, onPart, onDonor, onBorrow }) {
   const [got, setGot] = useState(null) // { entry } or { error }
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
+  const [only, setOnly] = useState(kind)
   const [chosen, setChosen] = useState(draft.current?.chosen ?? []) // parts chosen so far: [{ n, printed }]
   const setKept = (to) => {
     setChosen(to)
@@ -89,6 +92,8 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, onPa
   // Looked up again, as an undo can change what the creature has of it.
   const all = groups.flatMap((g) => g.parts)
   const kept = chosen.filter((k) => borrowSteps(creature, donor, got.entry, [k]).length) // a redo can give the creature one of them
+  const here = (g) => only && g.parts.some((p) => p.path === at && p.what === only)
+  const listed = groups.map((g) => ({ ...g, parts: g.parts.filter((p) => !only || p.what === only) })).filter((g) => g.parts.length).sort((a, b) => here(b) - here(a))
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
   const borrow = (picks) => {
     const steps = borrowSteps(creature, donor, got.entry, picks)
@@ -131,7 +136,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, onPa
         <p>{twin.name} is also in {EDITIONS[edition]}, like this creature. <button type="button" className="link" onClick={() => onDonor(twin)}>Use that one</button></p>
       ) : null}
       <ul>
-        {groups.map(({ label, parts }) => [
+        {listed.map(({ label, parts }) => [
           <li key={label} className="mute">{label}</li>,
           ...parts.map((p, i) => (
             <li key={`${label} ${i}`}>
@@ -143,6 +148,8 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, onPa
           )),
         ])}
       </ul>
+      {only && !listed.length ? <p>{donor.name} has no {KINDS[only]} to borrow.</p> : null}
+      {only ? <button type="button" className="link again" onClick={() => setOnly(null)}>Show all its parts</button> : null}
     </div>
   )
 }
