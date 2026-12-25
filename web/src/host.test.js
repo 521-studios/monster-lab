@@ -57,11 +57,33 @@ test('an answer that a later change overtook is not reported', async () => {
 })
 
 test('it stays pending, and tries again, until the server answers', async () => {
-  const fails = [new Error('offline'), Object.assign(new Error(), { status: 429 }), Object.assign(new Error(), { status: 404 }), null]
+  const fails = [new Error('offline'), Object.assign(new Error(), { status: 429 }), Object.assign(new Error('API request failed: 404'), { status: 404 }), null]
   const t = host({ replay: async (r) => { if (!fails.length) return made(r); const e = fails.shift(); if (e) throw e; return { replay: 'pending', replay_error: 'rules are down' } } })
   await t.name('A')
   await settle()
-  assert.deepEqual([t.says, t.waits, t.back], [['A?', 'A'], [1000, 2000, 4000, 8000], []])
+  assert.deepEqual([t.says, t.waits, t.back], [['A?', 'A?', 'A'], [1000, 2000, 4000, 8000], []])
+  assert.deepEqual(t.full.map((r) => r.failing), [undefined, 'API request failed: 404', undefined])
+})
+
+test('when the server has not answered three times in a row, the app hears why, with the latest changes', async () => {
+  const tries = []
+  const t = host({ replay: (r) => { const d = later(); tries.push([r, d]); return d.promise } })
+  const fail = async () => { tries.at(-1)[1].no(new Error('offline')); await settle() }
+  const said = () => t.full.map((r) => [r.name, r.pending, r.failing])
+  await t.name('A')
+  await fail()
+  await t.name('B')
+  await fail()
+  assert.deepEqual(said(), [['A', true, undefined], ['B', true, undefined]])
+  await fail()
+  await fail() // said once
+  await t.name('C')
+  assert.deepEqual(said().slice(2), [['B', true, 'offline'], ['C', true, 'offline']])
+  await fail()
+  tries.at(-1)[1].ok(made(tries.at(-1)[0]))
+  await settle()
+  await t.name('D')
+  assert.deepEqual(said().slice(4), [['C', undefined, undefined], ['D', true, undefined]])
 })
 
 test('a refusal goes back to the last record that was taken, dropping what came after', async () => {

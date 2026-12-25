@@ -160,6 +160,11 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		return nil, err
 	}
 	if res.StatusCode == http.StatusOK {
+		// The version asked for is gone, so this is another one's record. The page says so if a saved creature's numbers
+		// change; this is for whoever runs the service.
+		if f := res.Header.Values("X-Version-Fallback"); len(f) > 0 {
+			slog.Warn("replay: the rules API served another version than asked for", "method", method, "path", path, "fallback", f)
+		}
 		return res, nil
 	}
 	defer func() { _ = res.Body.Close() }()
