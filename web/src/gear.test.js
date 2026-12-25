@@ -126,6 +126,11 @@ test('an app takes off and swaps what the record put on, naming it as the finish
   assert.notEqual(lab_id, made.stat_block.gear[1].lab_id)
   const off = await show([{ kind: 'unequip', params: { item: items.chain, target: `/stat_block/gear/@${lab_id}` } }])
   assert.deepEqual([gear(off.creature), gear(off.dressed.creature), off.dressed.creature.stat_block.defense.ac.value], [['rope', 'chain mail'], ['rope'], 18])
+  // The same id in another list: a later item's link has the armor's name.
+  steps.push({ id: 'R1', on: true, v: 1, kind: 'add', params: { section: '/stat_block/gear', item: { name: 'odd charm', links: [{ name: 'chain mail', aonid: 6, 'game-obj': 'Armor', type: 'link' }] } } })
+  const both = await show([{ kind: 'unequip', params: { item: items.chain, target: `/stat_block/gear/@${lab_id}` } }])
+  assert.deepEqual(gear(both.dressed.creature), ['rope', 'odd charm'])
+  steps.pop()
   const swap = await show([{ kind: 'equip', params: { item: items.leather, replaces: lab_id, replaced: items.chain } }])
   assert.deepEqual(gear(swap.dressed.creature), ['rope', 'studded leather armor'])
 })

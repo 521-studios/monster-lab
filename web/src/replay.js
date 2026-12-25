@@ -5,14 +5,14 @@
 import { apply as applyChange, tag, untagItems } from './engine.js'
 import { gearLabel } from './gear.js'
 import { addedText } from './items.js'
-import { signed } from './numbers.js'
+import { signed, valueAt } from './numbers.js'
 import { weaponLabel } from './strikes.js'
 import { roadMapName } from './roadmaps.js'
 
 const CHANGES = ['bonus', 'set', 'add', 'equip', 'unequip', 'remove', 'level', 'training', 'roadmap']
 
 // base is null for a creature built from scratch: a roadmap step starts it.
-// replay(base, steps, apply, cache, entry) -> { base, creature, rows }. rows[i] belongs to
+// replay(base, steps, apply, cache, entry) -> { base, creature, rows, key }. rows[i] belongs to
 // steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
@@ -20,10 +20,10 @@ const CHANGES = ['bonus', 'set', 'add', 'equip', 'unequip', 'remove', 'level', '
 // it asks for, so they can be made again, and whether the rules API said they're wrong.
 // A step that fails is left out and the rest still run. cache is a Map the caller
 // keeps, so a change at step n only runs from n. entry(game_id, version) gets a published
-// item, which a step that puts one on or takes it off only names.
-export async function replay(base, steps, apply, cache, entry) {
-  let creature = base && tag(base, 'base') // items get the lab_ids that steps name them by
-  let key = base ? `${base['game-id']}@${base.schema_version}` : 'scratch'
+// item, which a step that puts one on or takes it off only names. on: an earlier replay to go on from.
+export async function replay(base, steps, apply, cache, entry, on) {
+  let creature = on ? on.creature : base && tag(base, 'base') // items get the lab_ids that steps name them by
+  let key = on ? on.key : base ? `${base['game-id']}@${base.schema_version}` : 'scratch'
   const tagged = creature
   const rows = []
   const keyOf = (s) => `${key}|${s.id}|${s.kind}|${JSON.stringify(s.params)}`
@@ -69,32 +69,28 @@ export async function replay(base, steps, apply, cache, entry) {
       rows.push(plain ? { error, before: creature, choices: plain.patches?.selections || [], refused: error.status === 400 } : { error })
     }
   }
-  return { base: tagged, creature, rows }
+  return { base: tagged, creature, rows, key }
 }
 
 // The same, with the gear of an app that keeps it (521-architect labs.md section 4) put on last.
 // worn: its equip and unequip steps, as ./gear.js's wornSteps fills them in. An item can be in its step, as the app may
 // have put runes on it. creature and rows are without the gear; dressed: { creature, rows } has it.
 // The app only has the finished creature, without ids, so it names what's on that by tag(json, 'base').
-export async function replayWorn(base, steps, worn, ...rest) {
-  if (worn.some(({ params: p }) => p.target || p.replaces)) {
-    const { creature } = await replay(base, steps, ...rest)
-    const ids = new Map()
-    const pair = (theirs, ours) => {
-      if (!theirs || typeof theirs !== 'object') return
-      if (theirs.lab_id) ids.set(theirs.lab_id, ours.lab_id)
-      for (const k of Object.keys(theirs)) pair(theirs[k], ours[k])
+export async function replayWorn(base, steps, worn, apply, cache, entry) {
+  const r = await replay(base, steps, apply, cache, entry)
+  const theirs = r.creature && tag(untagItems(r.creature), 'base')
+  // An id is only one of a kind in its list.
+  const ours = (list, id) => valueAt(r.creature, list)?.[valueAt(theirs, list).findIndex((x) => x.lab_id === id)]?.lab_id ?? id
+  const named = worn.map((s) => {
+    const { target, replaces, slot } = s.params
+    const own = {
+      ...(target ? { target: target.replace(/^(.*)\/@([^/]+)$/, (_, list, id) => `${list}/@${ours(list, id)}`) } : {}),
+      ...(replaces ? { replaces: ours(slot ? '/stat_block/gear' : '/stat_block/offense/offensive_actions', replaces) } : {}),
     }
-    if (creature) pair(tag(untagItems(creature), 'base'), creature)
-    const ours = (id) => ids.get(id) ?? id
-    worn = worn.map((s) => {
-      const { target, replaces } = s.params
-      return { ...s, params: { ...s.params, ...(target ? { target: target.replace(/@([^/]+)/g, (_, id) => `@${ours(id)}`) } : {}), ...(replaces ? { replaces: ours(replaces) } : {}) } }
-    })
-  }
-  const r = await replay(base, [...steps, ...worn], ...rest)
-  const rows = r.rows.slice(0, steps.length)
-  return { base: r.base, creature: rows.findLast((x) => x.after)?.after ?? r.base, rows, dressed: { creature: r.creature, rows: r.rows.slice(steps.length) } }
+    return { ...s, params: { ...s.params, ...own } }
+  })
+  const { creature, rows } = await replay(base, named, apply, cache, entry, r)
+  return { ...r, dressed: { creature, rows } }
 }
 
 // A step made through the API may not say what its number is called.

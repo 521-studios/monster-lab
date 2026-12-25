@@ -444,7 +444,7 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
             </p>
           ))}
           {wornErrors.filter((r) => ruledOut(r.error)).map(({ s, error }) => (
-            <p className="notice" role="alert" key={s.id}>{s.params.name} isn't shown on the creature: {errorMessage(error)}.</p>
+            <p className="notice" role="alert" key={s.id}>{s.params.name} {s.kind === 'equip' ? "isn't shown on the creature" : "can't be taken off"}: {errorMessage(error)}.</p>
           ))}
           {refused.map((s) => (
             <p className="notice" role="alert" key={s.id}>
