@@ -4,10 +4,10 @@ import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsr
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { actions, createHistory, levelStep } from '../history.js'
+import { actions, changesOf, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
-import { replay, ruledOut, stepLabel } from '../replay.js'
+import { changeLabel, replay, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
 import { GEAR, takeOff } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
@@ -153,11 +153,12 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const road = scratch && shown?.steps[0]?.kind === 'roadmap' ? shown.steps[0] : null
   const start = scratch ? shown?.rows[0]?.after : shown?.base // what the changes are made to
 
-  // Choosing a step shows the creature just after it, with only its changes marked.
-  const at = shown ? shown.steps.findIndex((s) => s.id === selected) : -1
-  const row = at >= 0 ? shown.rows[at] : null
+  // Choosing a change shows the creature just after it, with only its changes marked.
+  const picked = (shown && changesOf(shown.steps).find((c) => c.some((s) => s.id === selected))) || []
+  const pickedRows = picked.map((s) => [s, shown.rows[shown.steps.indexOf(s)]])
+  const row = pickedRows.findLast(([, r]) => r.after)?.[1]
   const block = row?.after || shown?.creature
-  const marks = shown && (row ? [[shown.steps[at], row]] : shown.steps.map((s, i) => [s, shown.rows[i]]))
+  const marks = shown && (row ? pickedRows : shown.steps.map((s, i) => [s, shown.rows[i]]))
   const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
@@ -215,12 +216,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
     let first = undo
     return { ...action, do: () => action.do().catch((e) => { first?.(); throw e }).finally(() => { first = null }) }
   }
-  const add = (step, undo) => {
+  // all: several steps that are one change, of which step is the last.
+  const add = (step, undo, all = [step]) => {
     const target = step.params.target?.replace(/\/count_text$/, '')
     const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? pathAt(block, target.replace(/\/@[^/]+$/, '')) : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : !end ? pathAt(block, step.params.section) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new', plus: step.params.item?.spells && '/spells/spell_list' }
-    save(orElse(act.add(step), undo))
+    save(orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo))
   }
   const rewrite = (step, params, undo) => {
     closed()
@@ -297,7 +299,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           <>
             {row?.after ? (
               <p className="notice">
-                Just after {['template', 'roadmap'].includes(shown.steps[at].kind) ? 'the ' : ''}{stepLabel(shown.steps[at])}.{' '}
+                Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked)}.{' '}
                 <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
               </p>
             ) : null}
@@ -445,9 +447,9 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             toSharing={toSharing}
             settled={settled}
             onClose={() => setAdding(null)}
-            onBorrow={(step) => {
+            onBorrow={(steps) => {
               flushSync(() => setAdding(null))
-              add(step)
+              add(steps.at(-1), undefined, steps)
             }}
           />
         ) : null}
@@ -469,7 +471,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
           rows={waiting ? null : shown.rows}
           origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
           selected={selected}
-          onSelect={(s) => setSelected(s === selected ? null : s)}
+          onSelect={setSelected}
           edition={edition}
           lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
           onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -116,6 +117,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Patch("/api/ml/creatures/{id}", h.rename)
 	r.Delete("/api/ml/creatures/{id}", h.delete)
 	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
+	r.Post("/api/ml/creatures/{id}/groups", h.addGroup)
 	r.Patch("/api/ml/creatures/{id}/steps/{step}", h.editStep)
 	r.Delete("/api/ml/creatures/{id}/steps/{step}", h.deleteStep)
 	r.Get("/api/ml/creatures/{id}/replay", h.row)
@@ -298,6 +300,33 @@ func (h creatures) addStep(w http.ResponseWriter, r *http.Request) {
 	}{Step: lab.Step{ID: ulid.New(), On: true, V: lab.StepVersion}}
 	if readJSON(w, r, &in) {
 		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.Add(in.Step, in.Index) })
+	}
+}
+
+// newStep is a step as it's sent: what's left out gets its default.
+type newStep lab.Step
+
+func (s *newStep) UnmarshalJSON(b []byte) error {
+	type plain newStep // without this method
+	p := plain{ID: ulid.New(), On: true, V: lab.StepVersion}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&p)
+	*s = newStep(p)
+	return err
+}
+
+func (h creatures) addGroup(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Steps []newStep `json:"steps"`
+		Index *int      `json:"index"`
+	}
+	if readJSON(w, r, &in) {
+		steps := make([]lab.Step, len(in.Steps))
+		for i, s := range in.Steps {
+			steps[i] = lab.Step(s)
+		}
+		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.AddGroup(steps, in.Index) })
 	}
 }
 

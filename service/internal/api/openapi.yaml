@@ -359,6 +359,50 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
+  /api/ml/creatures/{id}/groups:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Add several steps as one change
+      description: |
+        The steps get a `group`. They stay next to each other, and switching, moving or
+        deleting any of them does it to all. All are saved, or none.
+      x-scopes: [ml.write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [steps]
+              properties:
+                steps:
+                  type: array
+                  minItems: 2
+                  description: "All on, or all off. `group` is only for putting back steps that had one: a ULID, the same on each."
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, params]
+                    properties:
+                      id: { type: string, description: "As in NewStep" }
+                      kind: { $ref: "#/components/schemas/StepKind" }
+                      on: { type: boolean, default: true }
+                      v: { type: integer, enum: [1], default: 1 }
+                      params: { $ref: "#/components/schemas/StepParams" }
+                      group: { type: string }
+                index: { type: integer, minimum: 0, description: "Where the first step goes, counted from 0. Leave it out to add them at the end." }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/AuthError" }
+        "403": { $ref: "#/components/responses/AuthError" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}/steps/{step}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -380,7 +424,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
     delete:
-      summary: Delete a step
+      summary: Delete a step, with its group
       x-scopes: [ml.write]
       responses:
         "200":
@@ -627,12 +671,13 @@ components:
         on: { type: boolean }
         v: { type: integer }
         params: { $ref: "#/components/schemas/StepParams" }
+        group: { type: string, description: "Shared by steps that were added as one change" }
     StepEdit:
-      description: Send at least one. What you leave out stays as it is.
+      description: Send at least one. What you leave out stays as it is. `on` and `index` go for the step's whole group.
       type: object
       additionalProperties: false
       minProperties: 1
       properties:
         on: { type: boolean }
         params: { $ref: "#/components/schemas/StepParams", description: Replaces all the params }
-        index: { type: integer, minimum: 0, description: "The step's new place in the stack, counted from 0" }
+        index: { type: integer, minimum: 0, description: "The new place in the stack, counted from 0, of the step or its group's first step. It can't be inside another group." }

@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, createHistory } from './history.js'
+import { actions, changesOf, createHistory } from './history.js'
 
 // A stand-in for the Lab API that keeps steps the way the server does.
 function setup() {
   let steps = []
   let n = 0
   let name = 'Old'
+  const mates = (s, id) => s.id === id || (s.group && s.group === steps.find((x) => x.id === id)?.group)
   const c = () => ({ name, steps: structuredClone(steps) })
   const api = {
     fail: false,
@@ -15,10 +16,16 @@ function setup() {
       steps.splice(index, 0, { on: true, id: `s${++n}`, ...s })
       return c()
     },
+    async addGroup(_, { steps: more, index = steps.length }) {
+      const group = more[0].group ?? `g${++n}`
+      steps.splice(index, 0, ...more.map((s) => ({ on: true, id: `s${++n}`, ...s, group })))
+      return c()
+    },
     async editStep(_, id, { on, index, params }) {
-      const i = steps.findIndex((s) => s.id === id)
-      const [s] = steps.splice(i, 1)
-      steps.splice(index ?? i, 0, { ...s, ...(on === undefined ? {} : { on }), ...(params ? { params } : {}) })
+      const i = steps.findIndex((s) => mates(s, id))
+      const all = steps.filter((s) => mates(s, id)).map((s) => ({ ...s, ...(on === undefined ? {} : { on }), ...(params && s.id === id ? { params } : {}) }))
+      steps = steps.filter((s) => !mates(s, id))
+      steps.splice(index ?? i, 0, ...all)
       return c()
     },
     async rename(_, to) {
@@ -29,7 +36,7 @@ function setup() {
     },
     async removeStep(_, id) {
       if (!steps.some((s) => s.id === id)) throw Object.assign(new Error('gone'), { status: 404 })
-      steps = steps.filter((s) => s.id !== id)
+      steps = steps.filter((s) => !mates(s, id))
       return c()
     },
   }
@@ -303,4 +310,31 @@ test('taking off an item drops the change that just added it, or adds one', asyn
   }
   await h.run(act.drop({ target: '/list/@base.chain.0' }, true, 'unequip'))
   assert.equal(steps().at(-1).kind, 'unequip')
+})
+
+test('several steps are one change: undo, redo, off, moved past and deleted together', async () => {
+  const { h, act, now, steps } = setup()
+  const add = (x) => h.run(act.add({ kind: 'set', params: { x } }))
+  await add('a')
+  await h.run(act.addGroup([{ kind: 'add', params: { x: 'b' } }, { kind: 'add', params: { x: 'c' } }]))
+  await add('d')
+  const order = () => steps().map((s) => s.params.x + (s.on ? '' : '-')).join('')
+  assert.equal(order(), 'abcd')
+  assert.deepEqual(changesOf(steps()).map((c) => c.length), [1, 2, 1])
+  const was = now()
+  const [a, b, c] = steps()
+  await h.run(act.toggle(c)); assert.equal(order(), 'ab-c-d')
+  await h.undo(); assert.equal(order(), 'abcd')
+  await h.run(act.move(a, 1)); assert.equal(order(), 'bcad')
+  await h.undo(); assert.equal(order(), 'abcd')
+  await h.run(act.move(c, 1)); assert.equal(order(), 'adbc')
+  await h.run(act.move(b, 1)); assert.equal(order(), 'adbc')
+  await h.undo(); await h.undo(); assert.equal(now(), was)
+  await h.run(act.remove(c)); assert.equal(order(), 'ad')
+  await h.undo(); assert.equal(now(), was)
+  await h.undo(); await h.undo(); assert.equal(order(), 'a')
+  await h.redo(); assert.equal(order(), 'abc')
+  assert.equal(steps()[1].id, b.id)
+  // Taking one of them off the stat block doesn't delete the rest.
+  await h.run(act.drop({ target: `/list/@${c.id}.claw.0` })); assert.deepEqual(steps().map((s) => s.kind), ['set', 'add', 'add', 'remove'])
 })

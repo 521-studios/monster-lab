@@ -82,6 +82,13 @@ function nameOf(target) {
 // Whether the rules said no to a step, so that trying again can't help.
 export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 
+// A change of one or more steps. Parts borrowed together are from one creature.
+export function changeLabel(steps) {
+  const from = steps[0].params.from?.name
+  if (steps.length === 1) return stepLabel(steps[0])
+  return from && steps.every((s) => s.params.from?.name === from) ? `Borrowed ${steps.length} parts from ${from}` : `${stepLabel(steps[0])} and ${steps.length - 1} more`
+}
+
 export function stepLabel(s) {
   if (s.kind === 'template') return `${s.params.name} template`
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`

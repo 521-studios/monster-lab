@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { borrowStep, hasSame, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
+import { borrowStep, borrowSteps, hasSame, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
 import { writtenBy } from './items.js'
+import { changeLabel } from './replay.js'
 
 const claw = (bonus, formula, more = []) => ({ name: 'Melee', type: 'stat_block_section', subtype: 'offensive_action', offensive_action_type: 'attack', attack: { type: 'stat_block_section', subtype: 'attack', name: 'Melee', attack_type: 'melee', weapon: 'claw', bonus: { bonuses: [bonus, bonus - 4, bonus - 8] }, damage: [{ formula, damage_type: 'slashing' }, ...more], traits: [{ name: 'agile' }] } })
 const block = (level, more) => ({
@@ -118,4 +119,20 @@ test('a part borrowed again is one it already has, unless anything about it diff
   const knocks = structuredClone(item)
   knocks.attack.damage.push({ effect: 'knockdown' })
   assert.equal(hasSame(again, knocks), false)
+})
+
+test('several parts at once: worked out for the creature, without what it has, replacing a thing once', () => {
+  const two = structuredClone(from)
+  two.stat_block.offense.offensive_actions.unshift(claw(8, '1d4+3'))
+  const all = partsOf(two, creature).flatMap((g) => g.parts)
+  const at = (name) => all.flatMap((p, n) => (p.name === name ? [{ n, printed: false }] : []))
+  const claws = at('claw')
+  assert.equal(claws.length, 2)
+  const steps = borrowSteps(creature, donor, two, [...at('Xulgath'), ...at('darkvision'), claws[0], { ...claws[1], printed: true }])
+  assert.deepEqual(steps.map((s) => [s.params.item.name, Boolean(s.params.replaces), Boolean(s.params.check)]), [['Xulgath', false, false], ['Melee', true, false], ['Melee', false, false]])
+  assert.equal(steps[2].params.item.attack.damage[0].formula, '1d6+4')
+  const done = steps.reduce((c, s, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...s }); assert.equal(r.status, 'applied', r.reason); return r.creature }, creature)
+  assert.equal(done.stat_block.offense.offensive_actions.length, 2)
+  assert.equal(changeLabel(steps), 'Borrowed 3 parts from Xulgath')
+  assert.equal(changeLabel(steps.slice(0, 1)), 'Borrowed trait Xulgath from Xulgath')
 })

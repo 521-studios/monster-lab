@@ -61,6 +61,9 @@ type Step struct {
 	On     bool            `json:"on"`
 	V      int             `json:"v"`
 	Params json.RawMessage `json:"params"`
+	// Group is shared by steps that are one change: they stay next to each other, and are
+	// switched, moved and removed together. Replay ignores it.
+	Group string `json:"group,omitempty"`
 }
 
 // StepVersion is the only version of a step's shape so far.
@@ -129,27 +132,91 @@ func (c *Creature) Summary() Summary {
 
 // Add puts a step at index, or at the end if index is nil.
 func (c *Creature) Add(s Step, index *int) error {
-	if !ulid.Valid(s.ID) {
-		return invalid("id must be a ULID")
+	if s.Group != "" {
+		return invalid("group is for steps added together")
 	}
-	if c.Find(s.ID) >= 0 {
-		return ErrStepExists
+	return c.insert([]Step{s}, index)
+}
+
+// AddGroup adds steps next to each other as one change. They get a group unless they
+// bring one, as when an undo puts them back.
+func (c *Creature) AddGroup(steps []Step, index *int) error {
+	if len(steps) < 2 {
+		return invalid("a group needs at least 2 steps")
 	}
-	if err := s.validate(); err != nil {
-		return err
+	steps = slices.Clone(steps)
+	group := steps[0].Group
+	if group == "" {
+		group = ulid.New()
+	}
+	if !ulid.Valid(group) {
+		return invalid("group must be a ULID")
+	}
+	if slices.ContainsFunc(c.Steps, func(s Step) bool { return s.Group == group }) {
+		return invalid("group is already on this creature")
+	}
+	for _, s := range steps {
+		if s.Group != steps[0].Group {
+			return invalid("the steps must share one group, or have none")
+		}
+		if s.On != steps[0].On {
+			return invalid("a group's steps are on or off together")
+		}
+	}
+	for i := range steps {
+		steps[i].Group = group
+	}
+	return c.insert(steps, index)
+}
+
+func (c *Creature) insert(steps []Step, index *int) error {
+	for i := range steps {
+		if !ulid.Valid(steps[i].ID) {
+			return invalid("id must be a ULID")
+		}
+		if c.Find(steps[i].ID) >= 0 || slices.ContainsFunc(steps[:i], func(s Step) bool { return s.ID == steps[i].ID }) {
+			return ErrStepExists
+		}
+		if err := steps[i].validate(); err != nil {
+			return err
+		}
 	}
 	at := len(c.Steps)
 	if index != nil {
-		if at = *index; at < 0 || at > len(c.Steps) {
-			return invalid("index must be 0 to %d", len(c.Steps))
-		}
+		at = *index
 	}
-	c.Steps = slices.Insert(c.Steps, at, s)
+	return c.place(c.Steps, steps, at)
+}
+
+// place makes the stack rest with steps put in at at.
+func (c *Creature) place(rest, steps []Step, at int) error {
+	if at < 0 || at > len(rest) {
+		return invalid("index must be 0 to %d", len(rest))
+	}
+	if at > 0 && at < len(rest) && rest[at].Group != "" && rest[at].Group == rest[at-1].Group {
+		return invalid("index %d is inside a group", at)
+	}
+	c.Steps = slices.Concat(rest[:at], steps, rest[at:])
 	return c.checkRoadmap()
 }
 
+// span is where the step at i and the rest of its group are: c.Steps[from:to].
+func (c *Creature) span(i int) (from, to int) {
+	from, to = i, i+1
+	if g := c.Steps[i].Group; g != "" {
+		for from > 0 && c.Steps[from-1].Group == g {
+			from--
+		}
+		for to < len(c.Steps) && c.Steps[to].Group == g {
+			to++
+		}
+	}
+	return from, to
+}
+
 // StepEdit changes a step. Nil fields stay as they are. Index is the step's new
-// place in the stack, counted from 0.
+// place in the stack, counted from 0. On and Index go for its whole group, whose first
+// step gets that place.
 type StepEdit struct {
 	On     *bool           `json:"on"`
 	Params json.RawMessage `json:"params"`
@@ -164,32 +231,35 @@ func (c *Creature) Edit(id string, e StepEdit) error {
 	if e.On == nil && e.Params == nil && e.Index == nil {
 		return invalid("send at least one of on, params and index")
 	}
-	s := c.Steps[i]
-	if e.On != nil {
-		s.On = *e.On
-	}
+	from, to := c.span(i)
+	steps := slices.Clone(c.Steps[from:to])
+	s := &steps[i-from]
 	if e.Params != nil {
 		s.Params = e.Params
 	}
 	if err := s.validate(); err != nil {
 		return err
 	}
-	to := i
-	if e.Index != nil {
-		if to = *e.Index; to < 0 || to >= len(c.Steps) {
-			return invalid("index must be 0 to %d", len(c.Steps)-1)
+	if e.On != nil {
+		for j := range steps {
+			steps[j].On = *e.On
 		}
 	}
-	c.Steps = slices.Insert(slices.Delete(c.Steps, i, i+1), to, s)
-	return c.checkRoadmap()
+	at := from
+	if e.Index != nil {
+		at = *e.Index
+	}
+	return c.place(slices.Concat(c.Steps[:from], c.Steps[to:]), steps, at)
 }
 
+// Remove takes out a step, with its group.
 func (c *Creature) Remove(id string) error {
 	i := c.Find(id)
 	if i < 0 {
 		return ErrStepNotFound
 	}
-	c.Steps = slices.Delete(c.Steps, i, i+1)
+	from, to := c.span(i)
+	c.Steps = slices.Delete(c.Steps, from, to)
 	return nil
 }
 
