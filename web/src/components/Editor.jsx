@@ -26,6 +26,7 @@ import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
+const templateStep = (t) => ({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } })
 const minus = (n) => String(n).replace('-', '−')
 
 let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+Z is for that one
@@ -330,6 +331,11 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
       <button type="button" disabled={!history.canRedo()} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
     </>
   )
+  const findTemplate = async (name) => {
+    const t = (await pfsrd2.templates(edition)).find((x) => x.name === name && x.edition === edition)
+    if (!t) throw Object.assign(new Error(`there is no ${name} template for this edition`), { status: 404 })
+    return templateStep(t)
+  }
   const count = changesOf(creature.steps).length - (road ? 1 : 0)
 
   const used = () => { lastUsed = root.current }
@@ -361,11 +367,15 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
         </p>
       ) : null}
       <div className="row">
-        {['template', 'skill'].map((kind) => (
-          <button type="button" key={kind} className={kind === 'template' ? 'primary' : undefined} aria-expanded={adding === kind} disabled={!shown?.creature} onClick={() => setAdding(adding === kind ? null : kind)}>
-            Add a {kind}
-          </button>
-        ))}
+        <button type="button" className="primary" aria-expanded={adding === 'template'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'template' ? null : 'template')}>Add a template</button>
+        <span className="toggles">
+          {['Elite', 'Weak'].map((name) => (
+            <button type="button" key={name} className="toggle" aria-pressed={creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)} disabled={!shown?.creature} onClick={() => { setSelected(null); save(act.template(name, () => findTemplate(name))) }}>
+              {name}
+            </button>
+          ))}
+        </span>
+        <button type="button" aria-expanded={adding === 'skill'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'skill' ? null : 'skill')}>Add a skill</button>
         <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
       </div>
       {adding === 'skill' && shown?.creature ? (
@@ -392,7 +402,7 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
           onPick={(t) => {
             setAdding(null)
             setSelected(null)
-            history.run(act.add({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } }))
+            history.run(act.add(templateStep(t)))
           }}
         />
       ) : null}

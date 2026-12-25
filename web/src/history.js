@@ -154,6 +154,22 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
+    // Puts a template on, or takes it off if it's on. One that's switched off is switched on
+    // again. find() gets the template's step.
+    template(name, find) {
+      let action
+      return {
+        do: async () => {
+          if (!action) {
+            const all = latest().steps.filter((s) => s.kind === 'template' && s.params.name === name)
+            const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
+            action = on ? this.remove(on) : off ? this.toggle(off) : this.add(await find())
+          }
+          return action.do()
+        },
+        undo: () => action.undo(),
+      }
+    },
     // Changes a damage formula's dice, which a bonus can't. Several in a row are one step.
     // under(steps) is the formula the last of them changed, or undefined if not known.
     formula(target, name, to, under) {
