@@ -14,14 +14,17 @@ export { alignmentStep } from '../items.js' // for an app that turns changes of 
 // on the creature by the ids that the engine's tag(json, 'base') gives the finished one. onOpen(entry)
 // is called to change an item: entry is the line or the Strike tapped, as the stat block has it, or
 // null to add one.
-// onChange: see ../host.js. onClose: for its Done button. children: the app's own line, between
-// the bar and the stat block.
-export default function Lab({ value, was, gear, onChange, onClose, children }) {
-  const told = useRef(onChange)
-  told.current = onChange
+// onChange: see ../host.js. onRefused(record, message): the server or onChange refused a change, so the
+// editor went back to record, { name, base, steps }: the last finished one that onChange took, or
+// value. No finished report comes for the changes since. Both are called after it has closed too, if a
+// change was still on its way. onClose: for its Done button. children: the
+// app's own line, between the bar and the stat block.
+export default function Lab({ value, was, gear, onChange, onRefused, onClose, children }) {
+  const told = useRef()
+  told.current = { onChange, onRefused }
   const open = (record, refusal) => ({
     refusal,
-    store: hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current(r), onRefused: (last, why) => setNow(open(last, why)) }),
+    store: hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current.onChange(r), onRefused: (last, why) => { setNow(open(last, why)); told.current.onRefused?.(last, why) } }),
   })
   const [{ store, refusal }, setNow] = useState(() => open(value))
   return <Editor api={store} id="" was={was} gear={gear} refusal={refusal} inRow={{ onClose, slot: children }} />

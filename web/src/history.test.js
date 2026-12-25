@@ -13,6 +13,7 @@ function setup() {
     fail: false,
     async addStep(_, { index = steps.length, ...s }) {
       if (api.fail) throw new Error('offline')
+      if (steps.some((x) => x.id === s.id)) throw Object.assign(new Error('exists'), { status: 409, body: { error: 'step_exists' } })
       steps.splice(index, 0, { on: true, id: `s${++n}`, ...s })
       return c()
     },
@@ -36,7 +37,9 @@ function setup() {
     },
     async removeStep(_, id) {
       if (!steps.some((s) => s.id === id)) throw Object.assign(new Error('gone'), { status: 404 })
+      if (api.failRemove === id) { api.failRemove = null; throw new Error('offline') }
       steps = steps.filter((s) => !mates(s, id))
+      if (api.loseRemove === id) { api.loseRemove = null; throw new Error('offline') }
       return c()
     },
   }
@@ -342,9 +345,10 @@ test('several steps are one change: undo, redo, off, moved past and deleted toge
 test('Elite is one press to put on and one to take off, each undone in one', async () => {
   const { h, act, steps } = setup()
   const find = (name) => async () => ({ kind: 'template', params: { name } })
-  const press = (name) => h.run(act.template(name, find(name)))
+  const press = (name) => h.run(act.template(name, name === 'Elite' ? 'Weak' : 'Elite', find(name)))
   const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-')).join(' ')
-  await press('Elite'); await press('Weak'); assert.equal(order(), 'Elite Weak')
+  for (const n of ['Elite', 'Weak']) await h.run(act.add(await find(n)())) // both, from Add a template
+  assert.equal(order(), 'Elite Weak')
   const { id } = steps()[0]
   await press('Elite'); assert.equal(order(), 'Weak')
   await h.undo(); assert.equal(order(), 'Elite Weak')
@@ -353,4 +357,36 @@ test('Elite is one press to put on and one to take off, each undone in one', asy
   await h.redo(); assert.equal(steps()[0].id, id)
   await h.run(act.toggle(steps()[0])); await press('Elite'); assert.equal(order(), 'Elite') // the one that was off
   await Promise.all([press('Elite'), press('Elite')]); assert.equal(order(), 'Elite') // two quick presses
+})
+
+test('Elite takes Weak off and Weak takes Elite off, as one change', async () => {
+  const { h, act, api, steps, errors } = setup()
+  const add = (name) => h.run(act.add({ kind: 'template', params: { name } }))
+  const press = (name) => h.run(act.template(name, name === 'Elite' ? 'Weak' : 'Elite', async () => ({ kind: 'template', params: { name } })))
+  const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-')).join(' ')
+  await press('Elite'); await press('Weak'); assert.equal(order(), 'Weak')
+  await h.undo(); assert.equal(order(), 'Elite')
+  await h.redo(); assert.equal(order(), 'Weak')
+  await press('Elite'); assert.equal(order(), 'Elite')
+  await Promise.all([press('Weak'), press('Elite'), press('Weak')]); assert.equal(order(), 'Weak') // quick ones
+  await press('Weak'); assert.equal(order(), '')
+
+  // Every Elite goes, and comes back where it was. One that's off stays.
+  for (const n of ['Elite', 'Ghoul', 'Elite', 'Elite', 'Elite']) await add(n)
+  await h.run(act.toggle(steps()[2]))
+  const was = JSON.stringify(steps())
+  await press('Weak'); assert.equal(order(), 'Ghoul Elite- Weak')
+  await h.undo(); assert.equal(JSON.stringify(steps()), was)
+  await h.redo(); assert.equal(order(), 'Ghoul Elite- Weak')
+  await h.undo()
+
+  // All or none, when one fails or only its reply is lost.
+  for (const how of ['failRemove', 'loseRemove']) {
+    api[how] = steps()[3].id
+    await press('Weak')
+    assert.equal(api[how], null)
+    assert.equal(order(), 'Elite Ghoul Elite- Elite Elite')
+  }
+  assert.equal(errors.length, 2)
+  await h.undo(); assert.equal(order(), 'Elite Ghoul Elite Elite Elite') // neither try is in the history
 })

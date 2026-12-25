@@ -155,19 +155,38 @@ export function actions(api, id, latest) {
       }
     },
     // Puts a template on, or takes it off if it's on. One that's switched off is switched on
-    // again. find() gets the template's step.
-    template(name, find) {
+    // again. find() gets the template's step. Putting it on takes the one named other off,
+    // every time it's on.
+    template(name, other, find) {
       let action
+      let others = []
+      const undo = async (offs) => {
+        for (const a of offs) await a.undo() // in their order, as each goes back to its old place
+        return action.undo()
+      }
       return {
         do: async () => {
           if (!action) {
-            const all = latest().steps.filter((s) => s.kind === 'template' && s.params.name === name)
+            const named = (n) => latest().steps.filter((s) => s.kind === 'template' && s.params.name === n)
+            const all = named(name)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
+            if (!on) others = named(other).filter((s) => s.on).map((s) => this.remove(s))
             action = on ? this.remove(on) : off ? this.toggle(off) : this.add(await find())
           }
-          return action.do()
+          let c = await action.do()
+          for (const [i, a] of others.entries()) {
+            try {
+              c = await a.do()
+            } catch (e) {
+              // All or none. This one too: it may have saved and only the reply been lost.
+              await a.undo().catch(() => {})
+              await undo(others.slice(0, i)).catch(() => {})
+              throw e
+            }
+          }
+          return c
         },
-        undo: () => action.undo(),
+        undo: () => undo(others),
       }
     },
     // Changes a damage formula's dice, which a bonus can't. Several in a row are one step.
