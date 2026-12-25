@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, alsoSays, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
+import { LEVEL, alsoMoves, alsoSays, changedNumbers, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -221,4 +221,20 @@ test('holds a stepped number to its range', () => {
   assert.equal(within(plus(25, -5), [0, 9999]), 20)
   assert.equal(within(-2), -2)
   assert.equal(within('1d6+2'), '1d6+2')
+})
+
+test('says which numbers differ from an older version of the creature', () => {
+  const now = structuredClone(raw)
+  const { stat_block: b } = now
+  b.creature_type.level = 2
+  b.defense.ac.value = 17
+  b.statistics.cha = 0
+  b.statistics.skills = [{ name: 'Arcana', value: 3 }, { name: 'Athletics', value: 5 }, { name: 'Stealth', value: 9 }] // one more, which moves the rest
+  b.defense.hitpoints[0].resistances[0].value = 10
+  const { attack } = b.offense.offensive_actions[0]
+  attack.bonus.bonuses = [11, 6, 1]
+  attack.damage[0].formula = '1d8+2'
+  assert.deepEqual(changedNumbers(raw, wolf), [])
+  assert.deepEqual(changedNumbers(raw, now).sort(), ['AC 15 → 17', 'Charisma −2 → 0', 'Fire resistance 5 → 10', 'Jaws attack +9 → +11', 'Jaws piercing damage 1d6+2 → 1d8+2', 'Level 1 → 2', 'Stealth +7 → +9'])
+  assert.deepEqual(changedNumbers({ name: 'Wolf' }, now), [])
 })

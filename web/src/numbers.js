@@ -1,6 +1,6 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
-import { apply, calculatedLevel, levelInputs, proseSpan } from './engine.js'
+import { apply, calculatedLevel, diff, levelInputs, proseSpan, tag, untagItems } from './engine.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
@@ -221,6 +221,19 @@ export function parts(base, steps, rows, target, from = 'as published') {
     add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : was === undefined && ['add', 'training'].includes(s.kind) ? 'as added' : s.kind === 'training' ? 'training' : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
+}
+
+// The numbers that aren't the same on two versions of a creature, as the stat block has them, in
+// words: "AC 21 → 23". One that only one of them has isn't in it.
+export function changedNumbers(was, now) {
+  const [a, b] = [was, now].map((c) => tag(untagItems(c), 'base'))
+  const seen = new Map()
+  for (const { path } of diff(a, b).filter((o) => o.op === 'replace')) {
+    const n = path === LEVEL ? { target: LEVEL, name: 'Level', value: levelOf(b) } : numberAt(b, path) || numberAt(b, path.replace(/\/[^/]+$/, ''))
+    const old = n && valueAt(a, n.target)
+    if (n && typeof old === typeof n.value && old !== n.value) seen.set(n.target, `${n.name} ${shown(old, n.sign)} → ${shown(n.value, n.sign)}`)
+  }
+  return [...seen.values()]
 }
 
 // What else moves when a number does: [name, amount][].

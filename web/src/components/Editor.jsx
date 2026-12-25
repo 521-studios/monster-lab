@@ -13,7 +13,7 @@ import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
-import { LEVEL, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
+import { LEVEL, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
@@ -38,10 +38,10 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // and children(tools) goes under the changes.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
-// gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
+// was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
 // inRow: { onClose, slot } in another app: a bar of its own instead of titleActions, with the
 // app's slot under it, and the changes folded up where there's no room beside the block.
-export default function Editor({ api, id, gear, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
@@ -153,6 +153,15 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [history])
+
+  // Once, as it opens, when every change could be tried.
+  const opening = useRef(was)
+  const [differs, setDiffers] = useState([])
+  useEffect(() => {
+    if (!opening.current || !shown?.creature || shown.rows.some((r) => r.error && !ruledOut(r.error))) return
+    setDiffers(shown.steps === creature.steps ? changedNumbers(opening.current, shown.creature) : [])
+    opening.current = null
+  }, [shown])
 
   const still = !saving && shown && shown.steps === creature?.steps && shown.worn === worn
   useEffect(() => {
@@ -436,6 +445,11 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
             <p className="notice">
               Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked)}.{' '}
               <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
+            </p>
+          ) : null}
+          {differs.length ? (
+            <p className="notice" role="status">
+              These numbers changed when it was opened here: {differs.join(', ')}. <button type="button" onClick={() => { root.current.querySelector(inRow ? '.bar input' : '.name-field input')?.focus(); setDiffers([]) }}>Hide this</button>
             </p>
           ) : null}
           {failed.length ? (
