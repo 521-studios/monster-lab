@@ -501,6 +501,33 @@ func TestMiddleware_KeyFetchRefused(t *testing.T) {
 	}
 }
 
+// A provider that accepts the connection and never answers. The caller's ctx has no
+// deadline, as in the cache's background refresh, so only the client's timeout ends it.
+func TestHungProviderTimesOut(t *testing.T) {
+	stall := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-stall }))
+	defer srv.Close()
+	defer close(stall)
+	done := make(chan error, 1)
+	go func() {
+		v, err := NewVerifier(context.Background(), Config{Issuer: srv.URL, JWKSURL: srv.URL})
+		if err == nil {
+			if _, err := v.Verify(context.Background(), "x"); !errors.Is(err, errNoKeys) {
+				t.Errorf("want errNoKeys, got %v", err)
+			}
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(fetchTimeout + 7*time.Second):
+		t.Fatal("the key fetch has no timeout, or the wait for keys no cap")
+	}
+}
+
 func TestVerify_ConcurrentFirstUseDiscoversOnce(t *testing.T) {
 	tp := newTestProvider(t)
 	defer tp.close()
