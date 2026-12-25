@@ -5,6 +5,7 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,9 @@ import (
 
 //go:embed engine.js
 var source string
+
+// Sum changes whenever engine.js does.
+var Sum = fmt.Sprintf("%x", sha256.Sum256([]byte(source)))
 
 var program = goja.MustCompile("engine.js", source, true)
 
