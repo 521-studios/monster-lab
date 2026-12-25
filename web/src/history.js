@@ -7,17 +7,20 @@ import { ulid } from './store.js'
 // { do, undo }: async functions that each make one API call and return the creature.
 // A do with nothing to change returns nothing, and leaves no trace.
 // Calls run one at a time, in the order they were asked for. onPending gets 1 as each is
-// asked for and -1 when it's over.
+// asked for and -1 when it's over. doing() is what the running do says it's doing (its says), if it does.
 export function createHistory({ onCreature, onError, onChange = () => {}, onPending = () => {} }) {
   const past = []
   const future = []
   let queue = Promise.resolve()
+  let doing
 
   const enqueue = (pick, settle) => {
     onPending(1)
     const work = async () => {
       const todo = pick()
       if (!todo) return
+      doing = todo.says
+      if (doing) onChange()
       try {
         const c = await todo.call()
         if (c) {
@@ -30,6 +33,7 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
         if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') todo.drop?.()
         await onError(e)
       }
+      doing = undefined
       onChange()
     }
     queue = queue.then(work).finally(() => onPending(-1))
@@ -39,7 +43,7 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
   return {
     run: (action) =>
       enqueue(
-        () => ({ action, call: action.do }),
+        () => ({ action, call: action.do, says: action.says }),
         (a) => {
           past.push(a)
           future.length = 0
@@ -52,9 +56,10 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
       ),
     redo: () =>
       enqueue(
-        () => future.length && { action: future.at(-1), call: future.at(-1).do, drop: () => future.pop() },
+        () => future.length && { action: future.at(-1), call: future.at(-1).do, says: future.at(-1).says, drop: () => future.pop() },
         (a) => past.push(future.pop() && a),
       ),
+    doing: () => doing,
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
   }

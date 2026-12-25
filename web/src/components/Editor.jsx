@@ -266,12 +266,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     return { ...action, do: () => action.do().catch((e) => { first?.(); throw e }).finally(() => { first = null }) }
   }
   // all: several steps that are one change, of which step is the last.
-  const add = (step, undo, all = [step]) => {
+  const add = (step, undo, all = [step], says) => {
     const target = step.params.target?.replace(/\/count_text$/, '')
     const list = target === ALIGNMENT ? '/stat_block/creature_type/traits' : target ? pathAt(block, target.replace(/\/@[^/]+$/, '')) : step.kind === 'equip' ? (step.params.slot ? GEAR : ACTIONS) : !end ? pathAt(block, step.params.section) : end.list.replace(/[^/]+$/, step.params.section.split('/').at(-1)) // a reaction has its own list
     closed()
     next.current = { list, i: target === ALIGNMENT ? 'alignment' : target ? valueAt(block, list).findIndex((t) => target.endsWith(`/@${t.lab_id}`)) : 'new', plus: step.params.item?.spells && '/spells/spell_list' }
-    save(orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo))
+    save({ ...orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo), says })
   }
   const borrow = {
     creature: shown?.creature, edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
@@ -279,7 +279,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       const was = borrowing.current
       borrowing.current = null
       flushSync(() => setAdding(null))
-      add(steps.at(-1), () => { borrowing.current ??= was }, steps)
+      add(steps.at(-1), () => { borrowing.current ??= was }, steps, `${changeLabel(steps).replace(/^Borrowed/, 'Borrowing')}…`) // a big one takes seconds
     },
   }
   const rewrite = (step, params, undo) => {
@@ -362,7 +362,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   // Used while it's beside the block, the panel stays open when the row gets narrow: a box may be open in it.
   const fold = (
     <button type="button" className="fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
-      {count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'Level, templates, skills and borrowing'} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
+      {history.doing() ?? (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'Level, templates, skills and borrowing')} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
     </button>
   )
   const panel = (
@@ -431,6 +431,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         rows={waiting ? null : shown.rows}
         after={shown ? wornText(shown.worn.filter((_, i) => shown.dressed.rows[i].after)) : ''}
         origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
+        doing={history.doing()}
         selected={selected}
         onSelect={setSelected}
         edition={edition}

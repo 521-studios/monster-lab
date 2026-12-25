@@ -207,6 +207,7 @@ function Confirm({ donor, creature, part, pick, items, own, from, mixes, others,
       {news && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}
       {fewer ? <p className="mute">{full.name} rolls {DICE[fewer.runes]}, but this Strike rolls {DICE[fewer.rolls] ?? fewer.rolls}.</p> : null}
       {fewer ? <label className="keep"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} /> List it as {items({ printed, dice: fewer.rolls }).line.name}</label> : null}
+      {pick?.dice && !without && as?.line !== as?.of ? <p className="mute">Another chosen Strike still lists it as {as.line.name}.</p> : null}
       {own.length ? (
         <label className="item-field">
           <span>Takes the place of</span>

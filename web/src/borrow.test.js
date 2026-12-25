@@ -307,5 +307,11 @@ test('what makes a creature what it is: not its weapons, spells or walking Speed
   assert.deepEqual(whole(creature, giver).map(({ n }) => parts[n].name), ['Large', 'Xulgath', 'fire 2', 'climb 20 feet', 'jaws', 'Stench'])
   const end = borrowSteps(creature, donor, giver, whole(creature, giver)).reduce((c, step, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...step }); assert.equal(r.status, 'applied', r.reason); return r.creature }, creature)
   assert.deepEqual(whole(end, giver), [])
+  // A weapon that the items name without a link is a weapon too.
+  const whip = structuredClone(giver)
+  whip.stat_block.gear = [...(whip.stat_block.gear || []), { name: '+1 cold iron jaws' }]
+  assert.ok(!whole(creature, whip).some(({ n }) => parts[n].name === 'jaws'))
+  whip.stat_block.gear.splice(-1, 1, { name: 'sack with 5 jaws' })
+  assert.ok(whole(creature, whip).some(({ n }) => parts[n].name === 'jaws'))
   assert.deepEqual(end.stat_block.offense.speed.movement.map((m) => m.name), ['25 feet', 'climb 20 feet'])
 })
