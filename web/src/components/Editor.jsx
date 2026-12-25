@@ -28,6 +28,8 @@ import TemplatePicker from './TemplatePicker.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
 
+let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+Z is for that one
+
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
@@ -140,7 +142,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
-      if (inRow && e.target !== document.body && !root.current?.contains(e.target)) return // the app's own undo
+      if (inRow && (e.target === document.body ? lastUsed !== root.current : !root.current?.contains(e.target) || e.target.closest('.slot'))) return // the app's own undo
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
     }
@@ -312,13 +314,15 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
   )
   const count = changesOf(creature.steps).length - (road ? 1 : 0)
 
+  const used = () => { lastUsed = root.current }
+  // Used while it's beside the block, the panel stays open when the row gets narrow: a box may be open in it.
   const fold = (
     <button type="button" className="fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
       {count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'Level, templates, skills and borrowing'} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
     </button>
   )
   const panel = (
-    <aside className="panel">
+    <aside className="panel" onClick={() => setUnfolded(true)}>
       {shown?.creature ? <p className="mute">Tap anything in the stat block to change or remove it.</p> : null}
       {shown?.creature ? (
         <p className="level-line">
@@ -416,7 +420,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
               {noTable === undefined ? (
                 <button type="button" onClick={() => fix(s)}>See the change</button>
               ) : (
-                <button type="button" disabled={!settled} onClick={() => { root.current.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+                <button type="button" disabled={!settled} onClick={() => { [...root.current.querySelectorAll('.level-edit, .fold')].find((b) => b.offsetParent)?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
               )}
             </p>
           ))}
@@ -507,7 +511,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
   )
 
   return (
-    <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} ref={root}>
+    <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} ref={root} onPointerDown={used} onFocus={used}>
       {titleActions && createPortal(undoRedo, titleActions)}
       {inRow ? (
         <div className="bar">
@@ -516,7 +520,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
           <button type="button" className="primary" onClick={inRow.onClose}>Done</button>
         </div>
       ) : null}
-      {inRow?.slot}
+      {inRow?.slot ? <div className="slot">{inRow.slot}</div> : null}
       {inRow ? <div className="both">{fold}{panel}{sheet}</div> : <>{sheet}{panel}</>}
     </div>
   )

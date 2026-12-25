@@ -5,8 +5,13 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 // What was pressed to open el. Looked up each time: a change to the creature can replace it.
 const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
 
-// Where the headers that stay on the screen end.
-const headers = (el) => el.closest('.lab').querySelector('.bar')?.getBoundingClientRect().bottom ?? (parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0)
+// Where the headers that stay on the screen end. In another app's row the editor's bar is
+// one of them once it has scrolled up to the app's.
+const headers = (el) => {
+  const top = parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0
+  const bar = el.closest('.lab').querySelector('.bar')?.getBoundingClientRect()
+  return bar ? Math.max(top, Math.min(bar.bottom, top + bar.height)) : top
+}
 
 // Closes the box el is in, as its × does.
 export const dismiss = (el) => {
