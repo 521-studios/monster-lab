@@ -1,0 +1,17 @@
+{
+  "name": "@521studios/monster-lab",
+  "version": "0.1.0",
+  "description": "Monster Lab for other 521 apps to install, pinned by commit",
+  "private": true,
+  "exports": {
+    "./engine": "./web/src/engine.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "web/package.json",
+    "web/src/engine.js"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

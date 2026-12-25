@@ -20,6 +20,7 @@ A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or bui
   ```
   It runs parts of [521-engine](https://github.com/521-studios/521-engine), a private repo, from a checked-in copy, and the web app runs the same code from `web/src/engine.js`: `scripts/bundle-engine.sh` updates both from a checkout next to this one. If a replay comes out differently with it, raise `version` in `internal/replay/replay.go`.
 - `web/`: the web app (Vite, React). `cd web && npm ci && npm run dev` serves it on localhost:5175 against staging: staging sign-in, staging data. `npm test` runs its tests. Set `VITE_API_PROXY` to send `/api` somewhere else.
+- `package.json`: what other 521 apps install, pinned by commit like pfsrd2-display. `@521studios/monster-lab/engine` is the engine by itself (`apply`, `tag`, `untagItems`, `diff`), and runs in plain Node. `web/` is still its own project.
 - `terraform/`: Lambda, table and web bucket. The address (`monsterlab.staging.521studios.com`) lives in infra-frontend, the deploy role in infra.
 - Merging to `main` deploys staging. Production isn't set up yet.
 
