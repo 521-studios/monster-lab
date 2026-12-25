@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { KINDS, borrowSteps, fewerDice, hasSame, movePart, partsOf, strikeWithLine, weaponLine } from '../borrow.js'
+import { KINDS, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, strikeWithLine } from '../borrow.js'
 import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { strikeText } from '../strikes.js'
@@ -107,7 +107,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
       <Confirm
         {...{ donor, creature, settled }}
         part={all[n]}
-        weapon={kept.some((k) => all[k.n].what === 'Strike' && lineOf(got.entry, all[k.n].item) === lineOf(got.entry, all[n].item)) ? () => null : (dice) => weaponLine(creature, got.entry, all[n], dice)}
+        items={(how) => lineIn(creature, got.entry, how ? [...kept, { n, ...how }] : kept, n)}
         from={levelOf(got.entry)}
         mixes={donor.edition !== edition}
         others={kept.length}
@@ -128,7 +128,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
             <ul>
               {kept.map((k) => (
                 <li key={k.n}>
-                  {all[k.n].name}{k.printed ? ', printed numbers' : k.dice ? `, listed as ${weaponLine(creature, got.entry, all[k.n], k.dice).line.name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
+                  {all[k.n].name}{k.printed ? ', printed numbers' : ''}{k.dice ? `, listed as ${lineIn(creature, got.entry, kept, k.n).line.name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
                 </li>
               ))}
             </ul>
@@ -160,8 +160,8 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
 
 const DICE = ['no dice', 'one die', 'two dice', 'three dice', 'four dice']
 
-// weapon(dice): borrow.js's weaponLine for the part, or null if a chosen part brings the line.
-function Confirm({ donor, creature, part, weapon, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
+// items(how): borrow.js's lineIn for the part with those already chosen, or for only those without how.
+function Confirm({ donor, creature, part, items, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
   const [printed, setPrinted] = useState(false)
   const [without, setWithout] = useState(false) // the rune that the Strike hasn't the dice for
   const to = levelOf(creature)
@@ -170,12 +170,15 @@ function Confirm({ donor, creature, part, weapon, from, mixes, others, settled, 
   const { has } = part
   const same = hasSame(part, item)
   const goes = move.moved.length > 0
-  const as = weapon()
-  const fewer = !same && as && !as.has && fewerDice(as, item)
-  const dice = fewer && without ? fewer.rolls : undefined
-  const line = dice ? weapon(dice) : as
+  const before = items()
+  const as = same ? undefined : items({ printed })
+  const fewer = as && !as.has && fewerDice(as.line, item)
+  // If a chosen Strike has already brought the rune down, this one asks for it too, in case that one is left out.
+  const dice = fewer ? (without ? fewer.rolls : undefined) : as && as.line !== as.of ? fewerDice(as.of, item)?.rolls : undefined
   const how = { printed, dice }
-  const about = dice ? strikeText(strikeWithLine(item, line).attack) : words
+  const line = dice ? items(how) : as
+  const news = line && (!before || before.text !== line.text || before.old !== line.old)
+  const about = line && line.line !== line.of ? strikeText(strikeWithLine(item, line).attack) : words
   return (
     <form {...form(() => settled && !same && onBorrow(how))}>
       <p>
@@ -183,9 +186,9 @@ function Confirm({ donor, creature, part, weapon, from, mixes, others, settled, 
         {about ? <small className="about">{about}</small> : null}
       </p>
       {same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${part.name}` : part.name}</p> : null}
-      {line && !same && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}
+      {news && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}
       {fewer ? <p className="mute">{as.line.name} rolls {DICE[fewer.runes]}, but this Strike rolls {DICE[fewer.rolls] ?? fewer.rolls}.</p> : null}
-      {fewer ? <label className="keep"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} /> List it as {weapon(fewer.rolls).line.name}</label> : null}
+      {fewer ? <label className="keep"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} /> List it as {items({ printed, dice: fewer.rolls }).line.name}</label> : null}
       {goes ? <p>{printed ? `Numbers as printed for level ${minus(from)}.` : `Moved from level ${minus(from)} to ${minus(to)}: ${move.moved.join(', ')}`}</p> : null}
       {!printed && !same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
       {!printed && !same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}

@@ -145,16 +145,21 @@ function lineFor(dice, line, weapon) {
   const all = line.links.filter((l) => l['game-obj'] === 'Weapons')
   const link = all.find((l) => lower(weapon).includes(lower(l.name))) || all.at(-1)
   const own = (link.name || line.name).replace(STRIKING, '').replace(POTENCY, '')
-  const name = line.name.replace(STRIKING, ['', '', 'striking ', 'greater striking '][dice])
+  const fit = (s) => s.replace(STRIKING, ['', '', 'striking ', 'greater striking '][dice])
+  const name = fit(line.name)
   const bare = lower(name.replace(POTENCY, '')) === lower(own)
-  return { ...line, name: bare ? own : name, links: line.links.filter((l) => l === link || (!bare && !STRIKING.test(l.name))).map((l) => (l === link ? { ...l, alt: own, name: own } : l)) }
+  return { ...line, name: bare ? own : name, links: line.links.flatMap((l) => {
+    if (l === link) return [{ ...l, alt: own, name: own }]
+    if (bare || (dice < 2 && STRIKING.test(l.name))) return []
+    return [STRIKING.test(l.name) ? { ...l, name: fit(l.name).trim(), alt: fit(l.alt || l.name).trim() } : l] // all the striking runes are one published entry
+  }) }
 }
 
 // The line of the donor's items that a Strike's weapon is, for the creature's own: { of: the line,
 // line: what to add, with the rune for so many dice if that's given, text: that in words, old: the line of the
 // Strike it replaces, if it has one, has: the creature has line already }. null for a natural attack.
 // entry is the donor as published. Ammunition is part of its weapon's line.
-export function weaponLine(creature, entry, { what, item, has }, dice) {
+function weaponLine(creature, entry, { what, item, has }, dice) {
   const of = what === 'Strike' && lineOf(entry, item)
   if (!of) return null
   const line = dice ? lineFor(dice, of, item.attack.weapon) : of
@@ -162,8 +167,8 @@ export function weaponLine(creature, entry, { what, item, has }, dice) {
 }
 // How many dice the line's runes give and how many the Strike rolls, if that's fewer: { runes, rolls }, or
 // null. No book prints that. More is common: big creatures hit harder.
-export function fewerDice({ of }, item) {
-  const [runes, rolls] = [diceOn(of), Number(/^(\d+)d/.exec(item.attack.damage?.[0]?.formula)?.[1] ?? NaN)]
+export function fewerDice(line, item) {
+  const [runes, rolls] = [diceOn(line), Number(/^(\d+)d/.exec(item.attack.damage?.[0]?.formula)?.[1] ?? NaN)]
   return rolls < runes ? { runes, rolls } : null
 }
 // The Strike's entry, item, with the weapon as weaponLine gives it: it isn't magical if that has no runes left.
@@ -172,23 +177,38 @@ export function strikeWithLine(item, { of, line }) {
   return { ...item, attack: { ...item.attack, traits: item.attack.traits.filter((t) => lower(t.name) !== 'magical') } }
 }
 
+// The picks that the creature hasn't already, each with its part, move and the item to add.
+function wantedOf(creature, entry, picks) {
+  const parts = partsOf(entry, creature).flatMap((g) => g.parts)
+  return picks.map(({ n, printed, dice }) => {
+    const move = movePart(parts[n], levelOf(entry), levelOf(creature))
+    return { n, part: parts[n], printed, dice, move, item: printed ? parts[n].item : move.item }
+  }).filter(({ part, item }) => !hasSame(part, item))
+}
+// What the wanted ones do to the items: a Map from the donor's line to its weaponLine. A weapon can have
+// two Strikes, of which only one replaces one here. If both ask for a rune that fits, the lower one goes.
+function linesOf(creature, entry, wanted) {
+  const lines = new Map()
+  for (const { part, dice } of wanted.toSorted((a, b) => (b.dice ?? 9) - (a.dice ?? 9))) {
+    const weapon = weaponLine(creature, entry, part, dice)
+    if (weapon) lines.set(weapon.of, { ...weapon, old: lines.get(weapon.of)?.old || weapon.old })
+  }
+  return lines
+}
+// The line that the picks bring for the weapon of entry's nth part, as weaponLine has it, or undefined.
+export function lineIn(creature, entry, picks, n) {
+  const { what, item } = partsOf(entry, creature).flatMap((g) => g.parts)[n]
+  return what === 'Strike' ? linesOf(creature, entry, wantedOf(creature, entry, picks)).get(lineOf(entry, item)) : undefined
+}
+
 // The steps that borrow several of entry's parts as one change. picks: [{ n: which of its parts,
 // printed: as printed, not moved to the creature's level, dice: list its weapon with the rune for so many }]. They're worked out afresh for the
 // creature as it is now. Leaves out what it already has. Two that would replace the same thing
 // both come, and it goes once. A weapon's line comes just before its Strike.
 export function borrowSteps(creature, donor, entry, picks) {
-  const parts = partsOf(entry, creature).flatMap((g) => g.parts)
   const gone = new Set()
-  const wanted = picks.map(({ n, printed, dice }) => {
-    const move = movePart(parts[n], levelOf(entry), levelOf(creature))
-    return { part: parts[n], printed, dice, move, item: printed ? parts[n].item : move.item }
-  }).filter(({ part, item }) => !hasSame(part, item))
-  // A weapon can have two Strikes, of which only one replaces one here.
-  const lines = new Map()
-  for (const { part, dice } of wanted.toSorted((a, b) => (a.dice ?? 0) - (b.dice ?? 0))) {
-    const weapon = weaponLine(creature, entry, part, dice)
-    if (weapon) lines.set(weapon.of, { ...weapon, old: lines.get(weapon.of)?.old || weapon.old })
-  }
+  const wanted = wantedOf(creature, entry, picks)
+  const lines = linesOf(creature, entry, wanted)
   return wanted.flatMap(({ part, printed, move, item }) => {
     const weapon = lines.get(part.what === 'Strike' && lineOf(entry, part.item))
     const step = borrowStep(creature, donor, part, weapon ? strikeWithLine(item, weapon) : item, printed ? [] : [...move.left, move.high].filter(Boolean))

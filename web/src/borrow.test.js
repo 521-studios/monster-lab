@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { borrowStep, borrowSteps, fewerDice, hasSame, movePart, partsOf, toCheck, uncheckedAt, weaponLine } from './borrow.js'
+import { borrowStep, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
 import { writtenBy } from './items.js'
 import { changeLabel } from './replay.js'
 
@@ -184,9 +184,9 @@ test('a weapon whose Strike rolls fewer dice than its rune gives can come with t
   const low = tag(block(1), 'base')
   low.stat_block.offense.offensive_actions = []
   const [sword, glaive] = strikes(low).map(({ p }) => p)
-  const at = (formula) => { const { item } = structuredClone(sword); item.attack.damage[0].formula = formula; return fewerDice(weaponLine(low, giver, sword), item) }
+  const at = (formula) => { const { item } = structuredClone(sword); item.attack.damage[0].formula = formula; return fewerDice(giver.stat_block.gear[0], item) }
   assert.deepEqual([at('1d8'), at('2d8+15'), at('3d8'), at('7')], [{ runes: 2, rolls: 1 }, null, null, null])
-  assert.equal(fewerDice(weaponLine(low, giver, glaive), glaive.item).runes, 3)
+  assert.equal(fewerDice(giver.stat_block.gear[1], glaive.item).runes, 3)
 
   const run = (to, dice, ...which) => borrowSteps(to, donor, giver, which.map((i) => ({ n: strikes(to)[i].n, dice })))
   const words = (steps) => steps.map((s) => s.params.text.replace(/^Borrowed (.*) from .*$/, '$1'))
@@ -200,10 +200,36 @@ test('a weapon whose Strike rolls fewer dice than its rune gives can come with t
 
   // For two dice, a greater striking rune becomes a striking one, and the Strike is still magical.
   const two = run(low, 2, 1)
-  assert.deepEqual([two[0].params.item.name, two[0].params.item.links.map((l) => l.name), two[1].params.item.attack.traits.length], ['+2 striking flaming glaive', ['flaming', 'glaive'], 2])
+  assert.deepEqual([two[0].params.item.name, two[0].params.item.links.map((l) => l.name), two[1].params.item.attack.traits.length], ['+2 striking flaming glaive', ['flaming', 'striking', 'glaive'], 2])
 
   // It has a longsword: nothing to add, and its own stays.
   const has = structuredClone(low)
   has.stat_block.gear = [{ name: 'Longsword', lab_id: 'base.longsword.0' }]
-  assert.deepEqual([words(run(has, 1, 0)), weaponLine(has, giver, sword, 1).has], [['longsword'], true])
+  assert.deepEqual([words(run(has, 1, 0)), lineIn(has, giver, [{ n: strikes(has)[0].n, dice: 1 }], strikes(has)[0].n).has], [['longsword'], true])
+})
+
+test('what the items get is the same whichever Strike of a weapon is chosen first', () => {
+  const strike = (type, formula) => { const s = claw(9, formula); return { ...s, attack: { ...s.attack, weapon: 'dagger', attack_type: type } } }
+  const line = (name) => ({ name, links: [{ name: 'dagger', 'game-obj': 'Weapons', aonid: 1 }] })
+  const giver = block(10)
+  giver.stat_block.gear = [line('+2 greater striking dagger')]
+  giver.stat_block.offense.offensive_actions = [strike('melee', '3d4+4'), strike('ranged', '1d4+4')]
+  const mine = block(10)
+  mine.stat_block.gear = [line('dagger')]
+  mine.stat_block.offense.offensive_actions = [strike('ranged', '1d4')]
+  const to = tag(mine, 'base')
+  const [melee, ranged] = ['melee', 'ranged'].map((type) => partsOf(giver, to).flatMap((g) => g.parts).findIndex((p) => p.inner.attack_type === type))
+  const items = (picks) => lineIn(to, giver, picks, melee)
+  assert.equal(items([]), undefined)
+  assert.equal(items([{ n: melee }]).old, null) // it's new here, so the dagger stays
+  for (const picks of [[{ n: melee }, { n: ranged }], [{ n: ranged }, { n: melee }]]) {
+    assert.deepEqual([items(picks).line.name, items(picks).old.name], ['+2 greater striking dagger', 'dagger'])
+    // The rune that either asks for goes for both, and the lower of two.
+    for (const [a, b, name] of [[2, undefined, '+2 striking dagger'], [undefined, 2, '+2 striking dagger'], [2, 1, 'dagger'], [1, 2, 'dagger']]) {
+      const both = [{ ...picks[0], dice: a }, { ...picks[1], dice: b }]
+      assert.equal(items(both).line.name, name)
+      const added = borrowSteps(to, donor, giver, both).filter((s) => s.params.section.endsWith('/gear')).map((s) => s.params.item.name)
+      assert.deepEqual(added, name === 'dagger' ? [] : [name])
+    }
+  }
 })
