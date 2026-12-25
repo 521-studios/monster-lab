@@ -80,6 +80,8 @@ export function wornText(steps) {
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`
 }
 
+const strikes = (c) => (valueAt(c, ACTIONS) || []).flatMap(({ attack }) => attack?.weapon || [])
+
 // What changes from one creature to another, in the order the stat block has it.
 export function changes(a, b) {
   const moved = (path, name, sign, unit = '') => {
@@ -97,6 +99,7 @@ export function changes(a, b) {
     ...grouped([['fort', 'Fortitude'], ['ref', 'Reflex'], ['will', 'Will']].flatMap(([k, name]) => moved(`/stat_block/defense/saves/${k}/value`, name, true))),
     ...grouped(each('/stat_block/offense/speed/movement', ({ movement_type: t }, i) => moved(`/stat_block/offense/speed/movement/${i}/value`, !t || t === 'walk' ? 'Speed' : `${t} Speed`, false, ' feet'))),
     ...grouped(each('/stat_block/statistics/skills', ({ name }, i) => moved(`/stat_block/statistics/skills/${i}/value`, name, true))),
+    ...strikes(a).filter((w) => !strikes(b).includes(w)).map((w) => `loses its ${w} Strike`), // a shield's boss or spikes
   ].concat(block(b) && !block(a) ? ['adds Shield Block'] : [])
 }
 

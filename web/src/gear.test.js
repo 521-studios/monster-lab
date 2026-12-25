@@ -154,3 +154,11 @@ test('of two suits, taking off the one that counts leaves the other', async () =
   assert.deepEqual(Object.keys(swap.params.worn), ['base.chain-mail.0'])
   assert.equal(previewGear(c, { ...row('chain'), name: 'Other mail' }, all[0], all).refused, undefined)
 })
+
+test('taking off a shield says that its boss goes too', () => {
+  const c = structuredClone(raw)
+  c.stat_block.gear = [{ name: 'steel shield with shield boss', links: [...link('steel shield', 3, 'Shields').links, ...link('shield boss', 9, 'Weapons').links] }]
+  c.stat_block.offense.offensive_actions = [{ name: 'Melee', attack: { weapon: 'shield boss' } }, { name: 'Melee', attack: { weapon: 'fist' } }]
+  const tagged = tag(c, 'base')
+  assert.equal(previewOff(tagged, { entry: tagged.stat_block.gear[0], row: row('steel') }), 'loses its shield boss Strike')
+})
