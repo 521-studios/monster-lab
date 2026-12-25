@@ -65,10 +65,10 @@ function Detail({ step: s, row, lastRow, edition, onEdit }) {
   )
 }
 
-// The change stack, newest first. rows is the replay's, or null while it runs.
+// The change stack, newest first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
 // lastRow(step) is its row from the last replay that finished, so the choices its
 // template asks for stay put while a new one runs.
-export default function Changes({ steps, rows, origin, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
+export default function Changes({ steps, rows, origin, after, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
   const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = changes.length - road
@@ -126,6 +126,7 @@ export default function Changes({ steps, rows, origin, selected, edition, lastRo
           })
           .reverse()}
       </ol>
+      {after ? <p className="mute">{after}</p> : null}
       {origin ? <p className="base">{origin}</p> : null}
     </section>
   )

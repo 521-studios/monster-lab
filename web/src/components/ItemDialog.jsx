@@ -19,8 +19,8 @@ export const Checked = ({ check, onChecked }) => <div><p>Check against its level
 // one that added it, if the GM wrote it here, so its words can be changed. onSwap(step) puts
 // another weapon in a Strike's place, or armor in armor's. onTakeOff takes armor off.
 // onStrike(path) goes to a Strike, for its weapon. path is where found is now. onSlots(steps)
-// saves several at once.
-export default function ItemDialog({ found, step, creature, edition, toSharing, settled, drafts, onEdit, onSwap, onTakeOff, onAC, onStrike, onSlots, path, check, onChecked, onRemove, onClose }) {
+// saves several at once. canSwap: a Strike's weapon can be another.
+export default function ItemDialog({ found, step, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onStrike, onSlots, path, check, onChecked, onRemove, onClose }) {
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
@@ -36,7 +36,7 @@ export default function ItemDialog({ found, step, creature, edition, toSharing, 
       {what === 'sense' || what === 'telepathy' ? <SenseForm found={found} settled={settled} onSave={onSwap} /> : null}
       {what === 'spell' ? <SpellForm key={path + JSON.stringify(item)} creature={creature} path={path} target={found.target} settled={settled} onSave={onSwap} /> : null}
       {what === 'spells' ? <EntryForm key={JSON.stringify(item)} creature={creature} section={`${found.target}/spells/spell_list`} settled={settled} onSave={onSlots} /> : null}
-      {what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
+      {canSwap && what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       {onChecked ? <Checked check={check} onChecked={onChecked} /> : null}
       <Remove onRemove={onRemove} />
       {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}

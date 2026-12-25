@@ -32,13 +32,15 @@ export function WeaponSearch({ creature, edition, toSharing, settled, replaces, 
   )
 }
 
-// Adds a Strike: a published weapon's, or the GM's own. start: what to look for first.
-export function AddStrike({ end, creature, edition, toSharing, settled, drafts, onAdd, start = '' }) {
+// Adds a Strike: a published weapon's, or the GM's own. start: what to look for first. onGear: where
+// weapons are added, in an app that keeps the creature's gear.
+export function AddStrike({ end, creature, edition, toSharing, settled, drafts, onAdd, onGear, start = '' }) {
   const [q, setQ] = useState(start)
-  const [writing, setWriting] = useState(null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its row }
+  const [writing, setWriting] = useState(onGear ? { start: NEW_STRIKE } : null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its row }
   if (writing) {
     return (
       <>
+        {onGear ? <p>For a natural attack, such as a claw. <button type="button" className="link" onClick={onGear}>Add a weapon</button></p> : null}
         {writing.why ? <p>{writing.why}</p> : null}
         <StrikeForm section={end.section} creature={creature} start={writing.start} from={writing.from} drafts={drafts} button="Add it" onSave={onAdd} />
       </>

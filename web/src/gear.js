@@ -36,6 +36,12 @@ export function strikeWith(creature, entry) {
   return best ? `${ACTIONS}/${fits.indexOf(best)}` : null
 }
 
+// The line of the creature's gear that a Strike's weapon is, or null: a natural attack has none.
+export function lineOf(creature, { attack } = {}) {
+  const weapon = attack?.weapon && lower(attack.weapon)
+  return (weapon && valueAt(creature, GEAR)?.find((e) => { const at = strikeWith(creature, e); return at && lower(valueAt(creature, at).attack.weapon) === weapon })) || null
+}
+
 const ref = ({ game_id, version, name }) => ({ game_id, version, name })
 // row is a published one, as api/pfsrd2.js finds it. old, if it takes one's place, is
 // { entry, row }.
@@ -47,10 +53,26 @@ export const takeOff = ({ entry, row }) => ({ target: `${GEAR}/@${entry.lab_id}`
 export const plainItem = (name) => ({ kind: 'add', params: { section: GEAR, item: part('item', { name }) } })
 export const gearLabel = ({ name, was }) => (was ? `Swapped ${was} for ${lower(name)}` : `Added ${lower(name)}`)
 
+// The equip and unequip steps of an app that keeps the gear, filled in: it may give only the item.
+export const wornSteps = (steps) =>
+  steps.map(({ params, ...s }, i) => {
+    const slot = params.item && kindOf(params.item)
+    return { id: `gear${i}`, on: true, v: 1, ...s, params: { ...(params.item ? { name: params.item.name } : {}), ...(slot ? { slot } : {}), ...params } }
+  })
+
 const list = (names) => new Intl.ListFormat('en-GB').format(names)
 const RAISED = / with shield raised$/
 const raised = (c) => valueAt(c, '/stat_block/defense/ac/modifiers')?.find((m) => RAISED.test(m.name))?.name
 const block = (c) => (valueAt(c, '/stat_block/defense/reactive_abilities') || []).some((a) => lower(a.name) === 'shield block')
+
+// What an app's gear does after the changes, in a sentence, or ''.
+export function wornText(steps) {
+  const [on, off] = ['equip', 'unequip'].map((kind) => steps.filter((s) => s.kind === kind).map((s) => lower(s.params.name || 'an item')))
+  const say = (names, one, many, more = '') => (names.length ? [`${list(names)} ${names.length > 1 ? many : one}${more}`] : [])
+  const after = ' after these changes'
+  const text = [...say(on, 'goes on', 'go on', after), ...say(off, 'comes off', 'come off', on.length ? '' : after)].join('; ')
+  return text && `${text[0].toUpperCase()}${text.slice(1)}.`
+}
 
 // What changes from one creature to another, in the order the stat block has it.
 export function changes(a, b) {
