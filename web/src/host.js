@@ -1,0 +1,79 @@
+// The store for an app that has the editor in it and keeps the creature itself (521-architect
+// labs.md section 4): ./store.js, telling the app about every change.
+import { errorMessage } from './api/errors.js'
+import { memoryStore } from './store.js'
+
+const later = (ms) => new Promise((done) => setTimeout(done, ms))
+
+// value: { name, base, steps } as the app has it.
+// onChange(record) is called twice for a change. At once, as { name, base, steps, pending: true }.
+// Then as { name, base, steps, json, ref, level, read_level, mixed, results }, with what the server
+// made of it; a change made meanwhile goes first, so only the latest is sure to get this one. It
+// may return a promise. One that takes long holds nothing up. One that's rejected means the app
+// won't keep the record, and this store is over: every later call fails, with the same message.
+// replay(record): POST /api/ml/replay.
+// onRefused(record, message): called once, with the last finished record the app took. Go on from
+// it in a new store. The changes since are gone, so the app should forget them too.
+export function hostStore({ value, onChange, replay, onRefused, wait = later }) {
+  const only = ({ name, base = null, steps = [] }) => ({ name, base, steps })
+  const store = memoryStore(value)
+  let now = only(value)
+  let kept = { n: 0, record: now } // the last finished record the app took
+  let n = 0 // of the latest change
+  let over = null // the error that every call gets once a record is refused
+  let working = false
+
+  const refuse = (at, e) => {
+    if (over || at <= kept.n) return
+    const message = errorMessage(e)
+    over = Object.assign(new Error(message), { status: 409 })
+    now = kept.record
+    onRefused(now, message)
+  }
+  const tell = async (at, record) => {
+    try {
+      await onChange(record)
+      if (!record.pending && at > kept.n) kept = { n: at, record: only(record) }
+    } catch (e) {
+      refuse(at, e)
+    }
+  }
+  const work = async () => {
+    if (working) return
+    working = true
+    let done = 0
+    let tries = 0
+    while (n > done && !over) {
+      const at = n
+      const record = now
+      try {
+        const { replay: state, replay_error, ref, ...made } = await replay(record)
+        if (state !== 'done') throw new Error(replay_error)
+        tries = 0
+        done = at
+        if (at === n && !over) tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
+      } catch (e) {
+        // Only these say that the record is wrong. For the rest, it stays pending.
+        if (e.status === 400 || e.status === 413) refuse(at, e)
+        else await wait(Math.min(1000 * 2 ** tries++, 30000))
+      }
+    }
+    working = false
+  }
+
+  const change = (call) => async (...args) => {
+    if (over) throw over
+    const after = await store[call](...args)
+    if (over) throw over
+    now = after
+    n += 1
+    tell(n, { ...now, pending: true })
+    if (over) throw over // onChange threw
+    work()
+    return now
+  }
+  return {
+    get: async () => now,
+    ...Object.fromEntries(['rename', 'addStep', 'addGroup', 'editStep', 'removeStep'].map((call) => [call, change(call)])),
+  }
+}
