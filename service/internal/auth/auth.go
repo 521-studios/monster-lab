@@ -57,8 +57,6 @@ type Config struct {
 	APIScope string
 	// JWKSURL overrides discovery (mainly for tests). Empty = discover from Issuer.
 	JWKSURL string
-	// HTTPClient is used for discovery + JWKS fetch. nil = http.DefaultClient.
-	HTTPClient *http.Client
 }
 
 // Verifier validates bearer tokens against a cached JWKS. jwksURL is resolved
@@ -106,10 +104,6 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 	if cfg.Audience == "" {
 		slog.Warn("auth: no Audience configured — access tokens for any client will be accepted")
 	}
-	httpClient := cfg.HTTPClient
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
 	// The JWKS cache's background refresh goroutine lives for the ctx passed to
 	// NewCache. Callers hand us a short startup-timeout ctx, which would kill that
 	// goroutine ~30s after boot and freeze key rotation — so detach it (keep
@@ -122,7 +116,7 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 		svcScope:    cfg.ServiceScope,
 		apiAudience: cfg.APIAudience,
 		apiScope:    cfg.APIScope,
-		httpClient:  httpClient,
+		httpClient:  &http.Client{Timeout: fetchTimeout},
 		cache:       jwk.NewCache(context.WithoutCancel(ctx)),
 		sem:         make(chan struct{}, 1),
 	}
@@ -216,9 +210,16 @@ func discoverJWKS(ctx context.Context, client *http.Client, issuer string) (stri
 // errNoKeys: the provider's keys can't be had, so the token was never judged.
 var errNoKeys = errors.New("auth: jwks unavailable")
 
+// fetchTimeout bounds every fetch from the provider. The cache's background refresh
+// has no other deadline, and while it hangs, cache.Get waits for it whatever the
+// request's ctx says.
+const fetchTimeout = 3 * time.Second
+
 // keys returns the provider's keys. It retries for about a second, because the
-// auth service answers a burst with 429 (jwje).
+// auth service answers a burst with 429 (jwje), and starts nothing new after 5.
 func (v *Verifier) keys(ctx context.Context) (jwk.Set, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	for wait := 100 * time.Millisecond; ; wait *= 3 {
 		set, err := v.fetchKeys(ctx)
 		if err == nil || wait > time.Second {
@@ -260,8 +261,6 @@ func (v *Verifier) fetchKeys(ctx context.Context) (jwk.Set, error) {
 }
 
 func fetchJWKS(ctx context.Context, client *http.Client, url string) (jwk.Set, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
