@@ -667,7 +667,7 @@ func TestReplayRecord(t *testing.T) {
 		t.Errorf("while the rules service is down: %+v", a)
 	}
 
-	id, id2, group, group2 := "01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAW", "01ARZ3NDEKTSV4RRFFQ69G5FAX", "01ARZ3NDEKTSV4RRFFQ69G5FAY"
+	id, id2, group := "01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAW", "01ARZ3NDEKTSV4RRFFQ69G5FAX"
 	step := func(id, more string) string { return `{"id":"` + id + `","on":true,"v":1,` + more + bonus[1:] }
 	for _, steps := range []string{
 		bonus,         // no id or v
@@ -675,7 +675,7 @@ func TestReplayRecord(t *testing.T) {
 		step(id, "") + "," + step(id, ""),
 		step(id, `"group":"x",`),
 		step(id, `"group":"`+group+`",`) + "," + strings.Replace(step(id2, `"group":"`+group+`",`), "true", "false", 1),
-		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group2+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", `"group":"`+group+`",`),
+		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", "") + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FB0", `"group":"`+group+`",`), // split
 		step(id, "") + "," + strings.Replace(step(id2, ""), bonus[1:], roadmap[1:], 1),
 		step(id, `"extra":1,`),
 		step(id, `"group":"`+group+`",`),
