@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
 import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse, valueAt } from '../numbers.js'
+import { KINDS } from '../borrow.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { GearSearch } from './Gear.jsx'
 import { AddLanguage, AddSense } from './Senses.jsx'
@@ -12,12 +13,14 @@ import { Editions, Field, OtherEdition, Picks, Send, form, tidy, useSearch } fro
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
 
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it. more is for the
-// form: what a search starts with, and where else it can send the GM.
-export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onClose, ...more }) {
+// form: what a search starts with, and where else it can send the GM. onBorrow goes to
+// borrowing one of these instead.
+export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onBorrow, onClose, ...more }) {
   const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
       <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
+      {KINDS[end.what] ? <button type="button" className="quiet own" onClick={onBorrow}>Borrow {end.what === 'spells' ? 'them' : 'one'} from a creature</button> : null}
     </Popup>
   )
 }

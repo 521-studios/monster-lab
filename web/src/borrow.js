@@ -35,6 +35,8 @@ const LISTS = [
   ['Defensive abilities', ABILITIES[2], 'ability'],
   ['Speeds', '/stat_block/offense/speed/movement', 'Speed'],
 ]
+// The kinds of part there are, in words for several: "no Strikes".
+export const KINDS = { trait: 'traits', sense: 'senses', language: 'languages', ability: 'abilities', immunity: 'immunities', resistance: 'resistances', weakness: 'weaknesses', Speed: 'Speeds', Strike: 'Strikes', spells: 'spells' }
 const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value, item.modifiers?.length ? `(${item.modifiers.map((m) => m.name).join(', ')})` : undefined].filter((x) => x !== undefined).join(' '))
 // What two parts must share to be the same one at another strength.
 const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}` }
