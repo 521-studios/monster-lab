@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { gearStep, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy } from './gear.js'
+import { gearStep, lineOf, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy, wornSteps } from './gear.js'
 import { endAt, itemAt } from './items.js'
-import { replay, stepLabel } from './replay.js'
+import { actions } from './history.js'
+import { difference, parts } from './numbers.js'
+import { replay, replayWorn, stepLabel } from './replay.js'
 
 const link = (name, aonid, obj) => ({ name, links: [{ name, aonid, 'game-obj': obj, type: 'link' }] })
 const raw = {
@@ -70,4 +72,45 @@ test('a new one takes the place of what adds most to AC', () => {
 test('a link to armor counts only if the names agree', () => {
   const agree = (name, item) => sameItem(link(name, 1, 'Armor'), { name: item })
   assert.deepEqual([agree('+1 hide armor', 'Hide Armor'), agree('studded leather', 'Studded Leather Armor'), agree('+1 invisibility studded leather', 'Studded Leather Armor'), agree('religious symbol', 'Gi'), agree('+1 half-plate', 'Half Plate'), agree('chainmail armor', 'Chain Mail'), agree('chain mail with palace insignia', 'Chain Mail'), agree('giant centipede venom', 'Gi')], [true, true, true, false, true, true, true, false])
+})
+
+test("an app's own gear is drawn over the record, and a typed number counts from what is shown", async () => {
+  const AC = '/stat_block/defense/ac/value'
+  const bare = { ...raw, stat_block: { ...raw.stat_block, gear: [], defense: { ...raw.stat_block.defense, ac: { value: 14 } } } }
+  const worn = wornSteps([{ kind: 'equip', params: { item: items.leather } }]) // with no id, name or slot, as an app has it
+  assert.equal(stepLabel(worn[0]), 'Added studded leather armor')
+  const cache = new Map()
+  const show = (steps, over = worn) => replayWorn(bare, steps, over, null, cache, async () => { throw new Error('the item is in the step') })
+  let record = { steps: [] }
+  let n = 0
+  const api = {
+    addStep: async (_, s) => (record = { steps: [...record.steps, { on: true, v: 1, ...s, id: `S${n++}` }] }),
+    editStep: async (_, id, { params }) => (record = { steps: record.steps.map((s) => (s.id === id ? { ...s, params } : s)) }),
+    removeStep: async (_, id) => (record = { steps: record.steps.filter((s) => s.id !== id) }),
+  }
+  const act = actions(api, '', () => record)
+  const ac = (c) => c.stat_block.defense.ac.value
+  const type = async (to) => {
+    const r = await show(record.steps)
+    await act.number(AC, 'AC', difference(to, ac(r.dressed.creature))).do()
+    return show(record.steps)
+  }
+  const first = await show([])
+  const over = ac(first.dressed.creature)
+  assert.ok(over > ac(first.creature))
+  const r = await type(over + 2)
+  assert.deepEqual(record.steps.map((s) => s.params.amount), [2])
+  assert.deepEqual([ac(r.creature), ac(r.dressed.creature), gear(r.creature), gear(r.dressed.creature)], [16, over + 2, [], ['studded leather armor']])
+  assert.deepEqual([r.rows.length, r.dressed.rows.length], [1, 1])
+  assert.deepEqual(parts(r.base, [...record.steps, ...worn], [...r.rows, ...r.dressed.rows], AC), [[14, 'as published'], [2, 'your changes'], [over - 14, 'Studded Leather Armor']])
+  await type(over)
+  assert.deepEqual(record.steps, [])
+  const none = await show([], [])
+  assert.equal(none.dressed.creature, none.creature)
+})
+
+test("a Strike is a weapon's if the creature's items have it", () => {
+  const strike = (weapon) => ({ attack: { weapon } })
+  const c = { stat_block: { gear: [link('+1 striking longsword', 1, 'Weapons'), link('daggers (2)', 2, 'Weapons')], offense: { offensive_actions: [strike('claw'), strike('longsword'), strike('dagger'), strike('dagger'), { name: 'Leap' }] } } }
+  assert.deepEqual(c.stat_block.offense.offensive_actions.map((a) => lineOf(c, a)?.name ?? null), [null, '+1 striking longsword', 'daggers (2)', 'daggers (2)', null])
 })

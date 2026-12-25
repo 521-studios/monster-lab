@@ -35,7 +35,7 @@ export async function replay(base, steps, apply, cache, entry) {
     const equip = s.kind === 'equip'
     const { game_id, version, replaced } = s.params
     const gear = equip || s.kind === 'unequip'
-    const r = applyChange(creature, gear ? { ...s, params: { ...s.params, item: await entry(game_id, version), ...(replaced ? { replaced: await entry(replaced.game_id, replaced.version) } : {}) } } : s)
+    const r = applyChange(creature, gear ? { ...s, params: { ...s.params, item: s.params.item ?? await entry(game_id, version), ...(replaced ? { replaced: replaced.stat_block ? replaced : await entry(replaced.game_id, replaced.version) } : {}) } } : s)
     if (r.status === 'failed') throw Object.assign(new Error(r.reason), { rule: true })
     return equip && r.status === 'applied' ? { ...r, creature: tag(r.creature, s.id) } : r
   }
@@ -70,6 +70,15 @@ export async function replay(base, steps, apply, cache, entry) {
     }
   }
   return { base: tagged, creature, rows }
+}
+
+// The same, with the gear of an app that keeps it (521-architect labs.md section 4) put on last.
+// worn: its equip and unequip steps, as ./gear.js's wornSteps fills them in. An item can be in its step, as the app may
+// have put runes on it. creature and rows are without the gear; dressed: { creature, rows } has it.
+export async function replayWorn(base, steps, worn, ...rest) {
+  const r = await replay(base, [...steps, ...worn], ...rest)
+  const rows = r.rows.slice(0, steps.length)
+  return { base: r.base, creature: rows.findLast((x) => x.after)?.after ?? r.base, rows, dressed: { creature: r.creature, rows: r.rows.slice(steps.length) } }
 }
 
 // A step made through the API may not say what its number is called.

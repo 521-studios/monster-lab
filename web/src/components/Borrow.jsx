@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { KINDS, borrowSteps, hasSame, movePart, partsOf } from '../borrow.js'
+import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { EDITIONS } from '../roadmaps.js'
 import Popup from './Popup.jsx'
@@ -14,14 +15,14 @@ const minus = (n) => String(n).replace('-', '−')
 // onBorrow(steps) saves them as one change. draft is a ref that outlives the box, which a press
 // outside closes: { donor, chosen } while parts are chosen, or null. kind is the only kind of part
 // it lists at first, when it was opened from that kind's place on the stat block, and at is that
-// place: its group comes first.
-export default function Borrow({ creature, edition, toSharing, settled, draft, kind, at, onBorrow, onClose }) {
+// place: its group comes first. gear: the app keeps the creature's gear, so weapons aren't borrowed.
+export default function Borrow({ creature, edition, toSharing, settled, draft, gear, kind, at, onBorrow, onClose }) {
   const [donor, setDonor] = useState(draft.current?.donor ?? null) // { game_id, version, name, edition }
   const [part, setPart] = useState(null)
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find {...{ edition, toSharing }} onPick={setDonor} /> : (
-        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
+        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, gear, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
@@ -60,7 +61,7 @@ function Find({ edition, toSharing, onPick }) {
 
 const focusOn = (el) => el?.focus() // once, as it appears
 
-function Parts({ donor, creature, edition, toSharing, settled, part, draft, kind, at, onPart, onDonor, onBorrow }) {
+function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear, kind, at, onPart, onDonor, onBorrow }) {
   const [got, setGot] = useState(null) // { entry } or { error }
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
@@ -93,6 +94,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, kind
   const all = groups.flatMap((g) => g.parts)
   const kept = chosen.filter((k) => borrowSteps(creature, donor, got.entry, [k]).length) // a redo can give the creature one of them
   const here = (g) => only && g.parts.some((p) => p.path === at && p.what === only)
+  const weapon = (p) => gear && p.what === 'Strike' && Boolean(lineOf(got.entry, p.item))
   const listed = groups.map((g) => ({ ...g, parts: g.parts.filter((p) => !only || p.what === only) })).filter((g) => g.parts.length).sort((a, b) => here(b) - here(a))
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
   const borrow = (picks) => {
@@ -140,9 +142,10 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, kind
           <li key={label} className="mute">{label}</li>,
           ...parts.map((p, i) => (
             <li key={`${label} ${i}`}>
-              <button type="button" disabled={kept.some((k) => all[k.n] === p)} onClick={() => onPart(p)}>
+              <button type="button" disabled={weapon(p) || kept.some((k) => all[k.n] === p)} onClick={() => onPart(p)}>
                 <b>{p.name}</b>{kept.some((k) => all[k.n] === p) ? <small> chosen</small> : p.has ? <small> already has {p.has.same || !p.has.about || p.about ? 'it' : p.has.about}</small> : null}
                 {p.about ? <small className="about mute">{p.about}</small> : null}
+                {weapon(p) ? <small className="about mute">A weapon: add it with the creature's items</small> : null}
               </button>
             </li>
           )),

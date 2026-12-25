@@ -6,9 +6,9 @@ import { errorMessage } from '../api/errors.js'
 import { actions, changesOf, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
-import { changeLabel, replay, ruledOut, stepLabel } from '../replay.js'
+import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
-import { GEAR, takeOff } from '../gear.js'
+import { GEAR, lineOf, takeOff, wornSteps } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
@@ -37,13 +37,14 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // and children(tools) goes under the changes.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
+// gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
 // inRow: { onClose, slot } in another app: a bar of its own instead of titleActions, with the
 // app's slot under it, and the changes folded up where there's no room beside the block.
-export default function Editor({ api, id, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+export default function Editor({ api, id, gear, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
-  const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
+  const [shown, setShown] = useState(null) // { creature, rows, steps, dressed, worn }: the last replay, and with the app's gear on
   const [selected, setSelected] = useState(null) // a step's id
   const [unfolded, setUnfolded] = useState(false) // the changes, in a narrow row
   const [adding, setAdding] = useState(null) // 'template', 'skill' or 'borrow'
@@ -130,14 +131,16 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
     }
   }, [from?.game_id, from?.version, tries])
 
+  const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
+  const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
   useEffect(() => {
     if (!creature || (creature.base && !base)) return
     let alive = true
-    replay(base, creature.steps, pfsrd2.applyTemplate, cache.current, (id, version) => pfsrd2.item(id, version)).then((r) => alive && setShown({ ...r, steps: creature.steps }))
+    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (id, version) => pfsrd2.item(id, version)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
     return () => {
       alive = false
     }
-  }, [base, creature?.steps, tries])
+  }, [base, creature?.steps, worn, tries])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -150,12 +153,12 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
     return () => document.removeEventListener('keydown', onKey)
   }, [history])
 
-  const still = !saving && shown && shown.steps === creature?.steps
+  const still = !saving && shown && shown.steps === creature?.steps && shown.worn === worn
   useEffect(() => {
     if (!still || !next.current) return
     const { list, i, plus } = next.current
     next.current = null
-    const items = valueAt(shown.creature, list) || []
+    const items = valueAt(shown.dressed.creature, list) || []
     const made = i === 'new' ? shown.steps.at(-1)?.id : i
     const at = i === 'end' ? '-' : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${made}.`)) : i
     if (document.activeElement !== document.body) return
@@ -175,11 +178,11 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
   const picked = (shown && changesOf(shown.steps).find((c) => c.some((s) => s.id === selected))) || []
   const pickedRows = picked.map((s) => [s, shown.rows[shown.steps.indexOf(s)]])
   const row = pickedRows.findLast(([, r]) => r.after)?.[1]
-  const block = row?.after || shown?.creature
-  const marks = shown && (row ? pickedRows : shown.steps.map((s, i) => [s, shown.rows[i]]))
-  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : 'your change' } })))
+  const block = row?.after || shown?.dressed.creature
+  const marks = shown && (row ? pickedRows : [...shown.steps.map((s, i) => [s, shown.rows[i]]), ...shown.worn.map((s, i) => [s, shown.dressed.rows[i]])])
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
-  const failed = errors.filter((r) => !ruledOut(r.error)).map((r) => r.s)
+  const failed = [...errors.filter((r) => !ruledOut(r.error)).map((r) => r.s), ...(shown?.worn.filter((_, i) => shown.dressed.rows[i].error) ?? [])]
   const levelBelow = (i) => levelOf(shown.rows.slice(0, i).findLast((r) => r.after)?.after ?? start)
   const against = errors
     .filter((r) => ruledOut(r.error))
@@ -191,7 +194,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
   const again = <button type="button" onClick={() => { inRow ? root.current.querySelector('.bar input').focus() : focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
-  const waiting = shown?.steps !== creature.steps
+  const waiting = shown?.steps !== creature.steps || shown.worn !== worn
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
@@ -217,6 +220,20 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
     save(dice ? act.formula(n.target, n.name, to, (steps) => valueUnder(replayed.current, steps, n.target)) : act.number(n.target, n.name, difference(to, from)))
   }
 
+  // What the app changes instead, if it keeps the gear: { entry } for the thing at path, or null.
+  const inGear = (path) => {
+    if (!gear) return null
+    if (path.endsWith('/-')) return endAt(block, path)?.what === 'item' ? { entry: null } : null
+    const target = targetAt(block, path)
+    const own = shown.worn.some((s) => target.includes(`/@${s.id}.`)) // it isn't in the record
+    const [at] = /^\/stat_block\/(gear|offense\/offensive_actions)\/\d+/.exec(path) || []
+    if (own) return { entry: valueAt(block, at || path.replace(/(\/\d+)\D*$/, '$1')) }
+    const it = itemAt(block, path)
+    if (it?.what === 'item') return { entry: it.entry }
+    const line = it?.what === 'Strike' && lineOf(shown.creature, it.entry)
+    return line ? { entry: it.entry } : null
+  }
+  const openGear = (entry) => { closed(); gear.onOpen(entry) }
   // Closes the box first, so what was typed in it is saved before.
   const closed = () => flushSync(() => setEditing(null))
   // To where sharing is switched off, if it's on.
@@ -241,7 +258,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
     save(orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo))
   }
   const borrow = {
-    creature: block, edition, toSharing, settled, draft: borrowing,
+    creature: shown?.creature, edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
     onBorrow: (steps) => {
       const was = borrowing.current
       borrowing.current = null
@@ -446,7 +463,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
                 }}
                 editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
                 editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
-                onEdit={(path) => { const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
+                onEdit={(path) => { const item = inGear(path); if (item && !uncheckedAt(creature.steps, targetAt(block, path))) return openGear(item.entry); const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
                 editing={opened?.line ? null : editing}
               />
             </Guard>
@@ -455,11 +472,11 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
             <NumberDialog
               key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
               number={number}
-              creature={shown.creature}
+              creature={block}
               base={start}
               from={scratch ? 'to start with' : undefined}
-              steps={road ? shown.steps.slice(1) : shown.steps}
-              rows={road ? shown.rows.slice(1) : shown.rows}
+              steps={[...(road ? shown.steps.slice(1) : shown.steps), ...shown.worn]}
+              rows={[...(road ? shown.rows.slice(1) : shown.rows), ...shown.dressed.rows]}
               sent={sent.current}
               settled={settled}
               onChange={(from, to) => change(number, from, to)}
@@ -475,7 +492,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
           ) : end && opened.borrow ? (
             <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : end ? (
-            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onGear={gear && (() => openGear(null))} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : found ? (
             <ItemDialog
               key={found.target}
@@ -486,6 +503,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
               toSharing={toSharing}
               settled={settled}
               onSwap={add}
+              canSwap={!gear}
               drafts={drafts.current}
               onEdit={rewrite}
               onTakeOff={unequip}
@@ -495,7 +513,7 @@ export default function Editor({ api, id, refusal, inRow, titleActions, onChange
               path={editing}
               check={unchecked?.params.check}
               onChecked={checked}
-              onRemove={() => remove()}
+              onRemove={() => (inGear(editing) ? openGear(found.entry) : remove())}
               onClose={() => setEditing((e) => (e === opened ? null : e))}
             />
           ) : null}
