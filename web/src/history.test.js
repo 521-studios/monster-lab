@@ -381,6 +381,19 @@ test('Elite takes Weak off and Weak takes Elite off, as one change', async () =>
   await h.undo(); await h.undo(); assert.equal(order(), 'Elite Ghoul Elite Elite') // the toggle, then the last Elite
 })
 
+test('a template that another tab took off stays off', async () => {
+  for (const [on, name] of [['Elite', 'Elite'], ['Weak', 'Elite']]) for (const redo of [false, true]) {
+    const { h, act, api, steps, errors } = setup()
+    const press = () => h.run(act.template(name, 'Weak', async () => ({ kind: 'template', params: { name } })))
+    await h.run(act.add({ kind: 'set', params: { name: 'x' } }))
+    await h.run(act.add({ kind: 'template', params: { name: on } }))
+    if (redo) { await press(); await h.undo() }
+    await api.removeStep('', steps().at(-1).id)
+    await (redo ? h.redo() : press())
+    assert.deepEqual([steps().map((s) => s.params.name), errors.length], [['x'], 1], `${on}, ${redo}`)
+  }
+})
+
 test('a swap is all or none, wherever a call fails or only its reply is lost', async () => {
   const make = async (list) => {
     const t = setup()

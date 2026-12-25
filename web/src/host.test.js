@@ -147,3 +147,19 @@ test('changes that were waiting when one was refused never reach what it went ba
     }
   }
 })
+
+test('when the server refuses, a record that the app is still saving is waited for', async () => {
+  for (const [end, back, errors] of [['ok', 'A', 'bad step'], ['no', 'Goblin', 'Too big']]) {
+    const save = later()
+    const t = host({
+      replay: async (r) => { if (r.name === 'B') throw Object.assign(new Error(), { status: 400, body: { error_description: 'bad step' } }); return made(r) },
+      answer: (r) => (r.pending ? undefined : save.promise),
+    })
+    await t.name('A')
+    await t.name('B')
+    assert.deepEqual([t.says, t.back], [['A?', 'A', 'B?'], []])
+    save[end](new Error('Too big'))
+    await settle()
+    assert.deepEqual([t.back, (await t.store.get()).name], [[[back, errors]], back])
+  }
+})

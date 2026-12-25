@@ -179,8 +179,10 @@ export function actions(api, id, latest) {
             }
             return c
           } catch (e) {
-            // All or none. The one that failed too: it may have saved and only the reply been lost.
-            for (const a of [...tried.slice(1), action]) await a.undo().catch(() => {})
+            // All or none. The one that failed too, as it may have saved and only the reply been lost.
+            // But not if the server said no: undoing it could bring back what another tab deleted.
+            if (e.status >= 400 && e.status < 500) tried.pop()
+            for (const a of [...tried.slice(1), ...tried.slice(0, 1)]) await a.undo().catch(() => {})
             throw e
           }
         },
