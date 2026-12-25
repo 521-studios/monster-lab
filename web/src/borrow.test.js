@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { borrowStep, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, toCheck, uncheckedAt } from './borrow.js'
+import { borrowStep, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, swappable, toCheck, uncheckedAt } from './borrow.js'
 import { writtenBy } from './items.js'
 import { changeLabel } from './replay.js'
 
@@ -29,9 +29,9 @@ const parts = partsOf(from, creature).flatMap((g) => g.parts)
 const part = (name) => parts.find((p) => p.name === name)
 const run = (step) => apply(creature, { id: 's1', v: 1, on: true, ...step })
 
-test('the parts, without size and rarity, and which of them the creature has', () => {
+test('the parts, without rarity, and which of them the creature has', () => {
   assert.deepEqual(partsOf(from, creature).map((g) => [g.label, g.parts.map((p) => p.name)]), [
-    ['Traits', ['Humanoid', 'Xulgath']], ['Senses', ['darkvision']], ['Resistances', ['fire 2']], ['Speeds', ['25 feet']], ['Strikes', ['claw']], ['Offensive abilities', ['Stench']],
+    ['Traits', ['Medium', 'Humanoid', 'Xulgath']], ['Senses', ['darkvision']], ['Resistances', ['fire 2']], ['Speeds', ['25 feet']], ['Strikes', ['claw']], ['Offensive abilities', ['Stench']],
   ])
   assert.deepEqual(['Humanoid', 'darkvision', '25 feet'].map((n) => part(n).has.same), [true, true, true])
   assert.equal(part('Xulgath').has, null)
@@ -232,4 +232,39 @@ test('what the items get is the same whichever Strike of a weapon is chosen firs
       assert.deepEqual(added, name === 'dagger' ? [] : [name])
     }
   }
+})
+
+test("a borrowed size takes the place of the creature's, and a trait that of the one chosen", () => {
+  const giver = block(2)
+  giver.stat_block.creature_type.traits = [{ name: 'Large', classes: ['size'] }, { name: 'Evil', classes: ['alignment'] }, { name: 'Fire' }, { name: 'Xulgath' }]
+  giver.stat_block.defense.hitpoints[0].immunities = [{ name: 'fire', modifiers: [{ name: 'except magical' }] }]
+  const own = block(2)
+  own.stat_block.creature_type.creature_types = ['Humanoid', 'Human', 'Fire']
+  own.stat_block.creature_type.traits.push({ name: 'Human' }, { name: 'Good', classes: ['alignment'] }, { name: 'Fire' })
+  own.stat_block.defense.hitpoints[0].immunities = [{ name: 'fire' }]
+  const to = tag(own, 'base')
+  assert.deepEqual(swappable(to).map((t) => t.name), ['Humanoid', 'Human', 'Fire'])
+  const all = partsOf(giver, to).flatMap((g) => g.parts)
+  const n = (name) => all.findIndex((p) => p.name === name)
+  assert.deepEqual([all[n('Large')].has.about, all[n('Large')].has.same, n('Evil')], ['Medium', false, -1])
+  assert.equal(partsOf(own, to)[0].parts[0].has.same, true) // Medium already
+  const id = (name) => swappable(to).find((t) => t.name === name).lab_id
+  const traits = (...picks) => {
+    const steps = borrowSteps(to, donor, giver, picks)
+    const end = steps.reduce((c, s, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...s }); assert.equal(r.status, 'applied', r.reason); return r.creature }, to)
+    return [end.stat_block.creature_type.traits.map((t) => t.name).join(), changeLabel(steps), end.stat_block.creature_type.creature_types.join()]
+  }
+  assert.deepEqual(traits({ n: n('Large') }, { n: n('Xulgath'), over: id('Human') }), ['Large,Rare,Humanoid,Good,Fire,Xulgath', 'Borrowed 2 parts from Xulgath', 'Humanoid,Fire'])
+  assert.equal(traits({ n: n('Xulgath'), over: id('Human') })[1], 'Borrowed trait Xulgath from Xulgath in place of Human')
+  // A removal that came with something else is a part of its own.
+  assert.match(changeLabel([{ kind: 'add', params: { section: '/x', item: {}, text: 'Borrowed scent', from: donor } }, { kind: 'remove', params: { target: '/stat_block/creature_type/traits/@base.human.0', name: 'trait Human' } }]), /and 1 more$/)
+  assert.equal(traits({ n: n('Large') })[1], 'Borrowed size Large from Xulgath')
+  assert.equal(traits({ n: n('Xulgath') })[0], 'Medium,Rare,Humanoid,Human,Good,Fire,Xulgath')
+  // One that has gone since is no trouble: it's added.
+  assert.equal(traits({ n: n('Xulgath'), over: 'base.gone.0' })[0], 'Medium,Rare,Humanoid,Human,Good,Fire,Xulgath')
+  // The trait fire and the immunity fire have the same lab id, and both go.
+  assert.equal(id('Fire'), to.stat_block.defense.hitpoints[0].immunities[0].lab_id)
+  const both = borrowSteps(to, donor, giver, [{ n: n('Xulgath'), over: id('Fire') }, { n: n('fire (except magical)') }])
+  assert.deepEqual([both[0].params.target, both[2].params.replaces], [`/stat_block/creature_type/traits/@${id('Fire')}`, id('Fire')])
+  assert.deepEqual(both.map((s) => s.kind), ['remove', 'add', 'add'])
 })

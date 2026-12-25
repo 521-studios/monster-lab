@@ -1,4 +1,5 @@
 import { GEAR } from './gear.js'
+import { TRAITS } from './items.js'
 import { newName } from './roadmaps.js'
 import { ulid } from './store.js'
 
@@ -62,9 +63,11 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
 // The steps as changes: a list for each, of one step or of a group's.
 export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
 
-// The parts of a change, without the lines that borrowed weapons have among the items.
+// The parts of a change, without what comes with a borrowed part: a weapon's line among the items, and the
+// removal of the trait that one took the place of.
 export function partsIn(steps) {
-  const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from))
+  const borrowed = steps.some((s) => s.params.from && s.params.section === TRAITS)
+  const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from) && !(borrowed && s.kind === 'remove' && s.params.target?.startsWith(`${TRAITS}/`)))
   return parts.length ? parts : steps
 }
 
