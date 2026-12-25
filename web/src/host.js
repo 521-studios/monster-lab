@@ -10,30 +10,30 @@ const later = (ms) => new Promise((done) => setTimeout(done, ms))
 // Then as { name, base, steps, json, ref, level, read_level, mixed, results }, with what the server
 // made of it; a change made meanwhile goes first, so only the latest is sure to get this one. It
 // may return a promise. One that takes long holds nothing up. One that's rejected means the app
-// won't keep the record: the store goes back to the last finished one it took, and forgets every
-// change since, so the app should too.
+// won't keep the record, and this store is over: every later call fails, with the same message.
 // replay(record): POST /api/ml/replay.
-// onRefused(record, message): it went back to this record.
+// onRefused(record, message): called once, with the last finished record the app took. Go on from
+// it in a new store. The changes since are gone, so the app should forget them too.
 export function hostStore({ value, onChange, replay, onRefused, wait = later }) {
   const only = ({ name, base = null, steps = [] }) => ({ name, base, steps })
-  let store = memoryStore(value)
+  const store = memoryStore(value)
   let now = only(value)
   let kept = { n: 0, record: now } // the last finished record the app took
   let n = 0 // of the latest change
-  let dropped = 0 // changes up to this one are over
+  let over = null // the error that every call gets once a record is refused
   let working = false
 
   const refuse = (at, e) => {
-    if (at <= dropped || at <= kept.n) return
-    dropped = n
+    if (over || at <= kept.n) return
+    const message = errorMessage(e)
+    over = Object.assign(new Error(message), { status: 409 })
     now = kept.record
-    store = memoryStore(now)
-    onRefused(now, errorMessage(e))
+    onRefused(now, message)
   }
   const tell = async (at, record) => {
     try {
       await onChange(record)
-      if (!record.pending && at > dropped && at > kept.n) kept = { n: at, record: only(record) }
+      if (!record.pending && at > kept.n) kept = { n: at, record: only(record) }
     } catch (e) {
       refuse(at, e)
     }
@@ -43,7 +43,7 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
     working = true
     let done = 0
     let tries = 0
-    while (n > Math.max(done, dropped)) {
+    while (n > done && !over) {
       const at = n
       const record = now
       try {
@@ -51,7 +51,7 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
         if (state !== 'done') throw new Error(replay_error)
         tries = 0
         done = at
-        if (at === n && at > dropped) tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
+        if (at === n && !over) tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
       } catch (e) {
         // Only these say that the record is wrong. For the rest, it stays pending.
         if (e.status === 400 || e.status === 413) refuse(at, e)
@@ -62,12 +62,13 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
   }
 
   const change = (call) => async (...args) => {
-    const from = store
-    const after = await from[call](...args)
-    if (from !== store) return now // refused meanwhile: this went with the rest
+    if (over) throw over
+    const after = await store[call](...args)
+    if (over) throw over
     now = after
     n += 1
     tell(n, { ...now, pending: true })
+    if (over) throw over // onChange threw
     work()
     return now
   }

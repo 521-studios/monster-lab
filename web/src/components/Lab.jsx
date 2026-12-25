@@ -9,7 +9,10 @@ import Editor from './Editor.jsx'
 export default function Lab({ value, onChange, titleActions }) {
   const told = useRef(onChange)
   told.current = onChange
-  const [refusal, setRefusal] = useState(null)
-  const [store] = useState(() => hostStore({ value, replay: lab.replay, onChange: (record) => told.current(record), onRefused: (creature, message) => setRefusal({ creature, message }) }))
+  const open = (record, refusal) => ({
+    refusal,
+    store: hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current(r), onRefused: (last, why) => setNow(open(last, why)) }),
+  })
+  const [{ store, refusal }, setNow] = useState(() => open(value))
   return <Editor api={store} id="" refusal={refusal} titleActions={titleActions} />
 }

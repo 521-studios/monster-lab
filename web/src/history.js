@@ -9,23 +9,19 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
   const past = []
   const future = []
   let queue = Promise.resolve()
-  let round = 0 // goes up at a reset
 
   const enqueue = (pick, settle) => {
     onPending(1)
-    const mine = round
     const work = async () => {
-      if (mine !== round) return
       const todo = pick()
       if (!todo) return
       try {
         const c = await todo.call()
-        if (c && mine === round) {
+        if (c) {
           settle(todo.action)
           onCreature(c)
         }
       } catch (e) {
-        if (mine !== round) return
         // Another tab changed the steps under it, so it can never work:
         // drop it, or it blocks everything under it.
         if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') todo.drop?.()
@@ -56,12 +52,6 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
         () => future.length && { action: future.at(-1), call: future.at(-1).do, drop: () => future.pop() },
         (a) => past.push(future.pop() && a),
       ),
-    // Forgets everything, also what was asked for and hasn't run.
-    reset() {
-      round += 1
-      past.length = future.length = 0
-      onChange()
-    },
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
   }

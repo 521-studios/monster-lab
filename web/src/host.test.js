@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { actions, createHistory } from './history.js'
 import { hostStore } from './host.js'
 
 const settle = async () => { for (let i = 0; i < 20; i++) await null }
@@ -10,13 +11,14 @@ const made = (r) => ({ replay: 'done', json: { name: r.name }, ref: { base: r.ba
 // says: each report, as its name, with ? while pending. answer(record) is what the app does.
 function host({ replay = async (r) => made(r), answer = () => {}, from = value } = {}) {
   const t = { says: [], full: [], back: [], waits: [] }
-  t.store = hostStore({
-    value: from,
+  t.open = (value) => hostStore({
+    value,
     replay,
     onChange: (r) => { t.says.push(r.name + (r.pending ? '?' : '')); t.full.push(r); return answer(r) },
-    onRefused: (r, message) => t.back.push([r.name, message]),
+    onRefused: (r, message) => { t.back.push([r.name, message]); t.store = t.open(r) },
     wait: async (ms) => { t.waits.push(ms) },
   })
+  t.store = t.open(from)
   t.name = async (...names) => { for (const n of names) await t.store.rename('', n); await settle() }
   return t
 }
@@ -94,7 +96,7 @@ test('a refusal of something older than what was taken since changes nothing', a
 
 test('a pending report can be refused, and so can the record, by the server', async () => {
   const pending = host({ answer: (r) => { if (r.pending) throw new Error('Read only') } })
-  await pending.name('A')
+  await assert.rejects(pending.name('A'), { status: 409, message: 'Read only' })
   assert.deepEqual([pending.says, pending.back], [['A?'], [['Goblin', 'Read only']]])
 
   const wrong = host({ replay: async () => { throw Object.assign(new Error(), { status: 400, body: { error_description: 'bad step' } }) } })
@@ -106,7 +108,7 @@ test('after a refusal, the steps that were dropped can be added again', async ()
   let full = true
   const t = host({ answer: () => { if (full) throw new Error('no') } })
   const step = { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', kind: 'set', params: {} }
-  await t.store.addStep('', step)
+  await assert.rejects(t.store.addStep('', step), { status: 409, message: 'no' })
   await settle()
   assert.deepEqual((await t.store.get()).steps, [])
   full = false
@@ -121,4 +123,27 @@ test('several reports refused together are one step back', async () => {
   for (const s of saves) s.no(new Error('Too big'))
   await settle()
   assert.deepEqual([t.back, (await t.store.get()).name], [[['A', 'Too big']], 'A'])
+})
+
+test('changes that were waiting when one was refused never reach what it went back to', async () => {
+  const roadMap = { id: '01ARZ3NDEKTSV4RRFFQ69G5FAV', kind: 'roadmap', on: true, v: 1, params: { road_map: 'brute', level: 1 } }
+  for (const refuse of [() => { throw new Error('no') }, async () => { throw new Error('no') }]) {
+    for (const make of [
+      (act) => [act.add({ kind: 'set', params: { n: 1 } }), act.add({ kind: 'set', params: { n: 2 } }), act.rename('Late')],
+      (act) => [act.roadMap(roadMap, (p) => ({ ...p, road_map: 'soldier' }))], // two calls in one
+    ]) {
+      let first = true
+      const from = { name: 'New brute', base: null, steps: [roadMap] }
+      const t = host({ from, answer: () => { if (first) { first = false; return refuse() } } })
+      const old = t.store
+      let latest = await old.get()
+      const errors = []
+      const h = createHistory({ onCreature: (c) => { latest = c }, onError: async (e) => { errors.push(e.message); latest = await old.get() } })
+      await Promise.all(make(actions(old, '', () => latest)).map((a) => h.run(a)))
+      await settle()
+      assert.deepEqual([t.back.length, t.says.length], [1, 1]) // told of nothing after the refusal
+      assert.deepEqual(await t.store.get(), from)
+      assert.ok(errors.every((e) => e === 'no'), errors.join())
+    }
+  }
 })

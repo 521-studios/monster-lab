@@ -33,8 +33,8 @@ const minus = (n) => String(n).replace('-', '−')
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
 // The rest is for a page that can share it: toSharing() shows where sharing is switched off,
 // and children(tools) goes under the changes.
-// refusal: { creature, message } when the app that keeps the creature wouldn't take a change:
-// what it goes back to, and why.
+// refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
+// which has what the creature went back to.
 export default function Editor({ api, id, refusal, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
@@ -107,11 +107,9 @@ export default function Editor({ api, id, refusal, titleActions, onChanged = () 
 
   useEffect(() => {
     if (!refusal) return
-    history.reset()
-    show(refusal.creature)
-    setError(`That wasn't saved: ${refusal.message}. This is what is saved.`)
+    setError(`That wasn't saved: ${refusal}. This is what is saved.`)
     setFails((n) => n + 1)
-  }, [refusal])
+  }, [api, refusal])
 
   const from = creature?.base
   useEffect(() => {
