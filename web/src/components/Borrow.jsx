@@ -89,6 +89,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
     }
   }, [donor, tries])
   const groups = useMemo(() => (got?.entry ? partsOf(got.entry, creature) : []), [got, creature])
+  const is = useMemo(() => (got?.entry ? whole(creature, got.entry) : []), [got, creature])
   if (!got) return <p className="mute">Loading…</p>
   if (got.error) return <p className="error" role="alert">Couldn't load {donor.name}: {got.error}. <button type="button" onClick={() => setTries(tries + 1)}>Try again</button></p>
   // Looked up again, as an undo can change what the creature has of it.
@@ -100,6 +101,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   const listed = groups.map((g) => ({ ...g, parts: g.parts.filter((p) => !only || p.what === only) })).filter((g) => g.parts.length).sort((a, b) => here(b) - here(a))
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
   const others = kept.filter((k) => k.n !== n) // the part can be a chosen one, to change how it comes
+  const withPart = (how) => (others.length < kept.length ? kept.map((k) => (k.n === n ? { n, ...how } : k)) : [...kept, { n, ...how }])
   const mixes = donor.edition !== edition
   const borrow = (picks) => {
     const steps = borrowSteps(creature, donor, got.entry, picks)
@@ -111,13 +113,13 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
         {...{ donor, creature, settled, mixes }}
         part={all[n]}
         pick={kept.find((k) => k.n === n)}
-        items={(how) => lineIn(creature, got.entry, how ? [...others, { n, ...how }] : others, n)}
+        items={(how) => lineIn(creature, got.entry, how ? withPart(how) : others, n)}
         own={all[n].what === 'trait' && !all[n].has ? swappable(creature).filter((t) => !others.some((k) => k.over === t.lab_id)) : []}
         from={levelOf(got.entry)}
         others={others.length}
         onBack={() => onPart(null)}
-        onKeep={(how) => { setKept(others.length < kept.length ? kept.map((k) => (k.n === n ? { n, ...how } : k)) : [...kept, { n, ...how }]); onPart(null) }}
-        onBorrow={(how) => borrow([...others, { n, ...how }])}
+        onKeep={(how) => { setKept(withPart(how)); onPart(null) }}
+        onBorrow={(how) => borrow(withPart(how))}
       />
     )
   return (
@@ -144,9 +146,9 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
       {donor.edition === edition || kept.length ? null : twin ? (
         <p>{twin.name} is also in {EDITIONS[edition]}, like this creature. <button type="button" className="link" onClick={() => onDonor(twin)}>Use that one</button></p>
       ) : null}
-      {kept.length || only ? null : (
+      {kept.length || only || !is.length ? null : (
         <p>
-          <button type="button" onClick={() => setKept(whole(creature, got.entry))}>Choose what makes it what it is</button>
+          <button type="button" onClick={() => setKept(is)}>Choose what makes it what it is</button>
           <small className="about mute">Its traits, size, senses, abilities, natural attacks and the like. This creature keeps its own level, numbers, skills, weapons and spells. You can leave any of it out before you borrow.</small>
         </p>
       )}
@@ -187,9 +189,10 @@ function Confirm({ donor, creature, part, pick, items, own, from, mixes, others,
   const goes = move.moved.length > 0
   const before = items()
   const as = same ? undefined : items({ printed })
-  const fewer = as && !as.has && fewerDice(as.line, item)
+  const full = as && (pick?.dice ? as.of : as.line) // a chosen one that asked for a lower rune can take that back
+  const fewer = as && (pick?.dice || !as.has) && fewerDice(full, item)
   // If a chosen Strike has already brought the rune down, this one asks for it too, in case that one is left out.
-  const dice = fewer ? (without ? fewer.rolls : undefined) : as && as.line !== as.of ? fewerDice(as.of, item)?.rolls : undefined
+  const dice = fewer ? (without ? fewer.rolls : undefined) : !pick && as && as.line !== as.of ? fewerDice(as.of, item)?.rolls : undefined
   const how = { printed, dice, ...(over ? { over } : {}) }
   const line = dice ? items(how) : as
   const news = line && (!before || before.text !== line.text || before.old !== line.old)
@@ -202,7 +205,7 @@ function Confirm({ donor, creature, part, pick, items, own, from, mixes, others,
       </p>
       {same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${about || part.name}` : part.name}</p> : null}
       {news && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}
-      {fewer ? <p className="mute">{as.line.name} rolls {DICE[fewer.runes]}, but this Strike rolls {DICE[fewer.rolls] ?? fewer.rolls}.</p> : null}
+      {fewer ? <p className="mute">{full.name} rolls {DICE[fewer.runes]}, but this Strike rolls {DICE[fewer.rolls] ?? fewer.rolls}.</p> : null}
       {fewer ? <label className="keep"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} /> List it as {items({ printed, dice: fewer.rolls }).line.name}</label> : null}
       {own.length ? (
         <label className="item-field">
