@@ -255,7 +255,9 @@ test("a borrowed size takes the place of the creature's, and a trait that of the
     return [end.stat_block.creature_type.traits.map((t) => t.name).join(), changeLabel(steps), end.stat_block.creature_type.creature_types.join()]
   }
   assert.deepEqual(traits({ n: n('Large') }, { n: n('Xulgath'), over: id('Human') }), ['Large,Rare,Humanoid,Good,Fire,Xulgath', 'Borrowed 2 parts from Xulgath', 'Humanoid,Fire'])
-  assert.equal(traits({ n: n('Xulgath'), over: id('Human') })[1], 'Borrowed trait Xulgath from Xulgath')
+  assert.equal(traits({ n: n('Xulgath'), over: id('Human') })[1], 'Borrowed trait Xulgath from Xulgath in place of Human')
+  // A removal that came with something else is a part of its own.
+  assert.match(changeLabel([{ kind: 'add', params: { section: '/x', item: {}, text: 'Borrowed scent', from: donor } }, { kind: 'remove', params: { target: '/stat_block/creature_type/traits/@base.human.0', name: 'trait Human' } }]), /and 1 more$/)
   assert.equal(traits({ n: n('Large') })[1], 'Borrowed size Large from Xulgath')
   assert.equal(traits({ n: n('Xulgath') })[0], 'Medium,Rare,Humanoid,Human,Good,Fire,Xulgath')
   // One that has gone since is no trouble: it's added.

@@ -224,7 +224,7 @@ export function borrowSteps(creature, donor, entry, picks) {
     if (id) gone.add(id)
     if (old && !gone.has(old)) {
       gone.add(old) // removed by a step of its own, as the engine's add leaves its name on the stat block
-      return [{ kind: 'remove', params: removeParams({ target: `${params.section}/@${old.lab_id}`, what: 'trait', item: old }) }, own]
+      return [{ kind: 'remove', params: removeParams({ target: `${params.section}/@${old.lab_id}`, what: 'trait', item: old }) }, { ...own, params: { ...own.params, text: `${own.params.text} in place of ${old.name}` } }]
     }
     if (!weapon || weapon.has || weapon.done) return [own]
     weapon.done = true

@@ -66,7 +66,7 @@ export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(
 // The parts of a change, without what comes with a borrowed part: a weapon's line among the items, and the
 // removal of the trait that one took the place of.
 export function partsIn(steps) {
-  const borrowed = steps.some((s) => s.params.from)
+  const borrowed = steps.some((s) => s.params.from && s.params.section === TRAITS)
   const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from) && !(borrowed && s.kind === 'remove' && s.params.target?.startsWith(`${TRAITS}/`)))
   return parts.length ? parts : steps
 }
