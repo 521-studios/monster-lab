@@ -1,0 +1,55 @@
+[
+  { "about": "steps go at the end, or where they're put",
+    "do": [
+      { "op": "add", "steps": ["a"], "want": "a" },
+      { "op": "add", "steps": ["b"], "want": "a b" },
+      { "op": "add", "steps": ["c"], "index": 0, "want": "c a b" },
+      { "op": "add", "steps": ["d"], "index": 4, "want": 400 },
+      { "op": "add", "steps": ["d"], "index": -1, "want": 400 },
+      { "op": "add", "steps": ["d-"], "want": "c a b d-" }
+    ] },
+  { "about": "one step switches, changes, moves and goes",
+    "do": [
+      { "op": "add", "steps": ["a"], "want": "a" },
+      { "op": "add", "steps": ["b"], "want": "a b" },
+      { "op": "edit", "at": 0, "on": false, "want": "a- b" },
+      { "op": "edit", "at": 0, "to": "z", "want": "z- b" },
+      { "op": "edit", "at": 0, "index": 1, "want": "b z-" },
+      { "op": "edit", "at": 0, "index": 2, "want": 400 },
+      { "op": "edit", "at": 0, "want": 400 },
+      { "op": "remove", "at": 0, "want": "z-" },
+      { "op": "edit", "at": "gone", "on": true, "want": 404 },
+      { "op": "remove", "at": "gone", "want": 404 }
+    ] },
+  { "about": "a group is one change",
+    "do": [
+      { "op": "add", "steps": ["a"], "want": "a" },
+      { "op": "group", "steps": ["b", "c"], "want": "a (b c)" },
+      { "op": "edit", "at": 2, "on": false, "want": "a (b- c-)" },
+      { "op": "edit", "at": 2, "to": "z", "want": "a (b- z-)" },
+      { "op": "edit", "at": 2, "index": 0, "want": "(b- z-) a" },
+      { "op": "edit", "at": 0, "index": 2, "want": 400 },
+      { "op": "edit", "at": 2, "index": 1, "want": 400 },
+      { "op": "add", "steps": ["d"], "index": 1, "want": 400 },
+      { "op": "group", "steps": ["d", "e"], "index": 2, "want": "(b- z-) (d e) a" },
+      { "op": "group", "steps": ["f"], "want": 400 },
+      { "op": "group", "steps": ["f", "g-"], "want": 400 },
+      { "op": "remove", "at": 1, "want": "(d e) a" }
+    ] },
+  { "about": "what was taken off goes back as it was",
+    "do": [
+      { "op": "add", "steps": ["a"], "want": "a" },
+      { "op": "group", "steps": ["b", "c"], "want": "a (b c)" },
+      { "op": "again", "at": [0], "want": 409 },
+      { "op": "again", "at": [1, 2], "want": 400 },
+      { "op": "remove", "at": 1, "want": "a" },
+      { "op": "again", "at": [1, 2], "index": 0, "want": "(b c) a" },
+      { "op": "remove", "at": 2, "want": "(b c)" },
+      { "op": "again", "at": [0], "index": 2, "want": "(b c) a" }
+    ] },
+  { "about": "the name",
+    "do": [
+      { "op": "rename", "name": " Bob ", "want": "", "name_is": "Bob" },
+      { "op": "rename", "name": " ", "want": 400 }
+    ] }
+]
