@@ -3,6 +3,7 @@
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
 // every other kind it knows. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, tag, untagItems } from './engine.js'
+import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
 import { addedText } from './items.js'
 import { signed, valueAt } from './numbers.js'
@@ -104,7 +105,8 @@ function nameOf(target) {
 export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 
 // A change of one or more steps. Parts borrowed together are from one creature.
-export function changeLabel(steps) {
+export function changeLabel(all) {
+  const steps = partsIn(all)
   const from = steps[0].params.from?.name
   if (steps.length === 1) return stepLabel(steps[0])
   return from && steps.every((s) => s.params.from?.name === from) ? `Borrowed ${steps.length} parts from ${from}` : `${stepLabel(steps[0])} and ${steps.length - 1} more`

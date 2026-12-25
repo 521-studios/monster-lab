@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, alsoSays, changedNumbers, levelChoice, levelOf, readLevel, valueAt, difference, drift, numberAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
+import { LEVEL, alsoMoves, alsoSays, changedNumbers, levelChoice, levelOf, readLevel, valueAt, difference, drift, isSigned, numberAt, targetAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -247,4 +247,12 @@ test('says which numbers differ from an older version of the creature', () => {
   back.stat_block.offense.offensive_actions.push({ ...back.stat_block.offense.offensive_actions[0], attack: { ...attack, bonus: { bonuses: [3, -2, -7] } } })
   assert.deepEqual(changed(now, back), [])
   assert.deepEqual(changed({ name: 'Wolf' }, now), [])
+})
+
+test('which numbers the stat block prints with a sign', () => {
+  const c = tag({ stat_block: { statistics: { wis: 0, skills: [{ name: 'Stealth', value: 7 }] }, defense: { ac: { value: 15 }, saves: { ref: { value: 0 } } }, offense: { offensive_actions: [{ name: 'Melee', attack: { weapon: 'jaws', bonus: { bonuses: [9, 4, -1] }, damage: [{ formula: '1d6' }] } }] } } }, 'base')
+  const at = (path) => isSigned(c, targetAt(c, `/stat_block${path}`))
+  assert.deepEqual(['/statistics/wis', '/statistics/skills/0/value', '/defense/saves/ref/value', '/offense/offensive_actions/0/attack/bonus/bonuses/0'].map(at), [true, true, true, true])
+  assert.deepEqual(['/defense/ac/value', '/offense/offensive_actions/0/attack/damage/0/formula', '/creature_type/level'].map(at), [false, false, false])
+  assert.equal(isSigned(c, '/stat_block/statistics/skills/@base.gone.0/value'), false)
 })

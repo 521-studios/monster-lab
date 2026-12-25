@@ -302,6 +302,15 @@ test('taking off an item drops the change that just added it, or adds one', asyn
   await h.undo()
   await h.run(act.drop({ target: whole }))
   assert.deepEqual(steps().map((s) => s.kind), ['add', 'bonus'])
+  // So does a borrowed one, whose line is a step of its own. Two borrowed parts are two.
+  const weapon = [{ kind: 'add', params: { section: '/stat_block/gear', from: {} } }, { kind: 'add', params: { section: '/list' } }]
+  const torch = { kind: 'add', params: { section: '/stat_block/gear' } } // an item of its own, which isn't lost
+  for (const [all, left] of [[weapon, 2], [[...weapon, weapon[1]], 6], [[torch, weapon[1]], 5]]) {
+    await h.run(act.addGroup(all))
+    await h.run(act.drop({ target: `/list/@${steps().at(-1).id}.sword.0` }))
+    assert.equal(steps().length, left)
+    while (steps().length > 2) await h.undo()
+  }
   // A weapon just added goes with its gear, unless it made another Strike too or took one's place.
   for (const [params, alone, left] of [[{}, true, 2], [{}, false, 4], [{ replaces: 'x' }, true, 4]]) {
     await h.run(act.add({ kind: 'equip', params }))

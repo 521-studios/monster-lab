@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { KINDS, borrowSteps, hasSame, movePart, partsOf } from '../borrow.js'
+import { KINDS, borrowSteps, hasSame, movePart, partsOf, weaponLine } from '../borrow.js'
 import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { EDITIONS } from '../roadmaps.js'
@@ -106,6 +106,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
       <Confirm
         {...{ donor, creature, settled }}
         part={all[n]}
+        weapon={weaponLine(creature, got.entry, all[n])}
         from={levelOf(got.entry)}
         mixes={donor.edition !== edition}
         others={kept.length}
@@ -156,7 +157,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   )
 }
 
-function Confirm({ donor, creature, part, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
+function Confirm({ donor, creature, part, weapon, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
   const [printed, setPrinted] = useState(false)
   const to = levelOf(creature)
   const move = useMemo(() => movePart(part, from, to), [part, from, to])
@@ -171,6 +172,7 @@ function Confirm({ donor, creature, part, from, mixes, others, settled, onBack, 
         {about ? <small className="about">{about}</small> : null}
       </p>
       {same ? <p role="status">This creature already has it, so there's nothing to add.</p> : has ? <p role="status">Replaces its {part.what === 'Strike' ? `${part.name}: ${has.about} → ${about}` : has.about && part.what !== 'spells' ? `${has.about} → ${part.name}` : part.name}</p> : null}
+      {weapon && !same ? <p>{weapon.old ? `Its ${weapon.old.name} becomes ${weapon.text} in the items.` : `Adds ${weapon.text} to the items.`}</p> : null}
       {goes ? <p>{printed ? `Numbers as printed for level ${minus(from)}.` : `Moved from level ${minus(from)} to ${minus(to)}: ${move.moved.join(', ')}`}</p> : null}
       {!printed && !same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
       {!printed && !same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}

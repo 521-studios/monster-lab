@@ -1,6 +1,7 @@
 // Taking one part of a published creature, the donor, for another: a Strike, an ability, a
 // sense. It's an ordinary add step, with the donor as its from, so the Lab API credits its book.
 import { TABLES, diff, moveItem, untagItems } from './engine.js'
+import { GEAR, lineOf } from './gear.js'
 import { ACTIONS, strikeText } from './strikes.js'
 import { itemText, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
@@ -95,14 +96,15 @@ const NAMES = [[/bonuses\/\d$/, 'attack', true], [/spell_attack$/, 'attack', tru
 // high: "2d6+26 damage", or null }.
 export function movePart({ what, path, item, inner, about, name }, from, to) {
   const r = ['Strike', 'spells', 'ability'].includes(what) ? moveItem(path, item, from, to) : { item, moved: [], left: [] }
+  const unmoved = r.left.filter((l) => !/\/traits\/\d+\/(?!value$)/.test(l.path)) // a trait's own rules aren't the creature's numbers
   const nameOf = (at) => NAMES.find(([re]) => re.test(at))
   const later = ({ path: at }) => !/bonuses\/[1-9]/.test(at) // the later attacks follow the first
   const moved = r.moved.filter(later).flatMap(({ path: at, from: was, to: now }) => {
     const [, label, sign] = nameOf(at) || []
     return label ? [`${label} ${shown(was, sign)} → ${shown(now, sign)}`] : []
   })
-  const said = r.left.map((l) => l.text).filter((t) => !DURATION.test(t))
-  const left = r.left.filter(later).filter(({ path: at, text }) => !DURATION.test(text) && !(/formula$/.test(at) && said.some((t) => t.startsWith(`${text} `)))).map(({ path: at, text }) => {
+  const said = unmoved.map((l) => l.text).filter((t) => !DURATION.test(t))
+  const left = unmoved.filter(later).filter(({ path: at, text }) => !DURATION.test(text) && !(/formula$/.test(at) && said.some((t) => t.startsWith(`${text} `)))).map(({ path: at, text }) => {
     const [, label, sign] = nameOf(at) || []
     return !label ? `${text} in its text` : label === 'damage' ? `${text} ${valueAt(r.item, at.replace(/formula$/, 'damage_type')) || 'damage'}` : `${label} ${shown(Number(text), sign)}`
   })
@@ -132,23 +134,44 @@ export function borrowStep(creature, donor, part, item = part.item, check = []) 
   }
 }
 
+// The line of the donor's items that a Strike's weapon is, for the creature's own: { line, text: in
+// words, old: the line of the Strike it replaces, if it has one }. null for a natural attack, or if the creature has it.
+// entry is the donor as published. Ammunition is part of its weapon's line.
+export function weaponLine(creature, entry, { what, item, has }) {
+  const line = what === 'Strike' && lineOf(entry, item)
+  if (!line || list(creature, GEAR).some((g) => lower(g.name) === lower(line.name))) return null
+  return { line, text: words('item', line), old: has && lineOf(creature, { attack: has.inner }) }
+}
+
 // The steps that borrow several of entry's parts as one change. picks: [{ n: which of its parts,
 // printed: as printed, not moved to the creature's level }]. They're worked out afresh for the
 // creature as it is now. Leaves out what it already has. Two that would replace the same thing
-// both come, and it goes once.
+// both come, and it goes once. A weapon's line comes just before its Strike.
 export function borrowSteps(creature, donor, entry, picks) {
   const parts = partsOf(entry, creature).flatMap((g) => g.parts)
   const gone = new Set()
-  return picks.flatMap(({ n, printed }) => {
-    const part = parts[n]
-    const move = movePart(part, levelOf(entry), levelOf(creature))
-    const item = printed ? part.item : move.item
-    if (hasSame(part, item)) return []
+  const wanted = picks.map(({ n, printed }) => {
+    const move = movePart(parts[n], levelOf(entry), levelOf(creature))
+    return { part: parts[n], printed, move, item: printed ? parts[n].item : move.item }
+  }).filter(({ part, item }) => !hasSame(part, item))
+  // A weapon can have two Strikes, of which only one replaces one here.
+  const lines = new Map()
+  for (const { part } of wanted) {
+    const weapon = weaponLine(creature, entry, part)
+    if (weapon) lines.set(weapon.line, { ...weapon, old: lines.get(weapon.line)?.old || weapon.old })
+  }
+  return wanted.flatMap(({ part, printed, move, item }) => {
     const step = borrowStep(creature, donor, part, item, printed ? [] : [...move.left, move.high].filter(Boolean))
     const { replaces, ...params } = step.params
-    if (gone.has(replaces)) return [{ ...step, params }]
+    const own = gone.has(replaces) ? { ...step, params } : step
     if (replaces) gone.add(replaces)
-    return [step]
+    const line = part.what === 'Strike' && lineOf(entry, part.item)
+    const weapon = lines.get(line)
+    if (!weapon) return [own]
+    lines.delete(line)
+    const had = !gone.has(weapon.old) && weapon.old // an id is only one of a kind in its list, so the line itself is kept here
+    gone.add(weapon.old)
+    return [borrowStep(creature, donor, { what: 'item', path: GEAR, name: weapon.text, item: weapon.line, has: had }), own]
   })
 }
 

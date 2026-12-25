@@ -112,6 +112,12 @@ export function numberAt(creature, path) {
   return null
 }
 
+// Whether the stat block prints the number at a step's target with its sign.
+export function isSigned(creature, target) {
+  const path = pathAt(creature, target)
+  return KINDS.some(([re, rest, , { sign }]) => sign && path?.endsWith(rest) && re.test(path.slice(0, path.length - rest.length)))
+}
+
 // Where an ability's own sentence says the number at path: the display library makes
 // it the button there. null prints it on a line of its own.
 export function spanAt(creature, path) {
