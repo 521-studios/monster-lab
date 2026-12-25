@@ -368,11 +368,13 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
       ) : null}
       <div className="row">
         <button type="button" className="primary" aria-expanded={adding === 'template'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'template' ? null : 'template')}>Add a template</button>
-        {['Elite', 'Weak'].map((name) => (
-          <button type="button" key={name} className="toggle" aria-pressed={creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)} disabled={!shown?.creature} onClick={() => { setSelected(null); save(act.template(name, () => findTemplate(name))) }}>
-            {name}
-          </button>
-        ))}
+        <span className="toggles">
+          {['Elite', 'Weak'].map((name) => (
+            <button type="button" key={name} className="toggle" aria-pressed={creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)} disabled={!shown?.creature} onClick={() => { setSelected(null); save(act.template(name, () => findTemplate(name))) }}>
+              {name}
+            </button>
+          ))}
+        </span>
         <button type="button" aria-expanded={adding === 'skill'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'skill' ? null : 'skill')}>Add a skill</button>
         <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
       </div>

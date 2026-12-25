@@ -49,6 +49,7 @@ textarea, input:not([type='checkbox'], [type='radio']) { width: 100%; min-height
 .mute, small { color: var(--muted); font-size: 14px; }
 .error { color: var(--error); font-weight: 700; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.toggles { display: flex; gap: 8px; }
 .notice { background: var(--sheet); border-left: 4px solid var(--org); padding: 8px 12px; margin: 10px 0; }
 .release-tag { font-size: max(12px, 0.6em); font-weight: 400; color: var(--muted); }
 
