@@ -10,7 +10,7 @@ const lower = (s) => s.toLowerCase()
 
 // A Strike in one line, under its weapon's name: "+11 [+7/+3], 1d8+3 slashing · agile, versatile P".
 export function strikeText({ bonus, damage, traits = [] }) {
-  const [first, ...rest] = bonus.bonuses.map((n) => shown(n, true).replace(/^0$/, '+0'))
+  const [first, ...rest] = bonus.bonuses.map((n) => shown(n, true))
   const hits = damage.map((d) => [d.formula, d.damage_type].filter(Boolean).join(' ')).join(', ')
   const has = traits.map((t) => [lower(t.name), t.value].filter(Boolean).join(' ')).join(', ')
   return `${first} [${rest.join('/')}], ${hits}${has ? ` · ${has}` : ''}`
