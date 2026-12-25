@@ -17,6 +17,9 @@ info:
       in `X-Service-Token` instead. `on_behalf_of` names the user whose creatures it
       reads. With any other token, `on_behalf_of` is a 400.
 
+    If the issuer can't be reached to check a token, the answer is a 503 with `error`
+    `temporarily_unavailable`: keep the token and try again.
+
     **Creatures.** A creature is a base (a catalog creature, or none when built
     from scratch) plus an ordered stack of steps. Every write saves at once and
     returns the whole creature. You only see your own and shared ones; any other is a 404.
