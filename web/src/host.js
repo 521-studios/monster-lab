@@ -9,8 +9,9 @@ const later = (ms) => new Promise((done) => setTimeout(done, ms))
 // onChange(record) is called twice for a change. At once, as { name, base, steps, pending: true }.
 // Then as { name, base, steps, json, ref, level, read_level, mixed, results }, with what the server
 // made of it; a change made meanwhile goes first, so only the latest is sure to get this one. It
-// may return a promise. One that takes long holds nothing up but a refusal. One that's rejected means the app
-// won't keep the record, and this store is over: every later call fails, with the same message.
+// may return a promise, which must settle: if the server refuses a later change, this waits for it.
+// Nothing else does. One that's rejected means the app won't keep the record, and this store is
+// over: every later call fails, with the same message.
 // replay(record): POST /api/ml/replay.
 // onRefused(record, message): called once, with the last finished record the app took. Go on from
 // it in a new store. The changes since are gone, so the app should forget them too.
@@ -22,7 +23,7 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
   let n = 0 // of the latest change
   let over = null // the error that every call gets once a record is refused
   let working = false
-  let told = Promise.resolve() // when the app has answered every finished record so far
+  let told = Promise.resolve() // when the app has answered the latest finished record: an older one no longer matters
 
   const refuse = (at, e) => {
     if (over || at <= kept.n) return
@@ -52,7 +53,7 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
         if (state !== 'done') throw new Error(replay_error)
         tries = 0
         done = at
-        if (at === n && !over) told = Promise.all([told, tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })])
+        if (at === n && !over) told = tell(at, { ...record, ...made, ref: ref && (ref.game_id ? ref : { ...ref, json: made.json }) })
       } catch (e) {
         // Only these say that the record is wrong. For the rest, it stays pending.
         if (e.status === 400 || e.status === 413) {
