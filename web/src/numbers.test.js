@@ -238,7 +238,7 @@ test('says which numbers differ from an older version of the creature', () => {
   b.offense.speed.movement[0] = { name: '40 feet', movement_type: 'walk', value: 40 }
   const changed = (a, b) => changedNumbers(a, b).map((t) => t.replaceAll('\u00a0', ' '))
   assert.deepEqual(changed(raw, wolf), [])
-  assert.deepEqual(changed(raw, now), ['Level 1 → 2', 'Stealth +7 → +9', 'Charisma −2 → 0', 'AC 15 → 17', 'Fire resistance 5 → 10', 'Speed 35 → 40', 'Jaws attack +9 → +11', 'Jaws piercing damage 1d6+2 → 1d8+2'])
+  assert.deepEqual(changed(raw, now), ['Level 1 → 2', 'Stealth +7 → +9', 'Charisma −2 → +0', 'AC 15 → 17', 'Fire resistance 5 → 10', 'Speed 35 → 40', 'Jaws attack +9 → +11', 'Jaws piercing damage 1d6+2 → 1d8+2'])
   // In another order, nothing changed; with one name twice, only if both have it twice.
   const back = structuredClone(now)
   back.stat_block.offense.offensive_actions.reverse()

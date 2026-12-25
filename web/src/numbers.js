@@ -120,7 +120,7 @@ export function spanAt(creature, path) {
 }
 
 export const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`)
-export const shown = (n, sign) => (sign && n > 0 ? `+${n}` : String(n).replace('-', '−'))
+export const shown = (n, sign) => (sign && n >= 0 ? `+${n}` : String(n).replace('-', '−'))
 
 // A damage formula as typed, as the stat block writes it, or null.
 export function parseFormula(text) {
