@@ -75,7 +75,8 @@ export const RARITIES = ['Uncommon', 'Rare', 'Unique']
 const ALIGNMENTS = ['Lawful', 'Chaotic', 'Good', 'Evil', 'Neutral']
 export const isAlignment = (name) => ALIGNMENTS.some((a) => a.toLowerCase() === name.toLowerCase())
 const classOf = (name) => (SIZES.includes(name) ? 'size' : ALIGNMENTS.includes(name) ? 'alignment' : RARITIES.includes(name) ? name.toLowerCase() : null)
-const slotOf = (trait) => {
+export const TRAITS = '/stat_block/creature_type/traits'
+export const slotOf = (trait) => {
   const classes = trait.classes || [classOf(trait.name)]
   return classes.includes('size') ? 'size' : RARITIES.some((r) => classes.includes(r.toLowerCase())) ? 'rarity' : null
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { KINDS, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, strikeWithLine } from '../borrow.js'
+import { KINDS, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, strikeWithLine, swappable } from '../borrow.js'
 import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { strikeText } from '../strikes.js'
@@ -67,7 +67,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
   const [only, setOnly] = useState(kind)
-  const [chosen, setChosen] = useState(draft.current?.chosen ?? []) // parts chosen so far: [{ n, printed, dice }]
+  const [chosen, setChosen] = useState(draft.current?.chosen ?? []) // parts chosen so far: [{ n, printed, dice, over }]
   const setKept = (to) => {
     setChosen(to)
     draft.current = to.length ? { donor, chosen: to } : null
@@ -94,6 +94,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   // Looked up again, as an undo can change what the creature has of it.
   const all = groups.flatMap((g) => g.parts)
   const kept = chosen.filter((k) => borrowSteps(creature, donor, got.entry, [k]).length) // a redo can give the creature one of them
+  const instead = (k) => k.over && swappable(creature).find((t) => t.lab_id === k.over)
   const here = (g) => only && g.parts.some((p) => p.path === at && p.what === only)
   const weapon = (p) => gear && p.what === 'Strike' && Boolean(lineOf(got.entry, p.item))
   const listed = groups.map((g) => ({ ...g, parts: g.parts.filter((p) => !only || p.what === only) })).filter((g) => g.parts.length).sort((a, b) => here(b) - here(a))
@@ -108,6 +109,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
         {...{ donor, creature, settled }}
         part={all[n]}
         items={(how) => lineIn(creature, got.entry, how ? [...kept, { n, ...how }] : kept, n)}
+        own={all[n].what === 'trait' && !all[n].has ? swappable(creature).filter((t) => !kept.some((k) => k.over === t.lab_id)) : []}
         from={levelOf(got.entry)}
         mixes={donor.edition !== edition}
         others={kept.length}
@@ -128,7 +130,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
             <ul>
               {kept.map((k) => (
                 <li key={k.n}>
-                  {all[k.n].name}{k.printed ? ', printed numbers' : ''}{k.dice ? `, listed as ${lineIn(creature, got.entry, kept, k.n).line.name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
+                  {all[k.n].name}{k.printed ? ', printed numbers' : ''}{k.dice ? `, listed as ${lineIn(creature, got.entry, kept, k.n).line.name}` : ''}{instead(k) ? `, in place of ${instead(k).name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
                 </li>
               ))}
             </ul>
@@ -161,9 +163,11 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
 const DICE = ['no dice', 'one die', 'two dice', 'three dice', 'four dice']
 
 // items(how): borrow.js's lineIn for the part with those already chosen, or for only those without how.
-function Confirm({ donor, creature, part, items, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
+// own: the creature's traits that this one can take the place of.
+function Confirm({ donor, creature, part, items, own, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
   const [printed, setPrinted] = useState(false)
   const [without, setWithout] = useState(false) // the rune that the Strike hasn't the dice for
+  const [over, setOver] = useState('')
   const to = levelOf(creature)
   const move = useMemo(() => movePart(part, from, to), [part, from, to])
   const { item, about: words } = printed ? part : move
@@ -175,7 +179,7 @@ function Confirm({ donor, creature, part, items, from, mixes, others, settled, o
   const fewer = as && !as.has && fewerDice(as.line, item)
   // If a chosen Strike has already brought the rune down, this one asks for it too, in case that one is left out.
   const dice = fewer ? (without ? fewer.rolls : undefined) : as && as.line !== as.of ? fewerDice(as.of, item)?.rolls : undefined
-  const how = { printed, dice }
+  const how = { printed, dice, ...(over ? { over } : {}) }
   const line = dice ? items(how) : as
   const news = line && (!before || before.text !== line.text || before.old !== line.old)
   const about = line && line.line !== line.of ? strikeText(strikeWithLine(item, line).attack) : words
@@ -189,6 +193,15 @@ function Confirm({ donor, creature, part, items, from, mixes, others, settled, o
       {news && (dice || !line.has) ? <p>{line.has ? `Its ${line.line.name} stays in the items.` : line.old ? `Its ${line.old.name} becomes ${line.text} in the items.` : `Adds ${line.text} to the items.`}</p> : null}
       {fewer ? <p className="mute">{as.line.name} rolls {DICE[fewer.runes]}, but this Strike rolls {DICE[fewer.rolls] ?? fewer.rolls}.</p> : null}
       {fewer ? <label className="keep"><input type="checkbox" checked={without} onChange={(e) => setWithout(e.target.checked)} /> List it as {items({ printed, dice: fewer.rolls }).line.name}</label> : null}
+      {own.length ? (
+        <label className="item-field">
+          <span>Takes the place of</span>
+          <select value={over} onChange={(e) => setOver(e.target.value)}>
+            <option value="">Nothing: add it to the others</option>
+            {own.map((t) => <option key={t.lab_id} value={t.lab_id}>{t.name}</option>)}
+          </select>
+        </label>
+      ) : null}
       {goes ? <p>{printed ? `Numbers as printed for level ${minus(from)}.` : `Moved from level ${minus(from)} to ${minus(to)}: ${move.moved.join(', ')}`}</p> : null}
       {!printed && !same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
       {!printed && !same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}

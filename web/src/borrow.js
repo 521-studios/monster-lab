@@ -3,7 +3,7 @@
 import { TABLES, diff, moveItem, untagItems } from './engine.js'
 import { GEAR, lineOf } from './gear.js'
 import { ACTIONS, strikeText } from './strikes.js'
-import { itemText, traitItem } from './items.js'
+import { TRAITS, itemText, removeParams, slotOf, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
 import { levelOf, shown, targetAt, valueAt } from './numbers.js'
 
@@ -25,7 +25,7 @@ const HOLDS = {
 }
 
 const LISTS = [
-  ['Traits', '/stat_block/creature_type/traits', 'trait'],
+  ['Traits', TRAITS, 'trait'],
   ['Senses', SENSES, 'sense'],
   ['Languages', LANGUAGES, 'language'],
   ['Abilities', ABILITIES[0], 'ability'],
@@ -40,7 +40,7 @@ const LISTS = [
 export const KINDS = { trait: 'traits', sense: 'senses', language: 'languages', ability: 'abilities', immunity: 'immunities', resistance: 'resistances', weakness: 'weaknesses', Speed: 'Speeds', Strike: 'Strikes', spells: 'spells' }
 const words = (what, item) => (what === 'sense' ? senseText(item) : what === 'Speed' ? item.name : [item.name, item.value, item.modifiers?.length ? `(${item.modifiers.map((m) => m.name).join(', ')})` : undefined].filter((x) => x !== undefined).join(' '))
 // What two parts must share to be the same one at another strength.
-const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}` }
+const same = { Speed: (x) => x.movement_type || 'walk', Strike: (x) => `${x.attack_type} ${lower(x.weapon)}`, trait: (x) => slotOf(x) || lower(x.name) }
 const keyOf = (what, item) => (same[what] || ((x) => lower(x.name)))(item)
 
 const abilitiesOf = (creature) => [...ABILITIES.flatMap((p) => list(creature, p)), ...list(creature, ACTIONS).filter((a) => a.ability).map((a) => ({ ...a.ability, lab_id: a.lab_id }))]
@@ -61,14 +61,14 @@ export const hasSame = ({ what, has }, item) =>
   Boolean(has && (has.same || (['Strike', 'spells', 'ability'].includes(what) && !diff(untagItems(has.inner), untagItems(item[item.offensive_action_type] || item)).length)))
 
 // The donor's parts in stat block order: [{ label, parts: [{ what, path: its list, name, about,
-// item: the list's entry, inner: what that holds, has }] }]. A creature has one size, one
-// rarity and one alignment, so those aren't offered.
+// item: the list's entry, inner: what that holds, has }] }]. A size takes the
+// place of the creature's own. Rarity and alignment aren't offered.
 export function partsOf(donor, creature) {
   const groups = new Map()
   const put = (label, part) => groups.set(label, [...(groups.get(label) || []), { ...part, has: rival(creature, part) }])
   for (const [label, path, what] of LISTS) {
     for (const item of list(donor, path)) {
-      if (!item.name || (what === 'trait' && (traitItem(item).classes || item.classes?.some((c) => ['size', 'alignment', 'uncommon', 'rare', 'unique'].includes(c))))) continue
+      if (!item.name || (what === 'trait' && [...(traitItem(item).classes || []), ...(item.classes || [])].some((c) => ['alignment', 'uncommon', 'rare', 'unique'].includes(c)))) continue
       const text = what === 'ability' ? abilityText(item) : words(what, item)
       put(label, { what, path, name: what === 'ability' ? item.name : text, about: what === 'ability' ? text : '', item, inner: item })
     }
@@ -120,7 +120,7 @@ export function movePart({ what, path, item, inner, about, name }, from, to) {
 export function borrowStep(creature, donor, part, item = part.item, check = []) {
   const { what, path, has, name, inner } = part
   const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
-  const said = ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${name}`
+  const said = what === 'trait' && slotOf(item) ? `size ${name}` : ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${name}`
   return {
     kind: 'add',
     params: {
@@ -177,12 +177,18 @@ export function strikeWithLine(item, { of, line }) {
   return { ...item, attack: { ...item.attack, traits: item.attack.traits.filter((t) => lower(t.name) !== 'magical') } }
 }
 
+// The creature's traits that a borrowed one can take the place of. Nothing in the data says which are
+// ancestries, so that an elf isn't human any more is for the GM to say.
+export const swappable = (creature) => list(creature, TRAITS).filter((t) => t.lab_id && !slotOf(t) && !t.classes?.includes('alignment'))
+
 // The picks that the creature hasn't already, each with its part, move and the item to add.
 function wantedOf(creature, entry, picks) {
   const parts = partsOf(entry, creature).flatMap((g) => g.parts)
-  return picks.map(({ n, printed, dice }) => {
-    const move = movePart(parts[n], levelOf(entry), levelOf(creature))
-    return { n, part: parts[n], printed, dice, move, item: printed ? parts[n].item : move.item }
+  return picks.map(({ n, printed, dice, over }) => {
+    const part = parts[n]
+    const old = part.what === 'trait' && !part.has && swappable(creature).find((t) => t.lab_id === over)
+    const move = movePart(part, levelOf(entry), levelOf(creature))
+    return { n, part, printed, dice, old, move, item: printed ? part.item : move.item }
   }).filter(({ part, item }) => !hasSame(part, item))
 }
 // What the wanted ones do to the items: a Map from the donor's line to its weaponLine. A weapon can have
@@ -202,22 +208,27 @@ export function lineIn(creature, entry, picks, n) {
 }
 
 // The steps that borrow several of entry's parts as one change. picks: [{ n: which of its parts,
-// printed: as printed, not moved to the creature's level, dice: list its weapon with the rune for so many }]. They're worked out afresh for the
-// creature as it is now. Leaves out what it already has. Two that would replace the same thing
+// printed: as printed, not moved to the creature's level, dice: list its weapon with the rune for so many,
+// over: the lab id of the creature's trait that this one takes the place of }]. They're worked out afresh for the creature as it is now. Leaves out what it already has. Two that would replace the same thing
 // both come, and it goes once. A weapon's line comes just before its Strike.
 export function borrowSteps(creature, donor, entry, picks) {
-  const gone = new Set()
+  const gone = new Set() // by kind too: an id is only one of a kind in its list, as with the trait fire and the immunity fire
   const wanted = wantedOf(creature, entry, picks)
   const lines = linesOf(creature, entry, wanted)
-  return wanted.flatMap(({ part, printed, move, item }) => {
+  return wanted.flatMap(({ part, printed, old, move, item }) => {
     const weapon = lines.get(part.what === 'Strike' && lineOf(entry, part.item))
     const step = borrowStep(creature, donor, part, weapon ? strikeWithLine(item, weapon) : item, printed ? [] : [...move.left, move.high].filter(Boolean))
     const { replaces, ...params } = step.params
-    const own = gone.has(replaces) ? { ...step, params } : step
-    if (replaces) gone.add(replaces)
+    const id = replaces && `${part.what} ${replaces}`
+    const own = gone.has(id) ? { ...step, params } : step
+    if (id) gone.add(id)
+    if (old && !gone.has(old)) {
+      gone.add(old) // removed by a step of its own, as the engine's add leaves its name on the stat block
+      return [{ kind: 'remove', params: removeParams({ target: `${params.section}/@${old.lab_id}`, what: 'trait', item: old }) }, own]
+    }
     if (!weapon || weapon.has || weapon.done) return [own]
     weapon.done = true
-    const had = !gone.has(weapon.old) && weapon.old // an id is only one of a kind in its list, so the line itself is kept here
+    const had = !gone.has(weapon.old) && weapon.old
     gone.add(weapon.old)
     return [borrowStep(creature, donor, { what: 'item', path: GEAR, name: weapon.text, item: weapon.line, has: had }), own]
   })
