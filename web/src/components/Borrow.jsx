@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { KINDS, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, strikeWithLine, swappable } from '../borrow.js'
+import { KINDS, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, strikeWithLine, swappable, whole } from '../borrow.js'
 import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { strikeText } from '../strikes.js'
@@ -99,6 +99,8 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   const weapon = (p) => gear && p.what === 'Strike' && Boolean(lineOf(got.entry, p.item))
   const listed = groups.map((g) => ({ ...g, parts: g.parts.filter((p) => !only || p.what === only) })).filter((g) => g.parts.length).sort((a, b) => here(b) - here(a))
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
+  const others = kept.filter((k) => k.n !== n) // the part can be a chosen one, to change how it comes
+  const mixes = donor.edition !== edition
   const borrow = (picks) => {
     const steps = borrowSteps(creature, donor, got.entry, picks)
     if (settled && steps.length) onBorrow(steps)
@@ -106,16 +108,16 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   if (n >= 0)
     return (
       <Confirm
-        {...{ donor, creature, settled }}
+        {...{ donor, creature, settled, mixes }}
         part={all[n]}
-        items={(how) => lineIn(creature, got.entry, how ? [...kept, { n, ...how }] : kept, n)}
-        own={all[n].what === 'trait' && !all[n].has ? swappable(creature).filter((t) => !kept.some((k) => k.over === t.lab_id)) : []}
+        pick={kept.find((k) => k.n === n)}
+        items={(how) => lineIn(creature, got.entry, how ? [...others, { n, ...how }] : others, n)}
+        own={all[n].what === 'trait' && !all[n].has ? swappable(creature).filter((t) => !others.some((k) => k.over === t.lab_id)) : []}
         from={levelOf(got.entry)}
-        mixes={donor.edition !== edition}
-        others={kept.length}
+        others={others.length}
         onBack={() => onPart(null)}
-        onKeep={(how) => { setKept([...kept, { n, ...how }]); onPart(null) }}
-        onBorrow={(how) => borrow([...kept, { n, ...how }])}
+        onKeep={(how) => { setKept(others.length < kept.length ? kept.map((k) => (k.n === n ? { n, ...how } : k)) : [...kept, { n, ...how }]); onPart(null) }}
+        onBorrow={(how) => borrow([...others, { n, ...how }])}
       />
     )
   return (
@@ -130,17 +132,24 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
             <ul>
               {kept.map((k) => (
                 <li key={k.n}>
-                  {all[k.n].name}{k.printed ? ', printed numbers' : ''}{k.dice ? `, listed as ${lineIn(creature, got.entry, kept, k.n).line.name}` : ''}{instead(k) ? `, in place of ${instead(k).name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
+                  <button type="button" className="link again" onClick={() => onPart(all[k.n])}>{all[k.n].name}</button>{k.printed ? ', printed numbers' : ''}{k.dice ? `, listed as ${lineIn(creature, got.entry, kept, k.n).line.name}` : ''}{instead(k) ? `, in place of ${instead(k).name}` : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
                 </li>
               ))}
             </ul>
           </div>
+          {mixes ? <Mixes donor={donor} /> : null}
           <Send disabled={!settled}>{kept.length === 1 ? 'Borrow it' : `Borrow all ${kept.length}`}</Send>
         </form>
       ) : null}
       {donor.edition === edition || kept.length ? null : twin ? (
         <p>{twin.name} is also in {EDITIONS[edition]}, like this creature. <button type="button" className="link" onClick={() => onDonor(twin)}>Use that one</button></p>
       ) : null}
+      {kept.length || only ? null : (
+        <p>
+          <button type="button" onClick={() => setKept(whole(creature, got.entry))}>Choose what makes it what it is</button>
+          <small className="about mute">Its traits, size, senses, abilities, natural attacks and the like. This creature keeps its own level, numbers, skills, weapons and spells. You can leave any of it out before you borrow.</small>
+        </p>
+      )}
       <ul>
         {listed.map(({ label, parts }) => [
           <li key={label} className="mute">{label}{parts.some(weapon) ? '. Weapons are added with the creature’s items, not here.' : ''}</li>,
@@ -164,10 +173,12 @@ const DICE = ['no dice', 'one die', 'two dice', 'three dice', 'four dice']
 
 // items(how): borrow.js's lineIn for the part with those already chosen, or for only those without how.
 // own: the creature's traits that this one can take the place of.
-function Confirm({ donor, creature, part, items, own, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
-  const [printed, setPrinted] = useState(false)
-  const [without, setWithout] = useState(false) // the rune that the Strike hasn't the dice for
-  const [over, setOver] = useState('')
+const Mixes = ({ donor }) => <p className="mute">{donor.name} is {EDITIONS[donor.edition]}. Borrowing from it mixes editions, so this creature can't be shared.</p>
+
+function Confirm({ donor, creature, part, pick, items, own, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
+  const [printed, setPrinted] = useState(Boolean(pick?.printed))
+  const [without, setWithout] = useState(Boolean(pick?.dice)) // the rune that the Strike hasn't the dice for
+  const [over, setOver] = useState(pick?.over ?? '')
   const to = levelOf(creature)
   const move = useMemo(() => movePart(part, from, to), [part, from, to])
   const { item, about: words } = printed ? part : move
@@ -206,7 +217,7 @@ function Confirm({ donor, creature, part, items, own, from, mixes, others, settl
       {!printed && !same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
       {!printed && !same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}
       {goes ? <label className="keep"><input type="checkbox" checked={printed} onChange={(e) => setPrinted(e.target.checked)} /> Keep the printed numbers</label> : null}
-      {mixes && !same ? <p className="mute">{donor.name} is {EDITIONS[donor.edition]}. Borrowing from it mixes editions, so this creature can't be shared.</p> : null}
+      {mixes && !same ? <Mixes donor={donor} /> : null}
       <div className="row">
         <Send disabled={!settled || same}>{others ? `Borrow all ${others + 1}` : 'Borrow it'}</Send>
         <button type="button" disabled={same} onClick={() => onKeep(how)}>{others ? 'Borrow more with them' : 'Borrow more with it'}</button>

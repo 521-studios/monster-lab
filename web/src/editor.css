@@ -174,7 +174,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .item-form .left { margin: 4px 0 0; padding-left: 20px; }
 .kept p { margin: 0; font-weight: 700; }
 .picker .kept ul { margin: 4px 0 0; padding-left: 20px; list-style: disc; }
-.picker .kept li button { margin-left: 6px; }
+.picker .kept li button + button { margin-left: 6px; }
 .changes .step-more .parts { margin: 0 0 10px; padding-left: 18px; list-style: disc; }
 .changes .step-more .parts li { display: list-item; border: 0; }
 .keep { display: flex; gap: 8px; align-items: center; min-height: 32px; }

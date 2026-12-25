@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { borrowStep, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, swappable, toCheck, uncheckedAt } from './borrow.js'
+import { borrowStep, borrowSteps, fewerDice, hasSame, lineIn, movePart, partsOf, swappable, toCheck, uncheckedAt, whole } from './borrow.js'
 import { writtenBy } from './items.js'
 import { changeLabel } from './replay.js'
 
@@ -289,4 +289,23 @@ test('a resistance or weakness moves with the level', () => {
   assert.deepEqual([step.params.text, step.params.item.value, step.params.check], ['Borrowed weakness acid 2 from Xulgath', 2, undefined])
   // The book's table stops at 24, so past that it stays, to be looked at.
   assert.deepEqual(movePart(p('acid 7'), 10, 25).left, ['acid 7'])
+})
+
+test('what makes a creature what it is: not its weapons, spells or walking Speed, nor what the other does already', () => {
+  const giver = block(2)
+  const s = giver.stat_block
+  s.creature_type.traits = [{ name: 'Large', classes: ['size'] }, { name: 'Humanoid' }, { name: 'Xulgath' }]
+  s.gear = [{ name: 'club', links: [{ name: 'club', 'game-obj': 'Weapons', aonid: 1 }] }]
+  s.offense.speed.movement = [{ name: '30 feet', movement_type: 'walk', value: 30 }, { name: 'climb 20 feet', movement_type: 'climb', value: 20 }]
+  const club = claw(9, '1d6+4')
+  club.attack.weapon = 'club'
+  const jaws = claw(9, '1d8+4')
+  jaws.attack.weapon = 'jaws'
+  s.offense.offensive_actions = [claw(9, '1d6+4'), club, jaws, { name: 'Stench', offensive_action_type: 'ability', ability: { name: 'Stench', text: 'It stinks.' } }, { name: 'Spells', offensive_action_type: 'spells', spells: { name: 'Arcane Spells', spell_list: [] } }]
+  const parts = partsOf(giver, creature).flatMap((g) => g.parts)
+  // It's Humanoid with darkvision and a claw of its own.
+  assert.deepEqual(whole(creature, giver).map(({ n }) => parts[n].name), ['Large', 'Xulgath', 'fire 2', 'climb 20 feet', 'jaws', 'Stench'])
+  const end = borrowSteps(creature, donor, giver, whole(creature, giver)).reduce((c, step, i) => { const r = apply(c, { id: `s${i}`, v: 1, on: true, ...step }); assert.equal(r.status, 'applied', r.reason); return r.creature }, creature)
+  assert.deepEqual(whole(end, giver), [])
+  assert.deepEqual(end.stat_block.offense.speed.movement.map((m) => m.name), ['25 feet', 'climb 20 feet'])
 })
