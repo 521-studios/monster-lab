@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { tag, untagItems } from './engine.js'
-import { gearStep, lineOf, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy, wornSteps } from './gear.js'
+import { gearStep, lineOf, mainOf, plainItem, previewGear, previewOff, sameItem, strikeWith, takeOff, wornBy, wornSteps, wornText } from './gear.js'
 import { endAt, itemAt } from './items.js'
 import { actions } from './history.js'
 import { difference, parts } from './numbers.js'
@@ -79,6 +79,8 @@ test("an app's own gear is drawn over the record, and a typed number counts from
   const bare = { ...raw, stat_block: { ...raw.stat_block, gear: [], defense: { ...raw.stat_block.defense, ac: { value: 14 } } } }
   const worn = wornSteps([{ kind: 'equip', params: { item: items.leather } }]) // with no id, name or slot, as an app has it
   assert.equal(stepLabel(worn[0]), 'Added studded leather armor')
+  const [on, off] = [worn[0], { kind: 'unequip', params: { name: 'Longsword' } }]
+  assert.deepEqual([wornText([on]), wornText([on, on, off]), wornText([off]), wornText([])], ['Studded leather armor goes on after these changes.', 'Studded leather armor and studded leather armor go on after these changes; longsword comes off.', 'Longsword comes off after these changes.', ''])
   const cache = new Map()
   const show = (steps, over = worn) => replayWorn(bare, steps, over, null, cache, async () => { throw new Error('the item is in the step') })
   let record = { steps: [] }

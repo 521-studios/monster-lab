@@ -8,7 +8,7 @@ import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
-import { GEAR, lineOf, takeOff, wornSteps } from '../gear.js'
+import { GEAR, lineOf, takeOff, wornSteps, wornText } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
@@ -399,6 +399,7 @@ export default function Editor({ api, id, gear, refusal, inRow, titleActions, on
       <Changes
         steps={creature.steps}
         rows={waiting ? null : shown.rows}
+        after={shown ? wornText(shown.worn.filter((_, i) => shown.dressed.rows[i].after)) : ''}
         origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
         selected={selected}
         onSelect={setSelected}

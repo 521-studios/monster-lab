@@ -65,6 +65,15 @@ const RAISED = / with shield raised$/
 const raised = (c) => valueAt(c, '/stat_block/defense/ac/modifiers')?.find((m) => RAISED.test(m.name))?.name
 const block = (c) => (valueAt(c, '/stat_block/defense/reactive_abilities') || []).some((a) => lower(a.name) === 'shield block')
 
+// What an app's gear does after the changes, in a sentence, or ''.
+export function wornText(steps) {
+  const [on, off] = ['equip', 'unequip'].map((kind) => steps.filter((s) => s.kind === kind).map((s) => lower(s.params.name || 'an item')))
+  const say = (names, one, many, more = '') => (names.length ? [`${list(names)} ${names.length > 1 ? many : one}${more}`] : [])
+  const after = ' after these changes'
+  const text = [...say(on, 'goes on', 'go on', after), ...say(off, 'comes off', 'come off', on.length ? '' : after)].join('; ')
+  return text && `${text[0].toUpperCase()}${text.slice(1)}.`
+}
+
 // What changes from one creature to another, in the order the stat block has it.
 export function changes(a, b) {
   const moved = (path, name, sign, unit = '') => {

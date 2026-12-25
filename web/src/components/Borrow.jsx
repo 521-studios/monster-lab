@@ -139,13 +139,12 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
       ) : null}
       <ul>
         {listed.map(({ label, parts }) => [
-          <li key={label} className="mute">{label}</li>,
+          <li key={label} className="mute">{label}{parts.some(weapon) ? '. Weapons are added with the creature’s items, not here.' : ''}</li>,
           ...parts.map((p, i) => (
             <li key={`${label} ${i}`}>
               <button type="button" disabled={weapon(p) || kept.some((k) => all[k.n] === p)} onClick={() => onPart(p)}>
                 <b>{p.name}</b>{kept.some((k) => all[k.n] === p) ? <small> chosen</small> : p.has ? <small> already has {p.has.same || !p.has.about || p.about ? 'it' : p.has.about}</small> : null}
                 {p.about ? <small className="about mute">{p.about}</small> : null}
-                {weapon(p) ? <small className="about mute">A weapon: add it with the creature's items</small> : null}
               </button>
             </li>
           )),
