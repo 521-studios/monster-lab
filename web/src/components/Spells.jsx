@@ -118,7 +118,7 @@ function SpellDetails({ end, entry, kind, chosen, settled, onAdd, onBack }) {
   return (
     <form {...form(() => settled && level !== '' && onAdd(addSpell(end.section, entry, chosen, { level, often })))}>
       <p>
-        <b>{chosen.name}</b> <button type="button" className="link" onClick={onBack}>Choose another</button>
+        <b>{chosen.name}</b> <button type="button" className="link again" onClick={onBack}>Choose another</button>
       </p>
       {chosen.level ? <p className="mute">{spellNote(chosen, entry)}</p> : null}
       {chosen.fixed ? null : (

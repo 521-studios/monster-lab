@@ -359,7 +359,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
               >
                 {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
                 {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
-                {checked ? <Checked onChecked={checked} /> : null}
+                {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
                 {found ? <Remove onRemove={() => remove()} /> : null}
               </NumberDialog>
             ) : finished && editing === ALIGNMENT ? (
@@ -383,6 +383,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
                 onStrike={(path) => goTo(path)}
                 onSlots={slots}
                 path={editing}
+                check={unchecked?.params.check}
                 onChecked={checked}
                 onRemove={() => remove()}
                 onClose={() => setEditing((e) => (e === opened ? null : e))}
