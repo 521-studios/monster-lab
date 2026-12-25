@@ -46,6 +46,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
+  const borrowing = useRef(null) // parts chosen in the borrow box, kept while it's closed
   const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item, plus: a list in that item, for its plus }
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
@@ -446,10 +447,13 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
             edition={edition}
             toSharing={toSharing}
             settled={settled}
+            draft={borrowing}
             onClose={() => setAdding(null)}
             onBorrow={(steps) => {
+              const was = borrowing.current
+              borrowing.current = null
               flushSync(() => setAdding(null))
-              add(steps.at(-1), undefined, steps)
+              add(steps.at(-1), () => { borrowing.current ??= was }, steps)
             }}
           />
         ) : null}

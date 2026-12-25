@@ -11,14 +11,15 @@ const minus = (n) => String(n).replace('-', '−')
 
 // Takes parts of a published creature for this one: find the creature, choose a part, then see
 // it as it will read here. It can be borrowed then, or kept while others are chosen.
-// onBorrow(steps) saves them as one change.
-export default function Borrow({ creature, edition, toSharing, settled, onBorrow, onClose }) {
-  const [donor, setDonor] = useState(null) // { game_id, version, name, edition }
+// onBorrow(steps) saves them as one change. draft is a ref that outlives the box, which a press
+// outside closes: { donor, chosen } while parts are chosen, or null.
+export default function Borrow({ creature, edition, toSharing, settled, draft, onBorrow, onClose }) {
+  const [donor, setDonor] = useState(draft.current?.donor ?? null) // { game_id, version, name, edition }
   const [part, setPart] = useState(null)
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find {...{ edition, toSharing }} onPick={setDonor} /> : (
-        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, onBorrow }} onPart={setPart} onDonor={(d) => { setPart(null); setDonor(d) }} />
+        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, onBorrow }} onPart={setPart} onDonor={(d) => { setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
@@ -57,11 +58,15 @@ function Find({ edition, toSharing, onPick }) {
 
 const focusOn = (el) => el?.focus() // once, as it appears
 
-function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onDonor, onBorrow }) {
+function Parts({ donor, creature, edition, toSharing, settled, part, draft, onPart, onDonor, onBorrow }) {
   const [got, setGot] = useState(null) // { entry } or { error }
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
-  const [chosen, setKept] = useState([]) // parts chosen so far: [{ n, printed }]
+  const [chosen, setChosen] = useState(draft.current?.chosen ?? []) // parts chosen so far: [{ n, printed }]
+  const setKept = (to) => {
+    setChosen(to)
+    draft.current = to.length ? { donor, chosen: to } : null
+  }
   useEffect(() => {
     let alive = true
     setGot(null)
@@ -114,7 +119,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, onPart, onD
             <ul>
               {kept.map((k) => (
                 <li key={k.n}>
-                  {all[k.n].name} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
+                  {all[k.n].name}{k.printed ? ', printed numbers' : ''} <button type="button" className="link again" aria-label={`Leave out ${all[k.n].name}`} onClick={() => setKept(kept.filter((x) => x !== k))}>Leave out</button>
                 </li>
               ))}
             </ul>
@@ -164,7 +169,7 @@ function Confirm({ donor, creature, part, from, mixes, others, settled, onBack, 
       {mixes && !same ? <p className="mute">{donor.name} is {EDITIONS[donor.edition]}. Borrowing from it mixes editions, so this creature can't be shared.</p> : null}
       <div className="row">
         <Send disabled={!settled || same}>{others ? `Borrow all ${others + 1}` : 'Borrow it'}</Send>
-        <button type="button" disabled={same} onClick={() => onKeep(printed)}>Keep it and choose more</button>
+        <button type="button" disabled={same} onClick={() => onKeep(printed)}>{others ? 'Borrow more with them' : 'Borrow more with it'}</button>
       </div>
     </form>
   )
