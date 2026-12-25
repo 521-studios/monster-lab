@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const target = ['chrome120', 'firefox121', 'safari17']
-const css = await readFile(`${root}web/src/editor.css`, 'utf8')
+const [css, inRow] = await Promise.all(['editor', 'in-row'].map((name) => readFile(`${root}web/src/${name}.css`, 'utf8')))
 await Promise.all([
   build({
     absWorkingDir: root,
@@ -22,7 +22,7 @@ await Promise.all([
   }),
   // :where() adds no weight, so .Monster__* rules still win over the ones for plain elements.
   build({
-    stdin: { contents: `:where(.lab) { background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto, system-ui, sans-serif;\n:is(h1, h2, h3, legend) { color: inherit; opacity: 1; }\n${css.replaceAll(':root', '&')} }`, loader: 'css' },
+    stdin: { contents: `:where(.lab) { background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto, system-ui, sans-serif;\n:is(h1, h2, h3, legend) { color: inherit; opacity: 1; }\n${css.replaceAll(':root', '&')} }\n${inRow}`, loader: 'css' },
     outfile: `${root}dist/lab.css`,
     target: ['chrome111', 'firefox113', 'safari16.4'], // before nesting: writes each rule out in full
   }),

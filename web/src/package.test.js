@@ -31,9 +31,9 @@ test('another app can install the package and use it in plain Node', () => {
       console.log(JSON.stringify(renderToString(createElement(Lab, { value: { name: 'Boss', base: { game_id: 'g', version: '1.4' }, steps: [] }, onChange() {} }))))`), '<p class="mute">Loading…</p>')
     // Its styles stay inside it.
     const css = readFileSync(join(mods, '@521studios/monster-lab/dist/lab.css'), 'utf8').replace(/\/\*.*?\*\//gs, '')
-    const heads = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].split(';').at(-1).trim()).filter((h) => !h.startsWith('@media'))
+    const heads = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].split(';').at(-1).trim()).filter((h) => !/^@(media|container)/.test(h))
     assert.ok(heads.length > 100)
-    assert.deepEqual(heads.filter((h) => !h.startsWith(':where(.lab)') || /,\s*(?!:where\(\.lab\))[^()]*$/.test(h)), [])
+    assert.deepEqual(heads.filter((h) => !/^(:where\(\.lab\)|\.lab\.in-row|\.in-row )/.test(h) || /,\s*(?!:where\(\.lab\))[^()]*$/.test(h)), [])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
