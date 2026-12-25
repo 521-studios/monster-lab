@@ -338,3 +338,22 @@ test('several steps are one change: undo, redo, off, moved past and deleted toge
   // Taking one of them off the stat block doesn't delete the rest.
   await h.run(act.drop({ target: `/list/@${c.id}.claw.0` })); assert.deepEqual(steps().map((s) => s.kind), ['set', 'add', 'add', 'remove'])
 })
+
+test('a reset forgets what was done, what was undone and what is still to run', async () => {
+  const shown = [], errors = []
+  let answer
+  const h = createHistory({ onCreature: (c) => shown.push(c), onError: (e) => errors.push(e) })
+  const act = (name) => ({ do: async () => name, undo: async () => `un${name}` })
+  await h.run(act('a'))
+  await h.run(act('b'))
+  await h.undo()
+  const slow = h.run({ do: () => new Promise((ok) => { answer = ok }) })
+  const queued = h.run({ do: async () => { throw new Error('ran') } })
+  await null
+  h.reset()
+  answer('late')
+  await Promise.all([slow, queued])
+  assert.deepEqual([shown, errors, h.canUndo(), h.canRedo()], [['a', 'b', 'unb'], [], false, false])
+  await h.run(act('c'))
+  assert.deepEqual([shown.at(-1), h.canUndo()], ['c', true])
+})

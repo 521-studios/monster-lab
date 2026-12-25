@@ -112,3 +112,13 @@ test('after a refusal, the steps that were dropped can be added again', async ()
   full = false
   assert.equal((await t.store.addStep('', step)).steps.length, 1)
 })
+
+test('several reports refused together are one step back', async () => {
+  const saves = []
+  const t = host({ answer: (r) => { if (r.pending || r.name === 'A') return; const d = later(); saves.push(d); return d.promise } })
+  for (const name of ['A', 'B', 'C', 'D']) await t.name(name)
+  assert.equal(saves.length, 3)
+  for (const s of saves) s.no(new Error('Too big'))
+  await settle()
+  assert.deepEqual([t.back, (await t.store.get()).name], [[['A', 'Too big']], 'A'])
+})

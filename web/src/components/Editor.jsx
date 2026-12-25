@@ -33,7 +33,10 @@ const minus = (n) => String(n).replace('-', '−')
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
 // The rest is for a page that can share it: toSharing() shows where sharing is switched off,
 // and children(tools) goes under the changes.
-export default function Editor({ api, id, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+// refusal: { creature, message } when the app that keeps the creature wouldn't take a change:
+// what it goes back to, and why.
+export default function Editor({ api, id, refusal, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+  const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps }: the last replay
@@ -102,6 +105,14 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
     }
   }, [api, id])
 
+  useEffect(() => {
+    if (!refusal) return
+    history.reset()
+    show(refusal.creature)
+    setError(`That wasn't saved: ${refusal.message}. This is what is saved.`)
+    setFails((n) => n + 1)
+  }, [refusal])
+
   const from = creature?.base
   useEffect(() => {
     if (!from) return
@@ -144,8 +155,8 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
     const made = i === 'new' ? shown.steps.at(-1)?.id : i
     const at = i === 'end' ? '-' : typeof i === 'string' ? items.findIndex((x) => x.lab_id.startsWith(`${made}.`)) : i
     if (document.activeElement !== document.body) return
-    if (i === 'alignment') return (document.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || document.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
-    const find = (path) => document.querySelector(`.sheet [data-edit="${path}"]`)
+    if (i === 'alignment') return (root.current.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || root.current.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
+    const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
     ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
@@ -172,7 +183,7 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
   const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
   const fix = (s) => {
     flushSync(() => setSelected(s.id))
-    const li = document.querySelector('.changes .selected')
+    const li = root.current.querySelector('.changes .selected')
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
   const again = <button type="button" onClick={() => { focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
@@ -242,7 +253,7 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
   // Opens another box from the one that's open.
   const goTo = (path, more) => {
     closed()
-    document.querySelector(`.sheet [data-edit="${path}"]`)?.scrollIntoView({ block: 'center' })
+    root.current.querySelector(`.sheet [data-edit="${path}"]`)?.scrollIntoView({ block: 'center' })
     setEditing({ target: targetAt(block, path), ...more })
   }
   const toAC = () => goTo('/stat_block/defense/ac/value')
@@ -291,7 +302,7 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
   const gap = reads !== null && Number.isInteger(level) && reads !== level && drift(shown.steps, shown.rows) !== 0
 
   return (
-    <div className="lab">
+    <div className="lab" ref={root}>
       {titleActions &&
         createPortal(
           <>
@@ -324,7 +335,7 @@ export default function Editor({ api, id, titleActions, onChanged = () => {}, to
                 {noTable === undefined ? (
                   <button type="button" onClick={() => fix(s)}>See the change</button>
                 ) : (
-                  <button type="button" disabled={!settled} onClick={() => { document.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+                  <button type="button" disabled={!settled} onClick={() => { root.current.querySelector('.level-edit')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
                 )}
               </p>
             ))}

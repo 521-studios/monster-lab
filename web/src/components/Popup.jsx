@@ -2,8 +2,11 @@ import { useLayoutEffect, useRef } from 'react'
 
 const phone = () => window.matchMedia('(max-width: 819px)').matches
 
-// What was pressed to open it. Looked up each time: a change to the creature can replace it.
-const anchor = () => document.querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
+// What was pressed to open el. Looked up each time: a change to the creature can replace it.
+const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
+
+// Where the headers that stay on the screen end.
+const headers = (el) => parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0
 
 // Closes the box el is in, as its × does.
 export const dismiss = (el) => {
@@ -23,9 +26,9 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
     const el = root.current
     if (phone()) {
       el.showModal()
-      const at = anchor()?.getBoundingClientRect()
+      const at = anchor(el)?.getBoundingClientRect()
       const bottom = el.getBoundingClientRect().top - 24
-      const top = document.querySelector('.top').getBoundingClientRect().bottom + 24
+      const top = headers(el) + 24
       if (at && (at.bottom > bottom || at.top < top)) window.scrollBy(0, at.top - (top + bottom) / 2)
     } else {
       el.popover = 'auto'
@@ -34,7 +37,7 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
     const close = (e) => {
       if (e.type === 'toggle' && e.newState !== 'closed') return
       const a = document.activeElement
-      if (a === document.body || el.contains(a)) anchor()?.focus()
+      if (a === document.body || el.contains(a)) anchor(el)?.focus()
       latest.current.onClose()
     }
     el.addEventListener('close', close)
@@ -57,11 +60,11 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
   useLayoutEffect(() => {
     const place = () => {
       const el = root.current
-      const at = anchor()?.getBoundingClientRect()
+      const at = anchor(el)?.getBoundingClientRect()
       if (!at || !el.popover) return
       const { width, height } = el.getBoundingClientRect()
       const below = at.bottom + 8
-      const bar = document.querySelector('.top').getBoundingClientRect().bottom // a tall box covers its button before the title bar
+      const bar = headers(el) // a tall box covers its button before the title bar
       el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
       el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(bar + 8, at.top - height - 8)}px`
     }

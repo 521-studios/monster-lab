@@ -20,6 +20,8 @@ export const lab = {
   share: (id, author) => request('PUT', `${at(id)}/share`, { body: { author_name: author } }),
   stopSharing: (id) => request('DELETE', `${at(id)}/share`),
   // Without signing in too:
+  // What a record { name, base, steps } comes to. Nothing is kept.
+  replay: (record) => request('POST', '/api/ml/replay', { body: record }),
   community: (q, limit) => request('GET', `/api/ml/search?${new URLSearchParams({ scope: 'community', q, limit })}`),
   shared: (id) => request('GET', `${at(id)}/shared`),
   report: (id, reason) => request('POST', `${at(id)}/reports`, { body: { reason } }),
