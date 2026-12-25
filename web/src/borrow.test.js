@@ -172,7 +172,7 @@ test("a borrowed weapon goes into the items too, in the place of the one it repl
   assert.deepEqual([borrow(has, 1).items.map((g) => g.name), borrow(has, 1).steps.length], [['+1 Dagger'], 1])
 })
 
-test('a weapon whose Strike rolls fewer dice than its rune gives can come without the rune', () => {
+test('a weapon whose Strike rolls fewer dice than its rune gives can come with the rune that fits', () => {
   const armed = (...lines) => {
     const c = block(12)
     c.stat_block.gear = lines.map(([name, weapon, rune]) => ({ name, modifiers: [{ name: '2' }], links: [...(rune ? [{ name: rune, 'game-obj': 'Equipment' }] : []), { name: 'striking', 'game-obj': 'Equipment' }, { name: weapon, 'game-obj': 'Weapons', aonid: 1 }] }))
@@ -188,18 +188,22 @@ test('a weapon whose Strike rolls fewer dice than its rune gives can come withou
   assert.deepEqual([at('1d8'), at('2d8+15'), at('3d8'), at('7')], [{ runes: 2, rolls: 1 }, null, null, null])
   assert.equal(fewerDice(weaponLine(low, giver, glaive), glaive.item).runes, 3)
 
-  const run = (to, plain, ...which) => borrowSteps(to, donor, giver, which.map((i) => ({ n: strikes(to)[i].n, plain })))
+  const run = (to, dice, ...which) => borrowSteps(to, donor, giver, which.map((i) => ({ n: strikes(to)[i].n, dice })))
   const words = (steps) => steps.map((s) => s.params.text.replace(/^Borrowed (.*) from .*$/, '$1'))
-  assert.deepEqual(words(run(low, true, 0)), ['item longsword (2)', 'longsword'])
-  assert.deepEqual(run(low, true, 0)[0].params.item.links.map((l) => [l.name, l.alt]), [['longsword', 'longsword']])
-  assert.deepEqual([true, false].map((plain) => run(low, plain, 0)[1].params.item.attack.traits.map((t) => t.name)), [['reach'], ['Magical', 'reach']])
+  assert.deepEqual(words(run(low, 1, 0)), ['item longsword (2)', 'longsword'])
+  assert.deepEqual(run(low, 1, 0)[0].params.item.links.map((l) => [l.name, l.alt]), [['longsword', 'longsword']])
+  assert.deepEqual([1, undefined].map((dice) => run(low, dice, 0)[1].params.item.attack.traits.map((t) => t.name)), [['reach'], ['Magical', 'reach']])
   // The other rune stays, with the potency it needs, and its Strike is still magical.
-  const other = run(low, true, 1)
+  const other = run(low, 1, 1)
   assert.deepEqual([words(other)[0], other[0].params.item.links.map((l) => l.name), other[1].params.item.attack.traits.length], ['item +2 flaming glaive (2)', ['flaming', 'glaive'], 2])
-  assert.equal(run(low, true, 2)[0].params.item.name, 'spiked gauntlet')
+  assert.equal(run(low, 1, 2)[0].params.item.name, 'spiked gauntlet')
+
+  // For two dice, a greater striking rune becomes a striking one, and the Strike is still magical.
+  const two = run(low, 2, 1)
+  assert.deepEqual([two[0].params.item.name, two[0].params.item.links.map((l) => l.name), two[1].params.item.attack.traits.length], ['+2 striking flaming glaive', ['flaming', 'glaive'], 2])
 
   // It has a longsword: nothing to add, and its own stays.
   const has = structuredClone(low)
   has.stat_block.gear = [{ name: 'Longsword', lab_id: 'base.longsword.0' }]
-  assert.deepEqual([words(run(has, true, 0)), weaponLine(has, giver, sword, true).has], [['longsword'], true])
+  assert.deepEqual([words(run(has, 1, 0)), weaponLine(has, giver, sword, 1).has], [['longsword'], true])
 })
