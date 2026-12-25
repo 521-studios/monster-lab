@@ -115,6 +115,8 @@ func Restore(name string, base *Base, steps []Step) (Creature, error) {
 			return c, invalid("group must be a ULID")
 		case groups[s.Group]:
 			return c, invalid("a group's steps must be next to each other")
+		case i+1 == len(steps) || steps[i+1].Group != s.Group:
+			return c, invalid("a group needs at least 2 steps")
 		default:
 			groups[s.Group] = true
 		}

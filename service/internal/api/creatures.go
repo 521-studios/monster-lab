@@ -305,14 +305,25 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name  string     `json:"name"`
-		Base  *lab.Base  `json:"base"`
-		Steps []lab.Step `json:"steps"`
+		Name  string    `json:"name"`
+		Base  *lab.Base `json:"base"`
+		Steps []struct {
+			lab.Step
+			On *bool `json:"on"` // left out, it would read as off
+		} `json:"steps"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	c, err := lab.Restore(in.Name, in.Base, in.Steps)
+	steps := make([]lab.Step, len(in.Steps))
+	for i, s := range in.Steps {
+		if s.On == nil || s.ID == recordID {
+			writeError(w, http.StatusBadRequest, "invalid_request", "every step needs on, and an id of its own")
+			return
+		}
+		steps[i], steps[i].On = s.Step, *s.On
+	}
+	c, err := lab.Restore(in.Name, in.Base, steps)
 	if err != nil {
 		reply(w, 0, nil, err)
 		return

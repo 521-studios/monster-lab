@@ -678,6 +678,9 @@ func TestReplayRecord(t *testing.T) {
 		step(id, `"group":"`+group+`",`) + "," + step(id2, `"group":"`+group2+`",`) + "," + step("01ARZ3NDEKTSV4RRFFQ69G5FAZ", `"group":"`+group+`",`),
 		step(id, "") + "," + strings.Replace(step(id2, ""), bonus[1:], roadmap[1:], 1),
 		step(id, `"extra":1,`),
+		step(id, `"group":"`+group+`",`),
+		strings.Replace(step(id, ""), `"on":true,`, "", 1),
+		step("0000000000000000000000NAME", ""),
 	} {
 		c.at("", "POST", "/api/ml/replay", `{"name":"X","steps":[`+steps+`]}`, 400)
 	}
