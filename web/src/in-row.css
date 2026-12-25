@@ -1,13 +1,14 @@
 /* The editor in another app's row. Only the package has this, after editor.css. --top: the height of what that app keeps at the top of the screen. */
 .lab.in-row { container-type: inline-size; padding: 0 12px 12px; }
-.in-row .bar { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 6px 12px; background: var(--bg); }
+.in-row .bar { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 0 12px; background: var(--bg); }
 .in-row .bar .name-field { flex: 1; margin: 0; }
-.in-row .bar > button { flex: none; }
-.in-row .bar > button:not(.primary) { width: 44px; padding: 0; font-size: 20px; }
+.in-row .bar-buttons { flex: none; display: flex; gap: 8px; padding: 6px 0; } /* as high as the bar: Popup.jsx measures it */
+.in-row .bar-buttons > button:not(.primary) { width: 44px; padding: 0; font-size: 20px; }
 .lab.in-row .fold { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; background: var(--panel); border-color: var(--line); }
 .lab.in-row .panel { display: none; margin-bottom: 12px; }
 .lab.in-row.unfolded .panel { display: block; }
 .lab.in-row .sheet { box-shadow: none; }
+.lab.in-row .level-line :is(b, .level-edit) { font-size: 20px; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 @container (min-width: 820px) {
   .in-row .both { display: grid; grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); gap: 16px; align-items: start; }
   .in-row .both .sheet-side { grid-area: 1 / 1; }
@@ -15,8 +16,11 @@
   .lab.in-row .fold { display: none; }
 }
 @media (max-width: 819px) { .lab.in-row:has(.number) { padding-bottom: 60vh; } } /* so what's changed can move above the sheet */
-@container (max-width: 480px) { /* the name needs the room */
-  .in-row .bar .name-field { grid-template-columns: minmax(0, 1fr); }
+@container (max-width: 480px) { /* the name has a line of its own, which scrolls away; the buttons stay */
+  .in-row .bar { display: contents; }
+  .in-row .bar-buttons { position: sticky; top: var(--top); z-index: 5; margin: 0 -12px; padding: 6px 12px; background: var(--bg); }
+  .in-row .bar-buttons .primary { margin-left: auto; }
+  .in-row .bar .name-field { padding-top: 6px; grid-template-columns: minmax(0, 1fr); }
   .in-row .bar .name-field span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .lab.in-row .sheet { padding: 12px; }
 }

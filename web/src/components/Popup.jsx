@@ -9,7 +9,7 @@ const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .le
 // one of them once it has scrolled up to the app's.
 const headers = (el) => {
   const top = parseFloat(getComputedStyle(el).getPropertyValue('--top')) || 0
-  const bar = el.closest('.lab').querySelector('.bar')?.getBoundingClientRect()
+  const bar = el.closest('.lab').querySelector('.bar-buttons')?.getBoundingClientRect()
   return bar ? Math.max(top, Math.min(bar.bottom, top + bar.height)) : top
 }
 

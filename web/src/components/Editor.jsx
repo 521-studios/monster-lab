@@ -580,8 +580,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       {inRow ? (
         <div className="bar">
           {nameField}
-          {undoRedo}
-          <button type="button" className="primary" onClick={inRow.onClose}>Done</button>
+          <div className="bar-buttons">
+            {undoRedo}
+            <button type="button" className="primary" onClick={inRow.onClose}>Done</button>
+          </div>
         </div>
       ) : null}
       {inRow?.slot ? <div className="slot">{inRow.slot}</div> : null}
