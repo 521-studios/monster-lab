@@ -1,24 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-test('another app can install the package and run the engine in plain Node', () => {
+test('another app can install the package and use it in plain Node', () => {
   const dir = mkdtempSync(join(tmpdir(), 'monster-lab-'))
+  const run = (cmd, ...args) => execFileSync(cmd, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } })
+  const host = (code) => { writeFileSync(join(dir, 'host.js'), code); return JSON.parse(run('node', 'host.js')) }
   try {
-    const npm = (...args) => execFileSync('npm', args, { cwd: dir, encoding: 'utf8' })
-    const [{ filename }] = JSON.parse(npm('pack', '--json', fileURLToPath(new URL('../..', import.meta.url))))
+    const [{ filename }] = JSON.parse(run('npm', 'pack', '--json', '--foreground-scripts=false', fileURLToPath(new URL('../..', import.meta.url))))
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}')
-    npm('install', '--offline', '--no-audit', '--no-fund', `./${filename}`)
-    writeFileSync(join(dir, 'host.js'), `
+    run('npm', 'install', '--offline', '--no-audit', '--no-fund', `./${filename}`)
+    // The engine needs nothing else.
+    assert.deepEqual(host(`
       import { apply, diff, tag, untagItems } from '@521studios/monster-lab/engine'
       const base = tag({ name: 'Goblin', stat_block: { creature_type: { level: 1 }, senses: { perception: { value: 5 } } } }, 'base')
       const r = apply(base, { id: 'A', kind: 'set', on: true, v: 1, params: { target: '/name', value: 'Boss' } })
-      console.log(JSON.stringify([r.status, r.creature.name, diff(base, r.creature).length, untagItems(r.creature).name]))`)
-    assert.deepEqual(JSON.parse(execFileSync('node', ['host.js'], { cwd: dir, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } })), ['applied', 'Boss', 1, 'Boss'])
+      console.log(JSON.stringify([r.status, r.creature.name, diff(base, r.creature).length, untagItems(r.creature).name]))`), ['applied', 'Boss', 1, 'Boss'])
+    // The editor needs what the app has already.
+    const mods = join(dir, 'node_modules')
+    mkdirSync(join(mods, '@521studios'), { recursive: true })
+    for (const name of ['react', 'react-dom', '@521studios/pfsrd2-display']) symlinkSync(fileURLToPath(new URL(`../node_modules/${name}`, import.meta.url)), join(mods, name), 'dir')
+    assert.deepEqual(host(`
+      import { createElement } from 'react'
+      import { renderToString } from 'react-dom/server'
+      import Lab from '@521studios/monster-lab'
+      console.log(JSON.stringify(renderToString(createElement(Lab, { value: { name: 'Boss', base: { game_id: 'g', version: '1.4' }, steps: [] }, onChange() {} }))))`), '<p class="mute">Loading…</p>')
+    // Its styles stay inside it.
+    const css = readFileSync(join(mods, '@521studios/monster-lab/dist/lab.css'), 'utf8').replace(/\/\*.*?\*\//gs, '')
+    const heads = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].split(';').at(-1).trim()).filter((h) => !h.startsWith('@media'))
+    assert.ok(heads.length > 100)
+    assert.deepEqual(heads.filter((h) => !h.startsWith(':where(.lab)') || /,\s*(?!:where\(\.lab\))[^()]*$/.test(h)), [])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

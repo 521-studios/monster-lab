@@ -5,4 +5,4 @@ terraform/.terraform/
 terraform/.terraform.lock.hcl
 terraform/tfplan*
 web/node_modules/
-web/dist/
+dist/
