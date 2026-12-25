@@ -1,6 +1,6 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
-import { apply, calculatedLevel, diff, levelInputs, proseSpan, tag, untagItems } from './engine.js'
+import { apply, calculatedLevel, levelInputs, proseSpan } from './engine.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
@@ -223,17 +223,31 @@ export function parts(base, steps, rows, target, from = 'as published') {
   return out.filter(([n], i) => n || !i)
 }
 
-// The numbers that aren't the same on two versions of a creature, as the stat block has them, in
-// words: "AC 21 → 23". One that only one of them has isn't in it.
-export function changedNumbers(was, now) {
-  const [a, b] = [was, now].map((c) => tag(untagItems(c), 'base'))
-  const seen = new Map()
-  for (const { path } of diff(a, b).filter((o) => o.op === 'replace')) {
-    const n = path === LEVEL ? { target: LEVEL, name: 'Level', value: levelOf(b) } : numberAt(b, path) || numberAt(b, path.replace(/\/[^/]+$/, ''))
-    const old = n && valueAt(a, n.target)
-    if (n && typeof old === typeof n.value && old !== n.value) seen.set(n.target, `${n.name} ${shown(old, n.sign)} → ${shown(n.value, n.sign)}`)
+// Every number on a creature by its name, in stat block order: a Map to { value, sign }[], as two can share a name.
+const ORDER = ['senses', 'statistics/skills', 'statistics', 'defense/ac', 'defense/saves', 'defense/hitpoints', 'defense', 'offense/speed', 'offense', ''].map((p) => `/stat_block/${p}`)
+function numbersOf(creature) {
+  const all = []
+  const walk = (v, path) => {
+    const n = numberAt(creature, path)
+    if (n) all.push(n)
+    if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, `${path}/${k}`))
   }
-  return [...seen.values()]
+  walk(creature, '')
+  const place = ({ path }) => ORDER.findIndex((p) => path.startsWith(p))
+  const level = levelOf(creature)
+  const byName = new Map(level === undefined ? [] : [['Level', [{ value: level }]]])
+  for (const n of all.sort((a, b) => place(a) - place(b))) byName.set(n.name, [...(byName.get(n.name) || []), n])
+  return byName
+}
+// The numbers that aren't the same on two versions of a creature, in words: "AC 21 → 23". They're
+// matched by name, as a Speed's or a Strike's id can change with it. A name that one of them has
+// more often isn't in it: which is which can't be told.
+export function changedNumbers(was, now) {
+  const old = numbersOf(was)
+  return [...numbersOf(now)].flatMap(([name, all]) => {
+    const then = old.get(name)
+    return then?.length === all.length ? all.flatMap(({ value, sign }, i) => (then[i].value === value ? [] : [`${name} ${shown(then[i].value, sign)}\u00a0→\u00a0${shown(value, sign)}`])) : []
+  })
 }
 
 // What else moves when a number does: [name, amount][].

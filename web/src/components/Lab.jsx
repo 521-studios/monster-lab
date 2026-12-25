@@ -7,8 +7,8 @@ export { alignmentStep } from '../items.js' // for an app that turns changes of 
 
 // The editor in another app, which keeps the creature (521-architect labs.md section 4).
 // value: { name, base, steps }, read once: give it a key for each creature.
-// was: the finished creature (json) that the app has for value, if it may not be what the Lab makes of
-// it. The editor says which numbers differ. Read once.
+// was: the finished creature (json) that the app has for value, without its gear, if it may not be
+// what the Lab makes of it. The editor says which numbers differ. Read once.
 // gear: { steps, onOpen } if the app keeps the creature's equipment, so that items aren't changed here.
 // steps: its equip and unequip steps, drawn over the creature and never in the record. They name things
 // on the creature by the ids that the engine's tag(json, 'base') gives the finished one. onOpen(entry)

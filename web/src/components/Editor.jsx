@@ -154,12 +154,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     return () => document.removeEventListener('keydown', onKey)
   }, [history])
 
-  // Once, as it opens, when every change could be tried.
+  // Once, as it opens, when every change could be tried. Not if the GM has changed something by then.
   const opening = useRef(was)
   const [differs, setDiffers] = useState([])
   useEffect(() => {
     if (!opening.current || !shown?.creature || shown.rows.some((r) => r.error && !ruledOut(r.error))) return
-    setDiffers(shown.steps === creature.steps ? changedNumbers(opening.current, shown.creature) : [])
+    setDiffers(shown.steps === creature.steps && !saving && !history.canUndo() ? changedNumbers(opening.current, shown.creature) : [])
     opening.current = null
   }, [shown])
 
@@ -449,7 +449,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           ) : null}
           {differs.length ? (
             <p className="notice" role="status">
-              These numbers changed when it was opened here: {differs.join(', ')}. <button type="button" onClick={() => { root.current.querySelector(inRow ? '.bar input' : '.name-field input')?.focus(); setDiffers([]) }}>Hide this</button>
+              These numbers changed when it was opened here: {differs.join(', ')}. <button type="button" onClick={() => {
+                const sheet = root.current.querySelector('.sheet') // not a field, which would open a phone's keyboard
+                sheet.tabIndex = -1
+                sheet.addEventListener('blur', () => sheet.removeAttribute('tabindex'), { once: true })
+                sheet.focus()
+                setDiffers([])
+              }}>Hide this</button>
             </p>
           ) : null}
           {failed.length ? (
