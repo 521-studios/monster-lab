@@ -64,7 +64,7 @@ export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(
 
 // The parts of a change, without the lines that borrowed weapons have among the items.
 export function partsIn(steps) {
-  const parts = steps.filter((s) => s.params.section !== GEAR)
+  const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from))
   return parts.length ? parts : steps
 }
 

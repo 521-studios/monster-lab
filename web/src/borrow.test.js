@@ -165,6 +165,9 @@ test("a borrowed weapon goes into the items too, in the place of the one it repl
 
   const own = tag(armed([strike('dagger', 3), strike('dagger', 3, 'ranged')], [line('dagger', 'dagger'), line('torch', 'torch')]), 'base')
   assert.deepEqual(borrow(own, 1, 2).items.map((g) => g.name), ['+1 dagger', 'torch'])
+  // The first of them is new here and only the second replaces one: the old dagger still goes.
+  const thrower = tag(armed([strike('dagger', 3, 'ranged')], [line('dagger', 'dagger')]), 'base')
+  for (const picks of [[1, 2], [2, 1]]) assert.deepEqual(borrow(thrower, ...picks).items.map((g) => g.name), ['+1 dagger'])
   const has = tag(armed([strike('dagger', 3)], [line('+1 Dagger', 'dagger')]), 'base')
   assert.deepEqual([borrow(has, 1).items.map((g) => g.name), borrow(has, 1).steps.length], [['+1 Dagger'], 1])
 })

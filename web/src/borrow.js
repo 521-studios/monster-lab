@@ -150,19 +150,25 @@ export function weaponLine(creature, entry, { what, item, has }) {
 export function borrowSteps(creature, donor, entry, picks) {
   const parts = partsOf(entry, creature).flatMap((g) => g.parts)
   const gone = new Set()
-  const lines = new Set()
-  return picks.flatMap(({ n, printed }) => {
-    const part = parts[n]
-    const move = movePart(part, levelOf(entry), levelOf(creature))
-    const item = printed ? part.item : move.item
-    if (hasSame(part, item)) return []
+  const wanted = picks.map(({ n, printed }) => {
+    const move = movePart(parts[n], levelOf(entry), levelOf(creature))
+    return { part: parts[n], printed, move, item: printed ? parts[n].item : move.item }
+  }).filter(({ part, item }) => !hasSame(part, item))
+  // A weapon can have two Strikes, of which only one replaces one here.
+  const lines = new Map()
+  for (const { part } of wanted) {
+    const weapon = weaponLine(creature, entry, part)
+    if (weapon) lines.set(weapon.line, { ...weapon, old: lines.get(weapon.line)?.old || weapon.old })
+  }
+  return wanted.flatMap(({ part, printed, move, item }) => {
     const step = borrowStep(creature, donor, part, item, printed ? [] : [...move.left, move.high].filter(Boolean))
     const { replaces, ...params } = step.params
     const own = gone.has(replaces) ? { ...step, params } : step
     if (replaces) gone.add(replaces)
-    const weapon = weaponLine(creature, entry, part)
-    if (!weapon || lines.has(lower(weapon.line.name))) return [own]
-    lines.add(lower(weapon.line.name))
+    const line = part.what === 'Strike' && lineOf(entry, part.item)
+    const weapon = lines.get(line)
+    if (!weapon) return [own]
+    lines.delete(line)
     const had = !gone.has(weapon.old) && weapon.old // an id is only one of a kind in its list, so the line itself is kept here
     gone.add(weapon.old)
     return [borrowStep(creature, donor, { what: 'item', path: GEAR, name: weapon.text, item: weapon.line, has: had }), own]
