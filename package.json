@@ -4,13 +4,38 @@
   "description": "Monster Lab for other 521 apps to install, pinned by commit",
   "private": true,
   "exports": {
+    ".": "./dist/lab.js",
+    "./style.css": "./dist/lab.css",
     "./engine": "./web/src/engine.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "dist",
     "web/package.json",
     "web/src/engine.js"
   ],
+  "scripts": {
+    "prepare": "node web/build-package.mjs"
+  },
+  "peerDependencies": {
+    "@521studios/pfsrd2-display": "*",
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "@521studios/pfsrd2-display": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5"
+  },
   "engines": {
     "node": ">=20"
   }
