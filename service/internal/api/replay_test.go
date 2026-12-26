@@ -829,6 +829,10 @@ func TestEntryIDs(t *testing.T) {
 			c.do("POST", p+"/steps", s, 400)
 		}
 	}
+	// One the rules service doesn't have, so the game_id finds it.
+	if got := c.do("POST", "", `{"base":{"entry_id":"gone","game_id":"suits","version":"1.0"}}`, 201); got.Error != "" || got.Level == nil {
+		t.Errorf("by game_id: %+v", got)
+	}
 	for _, bad := range []string{`3`, `"` + strings.Repeat("x", 201) + `"`} {
 		c.do("POST", "", `{"base":{"entry_id":`+bad+`,"game_id":"g1","version":"1.4"}}`, 400)
 	}

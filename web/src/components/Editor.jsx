@@ -129,7 +129,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!from) return
     let alive = true
     setBaseError(null)
-    pfsrd2.entry(idOf(from), from.version).then(
+    pfsrd2.entry(from).then(
       (b) => alive && setBase(b),
       (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
     )
@@ -143,7 +143,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   useEffect(() => {
     if (!creature || (creature.base && !base)) return
     let alive = true
-    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (id, version) => pfsrd2.item(id, version)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
+    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
     return () => {
       alive = false
     }

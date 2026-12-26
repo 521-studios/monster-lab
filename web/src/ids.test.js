@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { pfsrd2 } from './api/pfsrd2.js'
 import { borrowStep } from './borrow.js'
 import { tag } from './engine.js'
 import { gearStep, takeOff } from './gear.js'
@@ -32,7 +33,7 @@ test('every step that names a published entry keeps both its ids', () => {
 test('an entry is looked up by its entry id first, then its game_id', async () => {
   assert.deepEqual([idOf(row), idOf(before)], ['e', 'g'])
   const asked = []
-  const entry = async (id) => { asked.push(id); return {} }
+  const entry = async (ref) => { asked.push(idOf(ref)); return {} }
   const steps = [row, before].map((r, i) => ({ id: `s${i}`, v: 1, on: true, kind: 'equip', params: { ...refOf(r), replaced: refOf(r), worn: { y: refOf(r) } } }))
   await replay({ 'game-id': 'b', schema_version: '1.4', stat_block: {} }, steps, null, new Map(), entry)
   assert.deepEqual(asked, ['e', 'e', 'e', 'g', 'g', 'g'])
@@ -43,4 +44,38 @@ test('two refs are the same entry by entry id, or by game_id when one has none',
   assert.ok(!sameEntry(row, { entry_id: 'other', game_id: 'g' }))
   assert.ok(sameEntry(row, before))
   assert.ok(!sameEntry(before, { game_id: 'other' }))
+})
+
+// The rules API with these paths, which answers 404 to any other. It returns what was asked.
+function rules(t, paths) {
+  const asked = []
+  t.mock.method(globalThis, 'fetch', async (url, { body } = {}) => {
+    const path = decodeURIComponent(String(url)).replace('/api/pfsrd2', '')
+    asked.push(body ? [path, JSON.parse(body)] : path)
+    const found = Object.keys(paths).find((p) => path.startsWith(p))
+    return new Response(JSON.stringify(found ? paths[found] : { error: 'no' }), { status: found ? 200 : 404 })
+  })
+  return asked
+}
+
+test('an entry not found by its entry id is looked up by its game_id', async (t) => {
+  const asked = rules(t, { '/entries/g1/': { name: 'Found' } })
+  assert.equal((await pfsrd2.entry({ entry_id: 'e1', game_id: 'g1', version: '1.4' })).name, 'Found')
+  assert.deepEqual(asked, ['/entries/e1/full?version=1.4', '/entries/g1/full?version=1.4'])
+  await assert.rejects(pfsrd2.entry({ game_id: 'g9', version: '1.4' }), { status: 404 })
+  assert.equal(asked.length, 3)
+})
+
+test('rows keep both ids, and a template is applied by both', async (t) => {
+  const found = { entry_id: 'e2', game_id: 'g2', name: 'Chain Mail', current_schema_version: '1.0', aonid: 1 }
+  const item = { name: 'Chain Mail', stat_block: { offense: { weapon_modes: [{}] } } }
+  const asked = rules(t, { '/search': { results: [found] }, '/entries/by-aonid/': { entry: found }, '/entries/e2/': item })
+  const rows = [
+    ...await pfsrd2.weapons('chain', 'remastered'), ...(await pfsrd2.gear('chain', 'remastered')).gear, ...await pfsrd2.creatures('chain', 'remastered'),
+    ...await pfsrd2.traits('chain', 'remastered'), ...await pfsrd2.spells('chain', 'remastered'), await pfsrd2.linked({ 'game-obj': 'Armor', aonid: 1 }),
+  ]
+  assert.ok(rows.length >= 6)
+  for (const r of rows) assert.deepEqual([r.entry_id, r.game_id], ['e2', 'g2'])
+  await assert.rejects(pfsrd2.applyTemplate({}, { params: { entry_id: 'e', game_id: 'g', version: '1.0' } }))
+  assert.deepEqual([asked.at(-1)[1].template_entry_id, asked.at(-1)[1].template_game_id], ['e', 'g'])
 })

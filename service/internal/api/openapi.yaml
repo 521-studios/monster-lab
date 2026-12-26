@@ -513,7 +513,7 @@ components:
       additionalProperties: false
       required: [game_id, version]
       properties:
-        entry_id: { type: string, minLength: 1, maxLength: 200, description: "The entry's permanent id. The entry is looked up by it first, then by game_id, which two entries can share." }
+        entry_id: { type: string, minLength: 1, maxLength: 200, description: "The entry's permanent id. The entry is looked up by it first, and by game_id, which two entries can share, if it isn't found." }
         game_id: { type: string, minLength: 1, maxLength: 200 }
         version: { type: string, minLength: 1, maxLength: 200, examples: ["1.4"] }
     NewCreature:

@@ -76,7 +76,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   useEffect(() => {
     let alive = true
     setGot(null)
-    pfsrd2.item(idOf(donor), donor.version).then(
+    pfsrd2.item(donor).then(
       (entry) => {
         if (!alive) return
         setGot({ entry })

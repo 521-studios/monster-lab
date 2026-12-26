@@ -37,7 +37,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
   useEffect(() => {
     if (!from) return
     let alive = true
-    pfsrd2.entry(idOf(from), from.version).then((b) => alive && setBase(b), () => {}) // the line does without its name
+    pfsrd2.entry(from).then((b) => alive && setBase(b), () => {}) // the line does without its name
     return () => {
       alive = false
     }

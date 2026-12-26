@@ -4,7 +4,6 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { booksIn, broughtBy, licencesIn } from '../licence.js'
 import { stepLabel } from '../replay.js'
 import { EDITIONS } from '../roadmaps.js'
-import { idOf } from '../ids.js'
 import NameField from './NameField.jsx'
 
 const maxAuthor = 100
@@ -27,7 +26,7 @@ export default function Sharing({ creature, edition, onFix, onShare, onStop, onO
     if (!mixed) return
     let alive = true
     for (const ref of steps.map(broughtBy).filter(Boolean)) {
-      pfsrd2.item(idOf(ref), ref.version).then((e) => alive && setEditions((was) => ({ ...was, [ref.game_id]: e.edition })), () => {}) // not named, then
+      pfsrd2.item(ref).then((e) => alive && setEditions((was) => ({ ...was, [ref.game_id]: e.edition })), () => {}) // not named, then
     }
     return () => {
       alive = false
