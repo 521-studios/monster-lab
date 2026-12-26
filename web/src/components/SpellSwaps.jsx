@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { nth, rankName, rankOfSpell, spellsByRank, spellsFor } from '../choices.js'
+import { idOf, sameEntry } from '../ids.js'
 
 // Swaps a creature's spells for ones with a trait, at the same rank. creature is as it was
-// before the template. value: [{ from, replacement_game_id }]; onSave takes a change to it.
+// before the template. value: [{ from, replacement_entry_id, replacement_game_id }]; onSave takes a change to it.
 // Choosing the new spell saves. The menus stay, so choosing again changes that swap: in some
 // browsers the arrow keys choose each option they pass, so it saves where they stop.
 export default function SpellSwaps({ creature, trait, edition, value, onSave }) {
@@ -32,26 +33,29 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
   const from = rankAt(chosen) === undefined ? '' : chosen // an earlier change can take the spell away
   const rank = rankAt(from)
   const all = Object.values(found || {}).flat()
-  const nameOf = (gameId) => all.find((s) => s.game_id === gameId)?.name.toLowerCase() || (found ? 'another spell' : '…')
+  const spellOf = (w) => all.find((s) => sameEntry(s, { entry_id: w.replacement_entry_id, game_id: w.replacement_game_id }))
+  const nameOf = (w) => spellOf(w)?.name.toLowerCase() || (found ? 'another spell' : '…')
   const left = ranks
     .map((r) => ({ ...r, spells: r.spells.filter((s) => s.name === from || !value.some((w) => w.from === s.name)) }))
     .filter((r) => r.spells.length)
   const fits = rank === undefined ? [] : Object.entries(found || {}).map(([e, spells]) => [e, spellsFor(rank, spells)]).filter(([, spells]) => spells.length)
-  const saved = value.find((w) => w.from === from)?.replacement_game_id || ''
+  const swap = value.find((w) => w.from === from)
+  const saved = swap ? idOf(spellOf(swap) || { entry_id: swap.replacement_entry_id, game_id: swap.replacement_game_id }) : ''
   const to = pick?.from === from ? pick.to : saved
   // The rules API makes swaps in turn, by name, so A to B and then B to C would change both.
   const has = (s) => rankAt(s.name) !== undefined
-  const choose = (gameId) => {
+  const choose = (to) => {
     clearTimeout(pick?.timer)
-    if (gameId === saved && !pick?.saving) return setPick(null) // back where it was
-    const next = { from, to: gameId }
+    if (to === saved && !pick?.saving) return setPick(null) // back where it was
+    const next = { from, to }
     next.save = async () => {
       clearTimeout(next.timer)
       if (next.saving) return
       next.saving = true
       try {
         await onSave((now) => {
-          const swap = gameId ? [{ from, replacement_game_id: gameId }] : []
+          const { entry_id, game_id } = all.find((s) => idOf(s) === to) || {}
+          const swap = game_id ? [{ from, ...(entry_id ? { replacement_entry_id: entry_id } : {}), replacement_game_id: game_id }] : []
           const i = now.findIndex((w) => w.from === from)
           return i < 0 ? [...now, ...swap] : now.toSpliced(i, 1, ...swap)
         })
@@ -69,7 +73,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
   }
   // A swap keeps the rank, so the new spell has it too when the old one is gone.
   const rankOf = (w) => {
-    const at = rankAt(w.from) ?? rankOfSpell(all.find((s) => s.game_id === w.replacement_game_id))
+    const at = rankAt(w.from) ?? rankOfSpell(spellOf(w))
     return at === undefined ? '' : `${at ? nth(at) : 'Cantrip'}: `
   }
 
@@ -80,7 +84,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
         <ul>
           {value.map((w) => (
             <li key={w.from} className={rankAt(w.from) === undefined ? 'stale' : undefined}>
-              <span>{rankOf(w)}{w.from} → {nameOf(w.replacement_game_id)}{rankAt(w.from) === undefined ? <b> (it no longer has {w.from}, so undo this)</b> : null}</span>
+              <span>{rankOf(w)}{w.from} → {nameOf(w)}{rankAt(w.from) === undefined ? <b> (it no longer has {w.from}, so undo this)</b> : null}</span>
               <button type="button" aria-label={`Undo the swap of ${w.from}`} onClick={() => undo(w.from)}>Undo</button>
             </li>
           ))}
@@ -109,7 +113,7 @@ export default function SpellSwaps({ creature, trait, edition, value, onSave }) 
             {fits.map(([e, spells]) => (
               <optgroup key={e} label={`${rankName(rank)}, ${e}`}>
                 {spells.map((s) => (
-                  <option key={s.game_id} value={s.game_id} disabled={has(s)}>{label(s, spells)}{has(s) ? ' (it has this)' : ''}</option>
+                  <option key={idOf(s)} value={idOf(s)} disabled={has(s)}>{label(s, spells)}{has(s) ? ' (it has this)' : ''}</option>
                 ))}
               </optgroup>
             ))}

@@ -3,6 +3,7 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { ROAD_MAPS } from '../roadmaps.js'
+import { idOf } from '../ids.js'
 
 const minus = (n) => String(n).replace('-', '−')
 
@@ -14,10 +15,10 @@ function Rows({ rows, busy, onPick }) {
   return (
     <ul className="cards">
       {rows.map((r) => (
-        <li key={r.game_id}>
+        <li key={idOf(r)}>
           <button type="button" disabled={Boolean(busy)} onClick={() => onPick(r)}>
             <b>{r.name}</b>
-            <span className="level">{busy === r.game_id ? 'Copying…' : `Creature ${minus(r.level ?? '?')}`}</span>
+            <span className="level">{busy === idOf(r) ? 'Copying…' : `Creature ${minus(r.level ?? '?')}`}</span>
             <small>
               {r.source}
               {r.edition === 'legacy' ? ', Legacy' : ''}
@@ -104,7 +105,7 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
       setBusy(null)
     }
   }
-  const pick = (r) => make(r.game_id, () => onCreate(r), `Couldn't copy ${r.name}`)
+  const pick = (r) => make(idOf(r), () => onCreate(r), `Couldn't copy ${r.name}`)
 
   return (
     <section className="start">

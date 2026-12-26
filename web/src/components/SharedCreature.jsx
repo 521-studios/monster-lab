@@ -4,6 +4,7 @@ import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { focusTitle } from '../focus.js'
+import { idOf } from '../ids.js'
 import Guard from './Guard.jsx'
 
 const maxReason = 500
@@ -36,11 +37,11 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
   useEffect(() => {
     if (!from) return
     let alive = true
-    pfsrd2.entry(from.game_id, from.version).then((b) => alive && setBase(b), () => {}) // the line does without its name
+    pfsrd2.entry(idOf(from), from.version).then((b) => alive && setBase(b), () => {}) // the line does without its name
     return () => {
       alive = false
     }
-  }, [from?.game_id, from?.version])
+  }, [from && idOf(from), from?.version])
   const book = base?.sources?.[0]
 
   const more = <button type="button" onClick={onMore}>More creatures</button>

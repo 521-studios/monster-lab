@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { NEW_STRIKE, bestBonus, draftKey, fieldsFrom, previewStrike, readStrike, strikeFields, strikeStep, weaponStep } from '../strikes.js'
+import { idOf } from '../ids.js'
 import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './form.jsx'
 
 // Finds a published weapon, each with the Strike this creature would have with it. replaces
@@ -18,7 +19,7 @@ export function WeaponSearch({ creature, edition, toSharing, settled, replaces, 
       {text && (from === edition || !toSharing) ? (
         <ul>
           {rows.map((w) => (
-            <li key={w.game_id}>
+            <li key={idOf(w)}>
               <button type="button" disabled={!settled || (w.refused && !onRefused)} onClick={() => (w.refused ? onRefused(w, w.refused[1]) : onAdd(weaponStep(w, replaces)))}>
                 <b>{w.name}</b> <OtherEdition own={edition} value={from} />
                 {w.refused ? <small className="about mute">{w.refused[0]}</small> : w.lines.map((line) => <small className="about" key={line}>{line}</small>)}

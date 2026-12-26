@@ -1,6 +1,7 @@
 // Armor and shields on a creature: what wearing one would change, as the engine works it
 // out, and the steps that put one on, swap it or take it off.
 import { apply } from './engine.js'
+import { refOf } from './ids.js'
 import { part } from './items.js'
 import { shown, valueAt } from './numbers.js'
 
@@ -42,7 +43,6 @@ export function lineOf(creature, { attack } = {}) {
   return (weapon && valueAt(creature, GEAR)?.find((e) => { const at = strikeWith(creature, e); return at && lower(valueAt(creature, at).attack.weapon) === weapon })) || null
 }
 
-const ref = ({ game_id, version, name }) => ({ game_id, version, name })
 // The other suits of armor among all, by lab id, as f makes them: { worn }, or {} if there's one suit. AC counts
 // only one, so the engine asks for the rest when one goes. all is what wornBy finds, each with its row.
 function others(all, { entry }, f) {
@@ -53,9 +53,9 @@ function others(all, { entry }, f) {
 // { entry, row }.
 export const gearStep = (row, old, all = []) => ({
   kind: 'equip',
-  params: { ...ref(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: ref(old.row), was: old.entry.name, ...(kindOf(row.item) === 'armor' ? others(all, old, ref) : {}) } : {}) },
+  params: { ...refOf(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: refOf(old.row), was: old.entry.name, ...(kindOf(row.item) === 'armor' ? others(all, old, refOf) : {}) } : {}) },
 })
-export const takeOff = ({ entry, row }, all = []) => ({ target: `${GEAR}/@${entry.lab_id}`, ...ref(row), name: entry.name, ...(kindOf(row.item) === 'armor' ? others(all, { entry }, ref) : {}) })
+export const takeOff = ({ entry, row }, all = []) => ({ target: `${GEAR}/@${entry.lab_id}`, ...refOf(row), name: entry.name, ...(kindOf(row.item) === 'armor' ? others(all, { entry }, refOf) : {}) })
 export const plainItem = (name) => ({ kind: 'add', params: { section: GEAR, item: part('item', { name }) } })
 export const gearLabel = ({ name, was }) => (was ? `Swapped ${was} for ${lower(name)}` : `Added ${lower(name)}`)
 

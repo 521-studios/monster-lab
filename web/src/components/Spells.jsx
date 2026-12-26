@@ -6,6 +6,7 @@ import { nth } from '../choices.js'
 import { EDITIONS } from '../roadmaps.js'
 import { parse } from '../numbers.js'
 import { KINDS, TRADITIONS, addEntry, addSpell, changeFocus, changeOften, changeSlots, entryAt, fixedRank, kindOf, oftenChoices, oftenName, oftenOf, ranksWith, slotsOf, spellAt, spellNote, startNumbers } from '../spells.js'
+import { idOf } from '../ids.js'
 import { Editions, Field, OtherEdition, Send, form, tidy, useBoth } from './form.jsx'
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
@@ -83,7 +84,7 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
   const row = (s, badge) => {
     const has = ranksWith(entry, s.name)
     return (
-      <li key={s.game_id}>
+      <li key={idOf(s)}>
         <button type="button" disabled={!settled} onClick={() => pick(s)}>
           <b>{s.name}</b> {badge}
           <small className="about mute">{spellNote(s, entry)}{has ? ` · it has this at ${has}` : ''}</small>

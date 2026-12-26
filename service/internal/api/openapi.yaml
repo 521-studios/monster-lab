@@ -194,7 +194,7 @@ paths:
         A ContentRef. Its `modifications` are the steps that were applied, so steps
         that are off, waiting or failed aren't in it. If you renamed the creature, the
         last one sets the name. With nothing to modify, it's just the published
-        creature: `game_id` and `version`. One built from scratch is only `json`, with its
+        creature: `entry_id` (if the base has it), `game_id` and `version`. One built from scratch is only `json`, with its
         id here as `lab`.
       x-scopes: [ml.read]
       parameters:
@@ -513,6 +513,7 @@ components:
       additionalProperties: false
       required: [game_id, version]
       properties:
+        entry_id: { type: string, minLength: 1, maxLength: 200, description: "The entry's permanent id. The entry is looked up by it first, then by game_id, which two entries can share." }
         game_id: { type: string, minLength: 1, maxLength: 200 }
         version: { type: string, minLength: 1, maxLength: 200, examples: ["1.4"] }
     NewCreature:
@@ -628,6 +629,7 @@ components:
           type: [object, "null"]
           description: "The ContentRef to keep, without its `json`: unless it has a `game_id`, put the `json` above in it. Null if there is no finished block."
           properties:
+            entry_id: { type: string }
             game_id: { type: string }
             version: { type: string }
             base: { $ref: "#/components/schemas/Base" }
@@ -638,6 +640,7 @@ components:
           description: A published creature
           required: [game_id, version]
           properties:
+            entry_id: { type: string }
             game_id: { type: string }
             version: { type: string }
         - type: object
@@ -691,7 +694,8 @@ components:
       enum: [template, bonus, set, add, equip, unequip, remove, training, level, roadmap]
     StepParams:
       description: |
-        What each kind needs. Other keys are kept. Nested at most 100 deep.
+        What each kind needs. Other keys are kept. Nested at most 100 deep. Beside each
+        `game_id` an `entry_id` can go, the entry's permanent id, which is looked up first.
         - `template`: `game_id`, `version` (the template's pfsrd2 schema version) and `name` (strings); `selections` (optional array: the choices made inside the template, as pfsrd2's `/templates/apply` takes them)
         - `bonus`: `target` (string), `amount` (number), `on` (`value`, or `roll` for a note beside the number that leaves it as it is); `note` (optional)
         - `set`: `target` (string), `value` (anything; a number if the target is one). `/edition`, `/license` and `/sources` can't be changed.

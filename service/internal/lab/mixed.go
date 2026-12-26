@@ -34,7 +34,7 @@ func (s Step) brings() string {
 	case s.Kind != "template" && s.Kind != "equip":
 		return ""
 	}
-	return from.GameID + "@" + from.Version
+	return from.GameID + "@" + from.Version // entries that share a game_id share a book, and so a licence
 }
 
 // Brought lists the published content of the steps that results say were applied.

@@ -13,6 +13,7 @@ import Reports from './components/Reports.jsx'
 import SharedCreature from './components/SharedCreature.jsx'
 import Start, { Community } from './components/Start.jsx'
 import { newName } from './roadmaps.js'
+import { refOf } from './ids.js'
 
 setTokenProvider(getAccessToken)
 
@@ -125,7 +126,7 @@ export default function App() {
   // The list is newest first, and a changed creature is the newest.
   const changed = (c) => setCreatures((l) => [c, ...(l || []).filter((x) => x.id !== c.id)])
   const create = async (r) => {
-    const c = await lab.create({ name: `Altered ${r.name}`, base: { game_id: r.game_id, version: r.current_schema_version } })
+    const c = await lab.create({ name: `Altered ${r.name}`, base: refOf({ entry_id: r.entry_id, game_id: r.game_id, version: r.current_schema_version }) })
     changed(c)
     open(c.id)
   }

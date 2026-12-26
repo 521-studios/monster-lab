@@ -6,6 +6,7 @@ package lab
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,9 +21,13 @@ import (
 
 // Base is a pristine catalog ref, pinned to a schema version (content-ref.md).
 type Base struct {
+	EntryID string `json:"entry_id,omitempty"` // refs kept before there were any have none
 	GameID  string `json:"game_id"`
 	Version string `json:"version"`
 }
+
+// Key is what to look the entry up by. Two entries can share a game_id.
+func (b Base) Key() string { return cmp.Or(b.EntryID, b.GameID) }
 
 type Creature struct {
 	ID      string    `json:"id"`
@@ -90,8 +95,8 @@ func invalid(format string, a ...any) error { return InvalidError(fmt.Sprintf(fo
 
 func New(owner, name string, base *Base) (Creature, error) {
 	c := Creature{ID: ulid.New(), Owner: owner, Base: base, Steps: []Step{}}
-	if base != nil && (!shortText(base.GameID) || !shortText(base.Version)) {
-		return c, invalid("base needs a game_id and a version")
+	if base != nil && (!shortText(base.GameID) || !shortText(base.Version) || base.EntryID != "" && !shortText(base.EntryID)) {
+		return c, invalid("base needs a game_id and a version, and entry_id (if sent) of at most %d characters", maxText)
 	}
 	return c, c.Rename(name)
 }
@@ -340,8 +345,8 @@ func (s *Step) validate() error {
 	ok, need := false, ""
 	switch s.Kind {
 	case "template":
-		ok = filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
-		need = "game_id, version, name, and selections (if sent) as an array"
+		ok = entry(p) && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
+		need = "game_id, version, name, selections (if sent) as an array" + entryNeed
 	case "bonus":
 		ok = filled[string](p, "target") && is[float64](p, "amount") && filled(p, "on", "value", "roll") && (p["note"] == nil || is[string](p, "note"))
 		need = "target, amount (a number), on (value or roll), and note (if sent) as text"
@@ -350,12 +355,12 @@ func (s *Step) validate() error {
 	case "add":
 		ok = filled[string](p, "section") && is[map[string]json.RawMessage](p, "item") &&
 			(p["from"] == nil || entry(p.in("from")))
-		need = "section, item (an object), and from (if sent) as an object with game_id, version and name"
+		need = "section, item (an object), and from (if sent) as an object with game_id, version and name" + entryNeed
 	case "equip":
 		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced"))) && worn(p)
-		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed
+		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed + entryNeed
 	case "unequip":
-		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil && worn(p), "target, game_id, version and name (and no replaced)"+wornNeed
+		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil && worn(p), "target, game_id, version and name (and no replaced)"+wornNeed+entryNeed
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
@@ -389,9 +394,11 @@ func (p params) in(key string) (v params) {
 	return v
 }
 
+const entryNeed = ", and entry_id (if sent) beside each game_id as text"
+
 // entry reports whether p names a published entry.
 func entry(p params) bool {
-	return filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name")
+	return filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["entry_id"] == nil || filled[string](p, "entry_id"))
 }
 
 const (
