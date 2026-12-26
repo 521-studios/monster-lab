@@ -19,6 +19,7 @@ A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or bui
     --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE
   ```
   It runs parts of [521-engine](https://github.com/521-studios/521-engine), a private repo, from a checked-in copy, and the web app runs the same code from `web/src/engine.js`: `scripts/bundle-engine.sh` updates both from a checkout next to this one. If a replay comes out differently with it, raise `version` in `internal/replay/replay.go`.
+  `cmd/backfill` is a one-off: `entry_id` beside the `game_id`s in saved creatures (quck.6.4). It only reads unless it's given `-write`; its first comment says what must be true before that.
 - `web/`: the web app (Vite, React). `cd web && npm ci && npm run dev` serves it on localhost:5175 against staging: staging sign-in, staging data. `npm test` runs its tests. Set `VITE_API_PROXY` to send `/api` somewhere else.
 - `package.json`: what other 521 apps install, pinned by commit like pfsrd2-display. Installing it builds `dist/` (`web/build-package.mjs`). `web/` is still its own project.
   - `@521studios/monster-lab`: the editor, `<Lab value onChange onClose>…</Lab>`. What the app gets is in `web/src/host.js`. Its children go between the editor's bar and the stat block, and get the editor's styles for plain elements. It uses the app's own React and pfsrd2-display, and calls `/api/ml/replay` and `/api/pfsrd2/*` on the app's own address.
