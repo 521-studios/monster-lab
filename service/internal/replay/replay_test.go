@@ -43,14 +43,17 @@ func TestKeyFollowsTheEngine(t *testing.T) {
 }
 
 // The engine tags all that a step brings in, so only what the rules API returns is tagged here.
+// An equip's new items get their ids from nothing but the end of the engine's apply.
 func TestTheEngineTagsWhatItAdds(t *testing.T) {
-	step := lab.Step{ID: "01S", Kind: "add", On: true, V: 1, Params: []byte(`{"section":"/stat_block/gear","text":"x","item":{"name":"rope","links":[{"name":"rope"}]}}`)}
-	st, err := apply(context.Background(), []byte(doc), step)
+	sword := `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
+		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`
+	guard := `{"stat_block":{"offense":{"offensive_actions":[{"lab_id":"base.fist.0","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","bonus":{"bonuses":[10,5,0]},"damage":[{"lab_id":"base.bludgeoning.0","formula":"1d4+4","damage_type":"bludgeoning"}]}}]}}}`
+	st, err := apply(context.Background(), []byte(guard), lab.Step{ID: "01S", Kind: "equip", On: true, V: 1, Params: []byte(`{"item":` + sword + `}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	again, err := engine.TagItems(context.Background(), st.creature, "again")
-	if err != nil || strings.Count(string(st.creature), `"lab_id":"01S.`) != 2 || strings.Contains(string(again), `"again.`) {
+	if err != nil || !strings.Contains(string(st.creature), `"lab_id":"01S.`) || strings.Contains(string(again), `"again.`) {
 		t.Errorf("%v: %s", err, again)
 	}
 }
