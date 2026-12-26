@@ -118,7 +118,7 @@ resource "aws_lambda_function" "api" {
   handler          = "bootstrap"
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
-  memory_size      = 512
+  memory_size      = 1769 # for the CPU, one whole vCPU: a replay is all JavaScript, and uses under 100 MB
   timeout          = 30
 
   environment {

@@ -142,7 +142,12 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				if err != nil {
 					return state{}, err
 				}
-				return credited(ctx, state{after, patches}, credits, s.ID)
+				st, err := credited(ctx, state{after, patches}, credits)
+				if err != nil {
+					return state{}, err
+				}
+				st.creature, err = engine.TagItems(ctx, st.creature, s.ID)
+				return st, ours(ctx, err)
 			})
 			var no Refused
 			switch {
@@ -257,7 +262,7 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	if err != nil {
 		return state{}, err
 	}
-	return credited(ctx, st, credits, s.ID)
+	return credited(ctx, st, credits)
 }
 
 // add applies a step that adds an item written by hand. If it was filled in from a published
@@ -278,16 +283,14 @@ func (r *Replayer) add(ctx context.Context, doc json.RawMessage, s lab.Step) (st
 	if err != nil {
 		return state{}, err
 	}
-	return credited(ctx, st, credits, s.ID)
+	return credited(ctx, st, credits)
 }
 
-// credited is st with the licence of what the step id brought in.
-func credited(ctx context.Context, st state, credits json.RawMessage, id string) (state, error) {
+// credited is st with the licence of what a step brought in. The licence's own parts have
+// no lab_id after it: no step targets them.
+func credited(ctx context.Context, st state, credits json.RawMessage) (state, error) {
 	doc, err := credit(st.creature, credits)
-	if err != nil {
-		return state{}, ours(ctx, err)
-	}
-	st.creature, err = engine.TagItems(ctx, doc, id)
+	st.creature = doc
 	return st, ours(ctx, err)
 }
 

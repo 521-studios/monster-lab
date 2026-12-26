@@ -3,6 +3,7 @@ package replay
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,5 +39,18 @@ func TestKeyFollowsTheEngine(t *testing.T) {
 	engine.Sum = "another engine"
 	if Key(c) == was {
 		t.Error("a result from another engine.js would still count as current")
+	}
+}
+
+// The engine tags all that a step brings in, so only what the rules API returns is tagged here.
+func TestTheEngineTagsWhatItAdds(t *testing.T) {
+	step := lab.Step{ID: "01S", Kind: "add", On: true, V: 1, Params: []byte(`{"section":"/stat_block/gear","text":"x","item":{"name":"rope","links":[{"name":"rope"}]}}`)}
+	st, err := apply(context.Background(), []byte(doc), step)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := engine.TagItems(context.Background(), st.creature, "again")
+	if err != nil || strings.Count(string(st.creature), `"lab_id":"01S.`) != 2 || strings.Contains(string(again), `"again.`) {
+		t.Errorf("%v: %s", err, again)
 	}
 }
