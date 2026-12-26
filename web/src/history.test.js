@@ -450,3 +450,14 @@ test('a swap is all or none, wherever a call fails or only its reply is lost', a
     }
   }
 })
+
+test('a change that says what it is doing says it while it runs, and again on a redo', async () => {
+  const said = []
+  const h = createHistory({ onCreature: () => {}, onError: () => {}, onChange: () => said.push(h.doing()) })
+  const c = { steps: [] }
+  await h.run({ says: 'Borrowing…', do: async () => c, undo: async () => c })
+  await h.undo()
+  await h.redo()
+  await h.run({ says: 'Failing…', do: async () => { throw new Error('no') }, undo: async () => c })
+  assert.deepEqual(said, ['Borrowing…', undefined, undefined, 'Borrowing…', undefined, 'Failing…', undefined])
+})

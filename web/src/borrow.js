@@ -176,6 +176,22 @@ export function strikeWithLine(item, { of, line }) {
   return { ...item, attack: { ...item.attack, traits: item.attack.traits.filter((t) => lower(t.name) !== 'magical') } }
 }
 
+// Whether a line of the donor's items names the Strike's weapon, linked or not ("cold iron silver flame whip"). A
+// giant's rocks, in a sack, are its own.
+const bare = (s) => ` ${lower(s).replace(/[^a-z]+/g, ' ').trim()} `
+const named = (entry, { attack }) => Boolean(attack?.weapon) && (entry.stat_block.gear || []).some(({ name }) => {
+  const line = bare(name)
+  return !/ (sack|pouch|satchel) with /.test(line) && [line, line.replace(/s(?= )/g, '')].some((l) => l.includes(bare(attack.weapon)))
+})
+
+// The picks for what makes the donor what it is: every part but its weapons, spells and walking Speed. The
+// creature stays what it was in all it does, so its own Strikes and abilities of the same name stay too.
+export function whole(creature, entry) {
+  const does = ({ what, inner, item, has }) => what === 'spells' || (what === 'Speed' && keyOf(what, inner) === 'walk') || (what === 'Strike' && (lineOf(entry, item) || named(entry, item))) || (['Strike', 'ability'].includes(what) && has)
+  const parts = partsOf(entry, creature).flatMap((g) => g.parts)
+  return wantedOf(creature, entry, parts.flatMap((p, n) => (does(p) ? [] : [{ n }]))).map(({ n }) => ({ n }))
+}
+
 // The creature's traits that a borrowed one can take the place of. Nothing in the data says which are
 // ancestries, so that an elf isn't human any more is for the GM to say.
 export const swappable = (creature) => list(creature, TRAITS).filter((t) => t.lab_id && !slotOf(t) && !t.classes?.includes('alignment'))

@@ -67,9 +67,10 @@ function Detail({ step: s, row, lastRow, edition, onEdit }) {
 }
 
 // The change stack, newest first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
+// doing: a sentence on a change that's being saved, if that can take long.
 // lastRow(step) is its row from the last replay that finished, so the choices its
 // template asks for stay put while a new one runs.
-export default function Changes({ steps, rows, origin, after, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
+export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, onSelect, onToggle, onEdit, onMove, onRemove }) {
   const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = changes.length - road
@@ -81,9 +82,10 @@ export default function Changes({ steps, rows, origin, after, selected, edition,
         {count} {count === 1 ? 'change' : 'changes'}
         {off ? `, ${off} off` : ''}
       </h2>
-      <p className="mute">
+      <div role="status">{doing ? <p className="doing">{doing}</p> : null}</div>
+      {doing && !count ? null : <p className="mute">
         {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' : 'None yet. Choose anything on the stat block, add a skill or a template, or borrow from a creature.'}
-      </p>
+      </p>}
       <ol reversed>
         {changes
           .map((group, n) => {
