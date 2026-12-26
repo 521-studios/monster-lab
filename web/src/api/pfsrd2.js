@@ -84,7 +84,7 @@ export const pfsrd2 = {
 
   // A published item's entry, kept: the creature is worked out again at every change.
   item(ref) {
-    const key = `${idOf(ref)}@${ref.version}`
+    const key = `${ref.entry_id}@${ref.game_id}@${ref.version}` // either id can have found it
     if (!items.has(key)) items.set(key, this.entry(refOf(ref)).catch((e) => { items.delete(key); throw e }))
     return items.get(key)
   },

@@ -833,6 +833,10 @@ func TestEntryIDs(t *testing.T) {
 	if got := c.do("POST", "", `{"base":{"entry_id":"gone","game_id":"suits","version":"1.0"}}`, 201); got.Error != "" || got.Level == nil {
 		t.Errorf("by game_id: %+v", got)
 	}
+	// What a game_id found isn't kept as the entry id's.
+	if got := c.do("POST", "", `{"base":{"entry_id":"gone","game_id":"fencer","version":"1.0"}}`, 201); !strings.Contains(string(c.as("ann", "GET", "/"+got.ID, "", 200)), `"fist"`) {
+		t.Errorf("another game_id: %+v", got)
+	}
 	for _, bad := range []string{`3`, `"` + strings.Repeat("x", 201) + `"`} {
 		c.do("POST", "", `{"base":{"entry_id":`+bad+`,"game_id":"g1","version":"1.4"}}`, 400)
 	}

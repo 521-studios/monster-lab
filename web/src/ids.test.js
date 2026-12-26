@@ -62,6 +62,9 @@ test('an entry not found by its entry id is looked up by its game_id', async (t)
   const asked = rules(t, { '/entries/g1/': { name: 'Found' } })
   assert.equal((await pfsrd2.entry({ entry_id: 'e1', game_id: 'g1', version: '1.4' })).name, 'Found')
   assert.deepEqual(asked, ['/entries/e1/full?version=1.4', '/entries/g1/full?version=1.4'])
+  assert.equal((await pfsrd2.item({ entry_id: 'e1', game_id: 'g1', version: '1.4' })).name, 'Found')
+  await assert.rejects(pfsrd2.item({ entry_id: 'e1', game_id: 'g9', version: '1.4' }), { status: 404 }) // not kept as e1's
+  asked.length = 2
   await assert.rejects(pfsrd2.entry({ game_id: 'g9', version: '1.4' }), { status: 404 })
   assert.equal(asked.length, 3)
 })
