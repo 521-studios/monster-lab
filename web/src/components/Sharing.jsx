@@ -21,12 +21,12 @@ export default function Sharing({ creature, edition, onFix, onShare, onStop, onO
   const credit = useRef(null)
   const { on, hidden } = creature.share || {}
   const { mixed, steps = [] } = creature
-  const [editions, setEditions] = useState({}) // of the published content on it, by game_id
+  const [editions, setEditions] = useState({}) // of the published content on it, by game_id: entries that share one share a book
   useEffect(() => {
     if (!mixed) return
     let alive = true
-    for (const { game_id, version } of steps.map(broughtBy).filter(Boolean)) {
-      pfsrd2.item(game_id, version).then((e) => alive && setEditions((was) => ({ ...was, [game_id]: e.edition })), () => {}) // not named, then
+    for (const ref of steps.map(broughtBy).filter(Boolean)) {
+      pfsrd2.item(ref).then((e) => alive && setEditions((was) => ({ ...was, [ref.game_id]: e.edition })), () => {}) // not named, then
     }
     return () => {
       alive = false

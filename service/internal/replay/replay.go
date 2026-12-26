@@ -43,7 +43,7 @@ type state struct{ creature, patches json.RawMessage }
 
 type Replayer struct {
 	rules *Rules
-	// cache holds states by the hash of everything that led to them. Whoever has
+	// cache holds states by the hash of everything that led to them: both ids of an entry, as either can have found it. Whoever has
 	// received the map owns it.
 	cache chan map[string]state
 }
@@ -90,7 +90,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	var doc json.RawMessage
 	key := ""
 	if c.Base != nil {
-		key = hash("base", c.Base.GameID, c.Base.Version)
+		key = hash("base", c.Base.EntryID, c.Base.GameID, c.Base.Version)
 		s, err := r.cached(key, func() (state, error) {
 			d, err := r.rules.Creature(ctx, *c.Base)
 			if err != nil {
@@ -221,7 +221,7 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 		return state{}, err
 	}
 	entry := func(b lab.Base) (json.RawMessage, error) {
-		st, err := r.cached(hash("item", b.GameID, b.Version), func() (state, error) {
+		st, err := r.cached(hash("item", b.EntryID, b.GameID, b.Version), func() (state, error) {
 			d, err := r.rules.entry(ctx, b)
 			return state{creature: d}, err
 		})
@@ -300,7 +300,7 @@ func (r *Replayer) credits(ctx context.Context, params json.RawMessage) (json.Ra
 	if err := json.Unmarshal(params, &t); err != nil {
 		return nil, err
 	}
-	s, err := r.cached(hash("credits", t.GameID, t.Version), func() (state, error) {
+	s, err := r.cached(hash("credits", t.EntryID, t.GameID, t.Version), func() (state, error) {
 		l, err := r.rules.Licence(ctx, t)
 		return state{creature: l}, err
 	})

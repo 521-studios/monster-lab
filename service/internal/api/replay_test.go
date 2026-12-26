@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,11 +75,14 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			} `json:"stat_block"`
 		} `json:"creature"`
 		Template   string          `json:"template_game_id"`
+		Entry      string          `json:"template_entry_id"`
 		Version    string          `json:"template_version"`
 		Selections json.RawMessage `json:"selections"`
 	}
 	body, _ := io.ReadAll(r.Body)
-	if json.Unmarshal(body, &in) != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
+	err := json.Unmarshal(body, &in)
+	in.Template = cmp.Or(in.Entry, in.Template)
+	if err != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
 		writeJSON(w, 400, map[string]string{"error": "bad selection"})
 		return
 	}
@@ -788,6 +792,54 @@ func credits(l map[string]any) string {
 		out += "[" + strings.Join(names, ", ") + "]"
 	}
 	return out
+}
+
+// Each game_id here is one the rules service refuses, so only the entry ids can have been used.
+func TestEntryIDs(t *testing.T) {
+	c := newClient(t)
+	ref := func(entry string) string {
+		return `"entry_id":"` + entry + `","game_id":"gone","version":"1.0","name":"W"`
+	}
+	base := `{"entry_id":"suits","game_id":"gone","version":"1.0"}`
+	p := "/" + c.do("POST", "", `{"name":"Suits","base":`+base+`}`, 201).ID
+	if raw := string(c.as("ann", "GET", p+"/ref", "", 200)); raw != base+"\n" {
+		t.Errorf("unchanged: %s", raw)
+	}
+	c.do("POST", p+"/steps", `{"kind":"add","params":{"section":"/stat_block/gear","item":{"name":"rope"},"from":{`+ref("sword")+`}}}`, 201)
+	c.do("POST", p+"/steps", `{"kind":"equip","params":{`+ref("chain")+`,"replaces":"base.leather-armor.0","replaced":{`+ref("leather")+`},"worn":{"base.chain-mail.0":{`+ref("chain")+`}}}}`, 201)
+	got := c.do("POST", p+"/steps", `{"kind":"template","params":{"entry_id":"a","game_id":"no","version":"1.0","name":"T"}}`, 201)
+	for i, r := range got.Results {
+		if r.Status != lab.Applied {
+			t.Errorf("step %d: %+v", i, r)
+		}
+	}
+	kept := string(c.as("ann", "GET", p+"/ref", "", 200))
+	if !strings.Contains(kept, `"base":`+base) || strings.Count(kept, `"entry_id"`) != 6 {
+		t.Errorf("ref: %s", kept)
+	}
+
+	step := func(kind, params string) string { return `{"kind":"` + kind + `","params":{` + params + `}}` }
+	for _, bad := range []string{`3`, `""`, `null`} {
+		no := `"entry_id":` + bad + `,"game_id":"sword","version":"1.0","name":"W"`
+		for _, s := range []string{
+			step("template", no), step("equip", no), step("unequip", no+`,"target":"/x"`),
+			step("add", `"section":"/stat_block/gear","item":{},"from":{`+no+`}`),
+			step("equip", ref("chain")+`,"replaces":"x","replaced":{`+no+`}`), step("equip", ref("chain")+`,"worn":{"x":{`+no+`}}`),
+		} {
+			c.do("POST", p+"/steps", s, 400)
+		}
+	}
+	// One the rules service doesn't have, so the game_id finds it.
+	if got := c.do("POST", "", `{"base":{"entry_id":"gone","game_id":"suits","version":"1.0"}}`, 201); got.Error != "" || got.Level == nil {
+		t.Errorf("by game_id: %+v", got)
+	}
+	// What a game_id found isn't kept as the entry id's.
+	if got := c.do("POST", "", `{"base":{"entry_id":"gone","game_id":"fencer","version":"1.0"}}`, 201); !strings.Contains(string(c.as("ann", "GET", "/"+got.ID, "", 200)), `"fist"`) {
+		t.Errorf("another game_id: %+v", got)
+	}
+	for _, bad := range []string{`3`, `"` + strings.Repeat("x", 201) + `"`} {
+		c.do("POST", "", `{"base":{"entry_id":`+bad+`,"game_id":"g1","version":"1.4"}}`, 400)
+	}
 }
 
 func TestEquip(t *testing.T) {

@@ -23,7 +23,7 @@ const weapon = (name, mode) => ({ name, 'game-obj': 'Weapons', aonid: 1, stat_bl
 const rapier = weapon('Rapier', { subtype: 'melee', damage: [{ formula: '1d6', die_size: 6, damage_type: 'piercing' }], traits: [{ name: 'Deadly', value: 'd8' }, { name: 'Finesse' }] })
 const bow = weapon('Longbow', { subtype: 'ranged', range: { range: 100 }, damage: [{ formula: '1d8', die_size: 8, damage_type: 'piercing' }], traits: [{ name: 'Uncommon' }, { name: 'Volley', value: '30 ft.' }] })
 const row = { game_id: 'r', version: '1.0', name: 'Rapier' }
-const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async (id) => ({ r: rapier, b: bow })[id])
+const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async ({ game_id }) => ({ r: rapier, b: bow })[game_id])
 const weapons = (c) => c.stat_block.offense.offensive_actions.map((a) => a.attack?.weapon || a.name)
 
 test('a weapon is shown as the Strike this creature gets from it, or why not', () => {

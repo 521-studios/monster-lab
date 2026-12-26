@@ -6,6 +6,7 @@ import { lineOf } from '../gear.js'
 import { levelOf } from '../numbers.js'
 import { strikeText } from '../strikes.js'
 import { EDITIONS } from '../roadmaps.js'
+import { idOf } from '../ids.js'
 import Popup from './Popup.jsx'
 import { Editions, Send, form, tidy, useBoth } from './form.jsx'
 
@@ -18,12 +19,12 @@ const minus = (n) => String(n).replace('-', '−')
 // it lists at first, when it was opened from that kind's place on the stat block, and at is that
 // place: its group comes first. gear: the app keeps the creature's gear, so weapons aren't borrowed.
 export default function Borrow({ creature, edition, toSharing, settled, draft, gear, kind, at, onBorrow, onClose }) {
-  const [donor, setDonor] = useState(draft.current?.donor ?? null) // { game_id, version, name, edition }
+  const [donor, setDonor] = useState(draft.current?.donor ?? null) // { entry_id, game_id, version, name, edition }
   const [part, setPart] = useState(null)
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find {...{ edition, toSharing }} onPick={setDonor} /> : (
-        <Parts key={donor.game_id} {...{ donor, creature, edition, toSharing, settled, part, draft, gear, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
+        <Parts key={idOf(donor)} {...{ donor, creature, edition, toSharing, settled, part, draft, gear, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
@@ -36,7 +37,7 @@ function Find({ edition, toSharing, onPick }) {
   const { rows, others, elsewhere, looked, error } = useBoth('creatures', text, from)
   const shut = (e) => e !== edition && toSharing // a shared creature can't take the other edition's
   const row = (r) => (
-    <li key={r.game_id}>
+    <li key={idOf(r)}>
       <button type="button" disabled={Boolean(shut(r.edition))} onClick={() => onPick(r)}>
         <b>{r.name}</b> <small>Creature {minus(r.level ?? '?')}</small>
         <small className="about mute">{r.source}</small>
@@ -75,7 +76,7 @@ function Parts({ donor, creature, edition, toSharing, settled, part, draft, gear
   useEffect(() => {
     let alive = true
     setGot(null)
-    pfsrd2.item(donor.game_id, donor.version).then(
+    pfsrd2.item(donor).then(
       (entry) => {
         if (!alive) return
         setGot({ entry })

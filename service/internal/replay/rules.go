@@ -74,7 +74,13 @@ func licenceOf(doc json.RawMessage) (json.RawMessage, error) {
 }
 
 func (r *Rules) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) {
-	res, err := r.do(ctx, http.MethodGet, "/entries/"+url.PathEscape(b.GameID)+"/full?version="+url.QueryEscape(b.Version), nil)
+	get := func(id string) (*http.Response, error) {
+		return r.do(ctx, http.MethodGet, "/entries/"+url.PathEscape(id)+"/full?version="+url.QueryEscape(b.Version), nil)
+	}
+	res, err := get(b.Key())
+	if no := (Refused{}); b.EntryID != "" && errors.As(err, &no) && no.Again { // not found
+		res, err = get(b.GameID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -93,16 +99,17 @@ func (r *Rules) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) 
 // patches that made it.
 func (r *Rules) Apply(ctx context.Context, creature, params json.RawMessage) (after, patches json.RawMessage, err error) {
 	var p struct {
-		GameID     string          `json:"game_id"`
-		Version    string          `json:"version"`
+		lab.Base
 		Selections json.RawMessage `json:"selections"`
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, nil, err
 	}
-	body, err := json.Marshal(map[string]any{
-		"creature": creature, "template_game_id": p.GameID, "template_version": p.Version, "selections": p.Selections,
-	})
+	in := map[string]any{"creature": creature, "template_game_id": p.GameID, "template_version": p.Version, "selections": p.Selections}
+	if p.EntryID != "" {
+		in["template_entry_id"] = p.EntryID // it goes first there
+	}
+	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -26,7 +26,7 @@ const items = {
   steel: { name: 'Steel Shield', aonid: 3, 'game-obj': 'Shields', stat_block: { subtype: 'shield', defense: { ac_bonus: { bonus_type: 'shield', bonus_value: 2 }, hitpoints: { hardness: 5, hp: 20, break_threshold: 10 } } } },
 }
 const row = (id) => ({ game_id: id, version: '1.0', name: items[id].name, item: items[id] })
-const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async (id) => items[id])
+const run = (...steps) => replay(raw, steps.map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map(), async ({ game_id }) => items[game_id])
 const gear = (c) => c.stat_block.gear.map((g) => g.name)
 const old = { entry: creature.stat_block.gear[1], row: row('leather') }
 
@@ -120,7 +120,7 @@ test("a Strike is a weapon's if the creature's items have it", () => {
 test('an app takes off and swaps what the record put on, naming it as the finished creature has it', async () => {
   const bare = { ...raw, stat_block: { ...raw.stat_block, gear: [{ name: 'rope' }] } }
   const steps = [{ id: 'R0', on: true, v: 1, ...gearStep(row('chain')) }]
-  const show = (worn) => replayWorn(bare, steps, wornSteps(worn), null, new Map(), async (id) => items[id])
+  const show = (worn) => replayWorn(bare, steps, wornSteps(worn), null, new Map(), async ({ game_id }) => items[game_id])
   const { creature: made } = await show([])
   const { lab_id } = tag(untagItems(made), 'base').stat_block.gear[1]
   assert.notEqual(lab_id, made.stat_block.gear[1].lab_id)
@@ -143,7 +143,7 @@ test('of two suits, taking off the one that counts leaves the other', async () =
   const step = { kind: 'unequip', params: takeOff(all[0], all) }
   assert.deepEqual(step.params.worn, { 'base.chain-mail.0': { game_id: 'chain', version: '1.0', name: 'Chain Mail' } })
   assert.deepEqual([takeOff(all[0], [all[0]]).worn, gearStep(row('steel'), undefined, all).params.worn], [undefined, undefined])
-  const { creature: after, rows } = await replay(two, [{ id: 'S0', on: true, v: 1, ...step }], null, new Map(), async (id) => items[id])
+  const { creature: after, rows } = await replay(two, [{ id: 'S0', on: true, v: 1, ...step }], null, new Map(), async ({ game_id }) => items[game_id])
   assert.ok(rows[0].after, rows[0].error?.message)
   assert.deepEqual(gear(after), ['longsword', 'rope', 'chain mail'])
   const text = previewOff(c, all[0], all)

@@ -5,6 +5,7 @@ import { GEAR, lineOf } from './gear.js'
 import { ACTIONS, strikeText } from './strikes.js'
 import { TRAITS, itemText, removeParams, slotOf, traitItem } from './items.js'
 import { LANGUAGES, SENSES, senseText } from './senses.js'
+import { refOf } from './ids.js'
 import { levelOf, shown, targetAt, valueAt } from './numbers.js'
 
 const HP = '/stat_block/defense/hitpoints/0'
@@ -114,11 +115,11 @@ export function movePart({ what, path, item, about }, from, to) {
   return { item: r.item, about: held ? held(r.item).about : what === 'ability' ? abilityText(r.item) : VALUED.includes(what) && r.moved.length ? words(what, r.item) : about, moved: [...new Set(moved)], left: [...new Set(left)], high: high ? `${high.to} damage` : null }
 }
 
-// The step that borrows part. donor is { game_id, version, name }. item is the part's entry
+// The step that borrows part. donor is { entry_id, game_id, version, name }. item is the part's entry
 // with its numbers moved. check: the ones left as printed or that came out high, in words.
 export function borrowStep(creature, donor, part, item = part.item, check = []) {
   const { what, path, has, name, inner } = part
-  const put = what === 'trait' ? traitItem({ name: item.name, game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
+  const put = what === 'trait' ? traitItem({ name: item.name, entry_id: item['entry-id'], game_id: item['game-id'], aonid: item.aonid, edition: item.edition }) : item
   const said = what === 'trait' && slotOf(item) ? `size ${name}` : ['Strike', 'spells', 'ability', 'sense', 'language'].includes(what) ? name : what === 'Speed' ? itemText(what, inner) : `${what} ${VALUED.includes(what) ? words(what, item) : name}`
   return {
     kind: 'add',
@@ -126,7 +127,7 @@ export function borrowStep(creature, donor, part, item = part.item, check = []) 
       section: targetAt(creature, path),
       item: put,
       text: `Borrowed ${said} from ${donor.name}`,
-      from: { game_id: donor.game_id, version: donor.version, name: donor.name },
+      from: refOf(donor),
       ...(has ? { replaces: has.lab_id } : {}),
       ...(check.length ? { check } : {}),
     },

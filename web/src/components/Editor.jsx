@@ -14,6 +14,7 @@ import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
+import { idOf, refOf } from '../ids.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
@@ -26,7 +27,7 @@ import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
-const templateStep = (t) => ({ kind: 'template', params: { game_id: t.game_id, version: t.current_schema_version, name: t.name } })
+const templateStep = (t) => ({ kind: 'template', params: refOf({ ...t, version: t.current_schema_version }) })
 const minus = (n) => String(n).replace('-', '−')
 
 let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+Z is for that one
@@ -128,21 +129,21 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!from) return
     let alive = true
     setBaseError(null)
-    pfsrd2.entry(from.game_id, from.version).then(
+    pfsrd2.entry(from).then(
       (b) => alive && setBase(b),
       (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
     )
     return () => {
       alive = false
     }
-  }, [from?.game_id, from?.version, tries])
+  }, [from && idOf(from), from?.version, tries])
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
   useEffect(() => {
     if (!creature || (creature.base && !base)) return
     let alive = true
-    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (id, version) => pfsrd2.item(id, version)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
+    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
     return () => {
       alive = false
     }

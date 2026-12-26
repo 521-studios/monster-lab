@@ -3,6 +3,7 @@
 import { apply } from './engine.js'
 import { parse, parseFormula, shown, valueAt } from './numbers.js'
 import { part } from './items.js'
+import { refOf } from './ids.js'
 
 export const ACTIONS = '/stat_block/offense/offensive_actions'
 const attacks = (creature) => (valueAt(creature, ACTIONS) || []).filter((a) => a.attack)
@@ -35,9 +36,9 @@ export function previewStrike(creature, item, replaces) {
 export const swappable = ({ attack }) => Number.isInteger(attack?.bonus?.bonuses?.[0]) && /^\d+d\d+([+-]\d+)?$/.test(attack.damage?.[0]?.formula ?? '')
 
 // The step that gives a creature a published weapon. row is api/pfsrd2.js's.
-export const weaponStep = ({ game_id, version, name }, replaces) => ({
+export const weaponStep = (weapon, replaces) => ({
   kind: 'equip',
-  params: { game_id, version, name, ...(replaces ? { replaces: replaces.lab_id, was: replaces.attack.weapon } : {}) },
+  params: { ...refOf(weapon), ...(replaces ? { replaces: replaces.lab_id, was: replaces.attack.weapon } : {}) },
 })
 export const weaponLabel = ({ name, was }) => (was ? `Swapped Strike ${was} → ${lower(name)}` : `Added Strike ${lower(name)}`)
 
@@ -87,7 +88,7 @@ export function strikeStep(section, f, from) {
     damage: [part('attack_damage', { formula: String(damage), ...(f.type.trim() ? { damage_type: f.type.trim() } : {}) })],
     traits: [...traits.map((t) => ({ name: t, type: 'trait' })), ...(range ? [{ name: 'Range', value: `increment ${range} feet`, type: 'trait' }] : [])],
   })
-  return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }), ...(from ? { from: { game_id: from.game_id, version: from.version, name: from.name } } : {}) } }
+  return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }), ...(from ? { from: refOf(from) } : {}) } }
 }
 const sorted = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
 const plain = (v) => JSON.stringify(v, sorted) // whatever order its keys were stored in

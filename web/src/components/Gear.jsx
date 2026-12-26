@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { gearStep, kindOf, mainOf, plainItem, previewGear, previewOff, sameItem, wornBy } from '../gear.js'
+import { idOf } from '../ids.js'
 import { Editions, OtherEdition, tidy, useSearch } from './form.jsx'
 
 // Finds the published entry of each armor and shield a creature has, for the engine to take
@@ -57,7 +58,7 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
       {text ? (
         <ul>
           {blocked ? null : rows.map((r) => (
-            <li key={r.game_id}>
+            <li key={idOf(r)}>
               <button type="button" disabled={!settled || !worn || r.stuck || Boolean(r.refused)} onClick={() => onAdd(gearStep(r, r.old, worn))}>
                 <b>{r.name}</b> <OtherEdition own={edition} value={from} />
                 {r.old && !only && !r.refused && !r.stuck ? <small> in place of {r.old.entry.name}</small> : null}

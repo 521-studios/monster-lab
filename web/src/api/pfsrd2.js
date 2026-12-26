@@ -2,15 +2,24 @@
 import { listTemplates, parseMultipartResponse } from '@521studios/pfsrd2-display'
 import { ApiError, bodyHash, buildHeaders, request } from './client.js'
 import { config } from '../config.js'
+import { idOf, refOf } from '../ids.js'
 
 const get = (path) => request('GET', `/api/pfsrd2${path}`)
 
 const items = new Map()
 
 export const pfsrd2 = {
-  // A full entry. Ids can hold a colon, which the API only matches unencoded.
-  entry: (gameId, version) =>
-    get(`/entries/${encodeURIComponent(gameId).replace(/%3A/gi, ':')}/full${version ? `?version=${encodeURIComponent(version)}` : ''}`),
+  // A full entry, of a ref or a row: { entry_id, game_id, version }. One not found by its entry id is looked up by its game_id.
+  async entry({ version, ...ids }) {
+    // Ids can hold a colon, which the API only matches unencoded.
+    const full = (id) => get(`/entries/${encodeURIComponent(id).replace(/%3A/gi, ':')}/full${version ? `?version=${encodeURIComponent(version)}` : ''}`)
+    try {
+      return await full(idOf(ids))
+    } catch (e) {
+      if (!ids.entry_id || e.status !== 404) throw e
+      return full(ids.game_id)
+    }
+  },
 
   // Every spell with a trait, in one edition: about 50 at most.
   spellsWith: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
@@ -20,9 +29,9 @@ export const pfsrd2 = {
     const results = (await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)).results || [] // null when nothing matches
     const starts = (r) => r.name.toLowerCase().startsWith(q.toLowerCase())
     const rows = [...results.filter(starts), ...results.filter((r) => !starts(r))].slice(0, 8)
-    return Promise.all(rows.map(async ({ game_id, aonid, name }) => {
-      const { text = '' } = await this.entry(game_id).catch(() => ({}))
-      return { game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
+    return Promise.all(rows.map(async ({ entry_id, game_id, aonid, name }) => {
+      const { text = '' } = await this.entry({ entry_id, game_id }).catch(() => ({}))
+      return { entry_id, game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
     }))
   },
 
@@ -32,10 +41,10 @@ export const pfsrd2 = {
     const results = (await get(`/search?${new URLSearchParams({ type: 'spells', q, edition, limit: '100' })}`)).results || []
     const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
     const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 8)
-    return Promise.all(rows.map(async ({ game_id, aonid, name, level, attrs, current_schema_version: version }) => {
-      const { spell } = await this.item(game_id, version).catch(() => ({}))
+    return Promise.all(rows.map(async ({ entry_id, game_id, aonid, name, level, attrs, current_schema_version: version }) => {
+      const { spell } = await this.item({ entry_id, game_id, version }).catch(() => ({}))
       const traditions = (spell?.spell_access || []).filter((a) => a.access_type === 'tradition').map((a) => a.name)
-      return { game_id, aonid, name, level, cantrip: attrs?.spell_type === 'cantrip' || Boolean(attrs?.traits?.includes('Cantrip')), focus: attrs?.spell_type === 'focus', traditions }
+      return { entry_id, game_id, aonid, name, level, cantrip: attrs?.spell_type === 'cantrip' || Boolean(attrs?.traits?.includes('Cantrip')), focus: attrs?.spell_type === 'focus', traditions }
     }))
   },
 
@@ -44,7 +53,7 @@ export const pfsrd2 = {
     const results = (await get(`/search?${new URLSearchParams({ type: 'weapons', q, edition, limit: '100' })}`)).results || []
     const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
     const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
-    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version).catch((e) => ({ error: e })) })))
+    const all = await Promise.all(rows.map(async ({ entry_id, game_id, name, current_schema_version: version }) => ({ entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }).catch((e) => ({ error: e })) })))
     const failed = all.filter(({ item }) => item.error)
     if (failed.length && failed.length === all.length) throw failed[0].item.error
     return all.filter(({ item }) => item.stat_block?.offense?.weapon_modes?.length).slice(0, 8) // not ammunition
@@ -58,7 +67,7 @@ export const pfsrd2 = {
     const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
     const near = (rows) => rows.sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name))
     const rows = near([...armor, ...shields]).slice(0, 8)
-    const all = await Promise.all(rows.map(async ({ game_id, name, current_schema_version: version }) => ({ game_id, name, version, item: await this.item(game_id, version).catch((e) => ({ error: e })) })))
+    const all = await Promise.all(rows.map(async ({ entry_id, game_id, name, current_schema_version: version }) => ({ entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }).catch((e) => ({ error: e })) })))
     const failed = all.filter(({ item }) => item.error)
     if (failed.length && failed.length === all.length) throw failed[0].item.error
     const [weapon] = near(weapons)
@@ -69,14 +78,14 @@ export const pfsrd2 = {
   async linked({ 'game-obj': type, aonid }) {
     const { entry } = await get(`/entries/by-aonid/${encodeURIComponent(type)}/${aonid}`).catch((e) => { if (e.status === 404) return {}; throw e })
     if (!entry) return null
-    const { game_id, name, current_schema_version: version } = entry
-    return { game_id, name, version, item: await this.item(game_id, version) }
+    const { entry_id, game_id, name, current_schema_version: version } = entry
+    return { entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }) }
   },
 
   // A published item's entry, kept: the creature is worked out again at every change.
-  item(gameId, version) {
-    const key = `${gameId}@${version}`
-    if (!items.has(key)) items.set(key, this.entry(gameId, version).catch((e) => { items.delete(key); throw e }))
+  item(ref) {
+    const key = `${ref.entry_id}@${ref.game_id}@${ref.version}` // either id can have found it
+    if (!items.has(key)) items.set(key, this.entry(refOf(ref)).catch((e) => { items.delete(key); throw e }))
     return items.get(key)
   },
 
@@ -87,7 +96,7 @@ export const pfsrd2 = {
     const all = await Promise.all(['monsters', 'npcs'].map(async (type) => (await get(`/search?${new URLSearchParams({ type, q, edition, limit: '50' })}`)).results || []))
     const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
     return all.flat().sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
-      .map(({ game_id, name, level, source, current_schema_version: version }) => ({ game_id, name, level, source, version, edition }))
+      .map(({ entry_id, game_id, name, level, source, current_schema_version: version }) => ({ entry_id, game_id, name, level, source, version, edition }))
   },
 
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
@@ -102,18 +111,18 @@ export const pfsrd2 = {
       q ? find({ type: 'npcs' }) : none,
       q ? find({ type: 'monsters' }) : none,
     ])
-    const seen = new Set(core.rows.map((r) => r.game_id))
+    const seen = new Set(core.rows.map(idOf))
     return {
       core,
       // npcs counts the NPC Core matches too.
-      rest: { total: npcs.total + monsters.total - core.total, rows: [...npcs.rows, ...monsters.rows].filter((r) => !seen.has(r.game_id)) },
+      rest: { total: npcs.total + monsters.total - core.total, rows: [...npcs.rows, ...monsters.rows].filter((r) => !seen.has(idOf(r))) },
     }
   },
 
   // The creature with one template applied, and the patches that did it.
   async applyTemplate(creature, step) {
-    const { game_id, version, selections } = step.params
-    const body = JSON.stringify({ creature, template_game_id: game_id, template_version: version, selections })
+    const { entry_id, game_id, version, selections } = step.params
+    const body = JSON.stringify({ creature, template_entry_id: entry_id, template_game_id: game_id, template_version: version, selections })
     const headers = { ...buildHeaders(null, { json: true }), 'x-amz-content-sha256': await bodyHash(body) }
     const res = await fetch(`${config.apiBase}/api/pfsrd2/templates/apply`, { method: 'POST', headers, body })
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null))

@@ -3,6 +3,7 @@ import { Action } from '@521studios/pfsrd2-display'
 import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse, valueAt } from '../numbers.js'
 import { KINDS } from '../borrow.js'
+import { idOf } from '../ids.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { GearSearch } from './Gear.jsx'
 import { AddLanguage, AddSense } from './Senses.jsx'
@@ -62,7 +63,7 @@ function Trait({ end, creature, edition, settled, onAdd }) {
       {text ? (
         <ul>
           {rows.map((t) => (
-            <li key={t.game_id}>
+            <li key={idOf(t)}>
               <button type="button" disabled={!settled} onClick={() => pick(t)}>
                 <b>{t.name}</b> <OtherEdition own={edition} value={from} /> <small className="about">{t.about}</small>
               </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
+import { idOf } from '../ids.js'
 import { Editions, OtherEdition } from './form.jsx'
 
 const COMMON = ['Elite', 'Weak'] // listed first
@@ -34,7 +35,7 @@ export default function TemplatePicker({ edition, toSharing, onPick, onClose }) 
       {hits && !hits.length ? <p>No template matches “{q}”.</p> : null}
       <ul>
         {hits?.map((t) => (
-          <li key={t.game_id}>
+          <li key={idOf(t)}>
             <button type="button" onClick={() => onPick(t)}>
               <b>{t.name}</b> <small>{t.source}</small> <OtherEdition own={edition} value={from} />
             </button>

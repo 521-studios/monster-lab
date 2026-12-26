@@ -6,6 +6,7 @@ import { needsChoice } from '../choices.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { changeLabel, stepLabel } from '../replay.js'
+import { sameEntry } from '../ids.js'
 import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
@@ -49,7 +50,7 @@ const effectOf = (all) => [NEEDS, 'not applied', 'waiting', CHECK].find((e) => a
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
   if (!steps[i].on) return null
-  const n = steps.slice(0, i + 1).filter((s) => s.on && s.kind === 'template' && s.params.game_id === steps[i].params.game_id).length
+  const n = steps.slice(0, i + 1).filter((s) => s.on && s.kind === 'template' && sameEntry(s.params, steps[i].params)).length
   return n > 1 ? <span className="mute"> (applied {n === 2 ? 'twice' : `${n} times`})</span> : null
 }
 
