@@ -124,7 +124,7 @@ func TestRun(t *testing.T) {
 		st := &fakeStore{now: map[string]lab.Creature{}, errs: map[string]error{}}
 		var rows []row
 		for _, c := range []lab.Creature{
-			named("a", creature(t, "ogre")), named("b", creature(t, "twins")), named("c", creature(t, "old")), named("d", creature(t, "")),
+			named("a", creature(t, "ogre")), named("b", creature(t, "twins")), named("c", creature(t, "old")), named("d", creature(t, "", `template {"game_id":"elite"}`)),
 		} {
 			rows = append(rows, row{id: c.ID, creature: c})
 			st.now[c.ID] = c
@@ -133,7 +133,7 @@ func TestRun(t *testing.T) {
 		return rows, st
 	}
 	resolve := func(_ context.Context, ids []string) (map[string]answer, error) {
-		if got := strings.Join(ids, ","); got != "ogre,twins,old" {
+		if got := strings.Join(ids, ","); got != "ogre,twins,old,elite" {
 			t.Errorf("resolved %s", got)
 		}
 		return answers, nil
@@ -153,26 +153,26 @@ func TestRun(t *testing.T) {
 
 	rows, st := setup()
 	try(rows, st, false, false, `LEFT b "Boss" base "" twins: ambiguous; monsters "Twin" E-1; npcs "Twin" E-2`, `LEFT c "Boss" base "" old: the entry is gone`,
-		"4 creatures, 3 distinct", "0 already done, 1 come to one entry, 0 written", "1 ambiguous, 1 gone, 0 no match")
+		"4 creatures, 4 distinct", "0 already done, 2 come to one entry, 0 written", "1 ambiguous, 1 gone, 0 no match")
 	if st.saves != 0 {
 		t.Errorf("a dry run saved %d", st.saves)
 	}
 
-	try(rows, st, true, false, "1 come to one entry, 2 written") // the template added since is filled too
-	if a := st.now["a"]; a.Base.EntryID != "E-ogre" || string(a.Steps[0].Params) != `{"entry_id":"E-elite","game_id":"elite"}` || st.saves != 1 {
+	try(rows, st, true, false, "2 come to one entry, 3 written") // the template added since is filled too
+	if a := st.now["a"]; a.Base.EntryID != "E-ogre" || string(a.Steps[0].Params) != `{"entry_id":"E-elite","game_id":"elite"}` || st.saves != 2 {
 		t.Errorf("a = %+v, %d saves", a, st.saves)
 	}
 	try(rows, st, true, false, "0 written", "0 failed") // filled since this scan: not saved again
-	if st.saves != 1 {
+	if st.saves != 2 {
 		t.Errorf("%d saves", st.saves)
 	}
 
 	rows, st = setup()
 	st.errs["a"] = store.ErrBusy
-	try(rows, st, true, true, "FAILED a: ", "0 written", "1 failed")
+	try(rows, st, true, true, "FAILED a: ", "1 written", "1 failed")
 	delete(st.now, "a")
 	try(rows, st, true, false, "1 deleted since the scan, 0 failed")
-	try(append([]row{{id: "x", err: errors.New("bad")}}, rows...), st, false, true, "FAILED x: bad", "1 come to one entry")
+	try(append([]row{{id: "x", err: errors.New("bad")}}, rows...), st, false, true, "FAILED x: bad", "2 come to one entry")
 
 	down := func(context.Context, []string) (map[string]answer, error) { return nil, errors.New("503") }
 	rows, st = setup()
