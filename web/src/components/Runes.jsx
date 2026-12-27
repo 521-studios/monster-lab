@@ -26,7 +26,8 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
   const [all, setAll] = useState(null) // the catalog's for this weapon
   const [error, setError] = useState(null)
   const [to, setTo] = useState(null) // as chosen, until it's saved
-  const [graded, setGraded] = useState(null) // a rune that comes in grades: { name, names }, or null while they're asked for
+  const [picked, setPicked] = useState(null) // the property rune in the list: { rune, names: its grades, or null while they're asked for }
+  const list = useRef(null)
   const saved = useRef(false)
   useEffect(() => {
     let alive = true
@@ -51,8 +52,8 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
     const base = (r) => plain(r.name)
     const row = [...all.fundamental, ...all.property, ...all.material].filter((r) => part === base(r) || part.endsWith(` ${base(r)}`)).sort((a, b) => b.name.length - a.name.length)[0]
     if (!row) return []
-    const { aonid, 'game-obj': type } = await pfsrd2.item(row)
-    return [[part, { aonid, 'game-obj': type }]]
+    const item = await pfsrd2.item(row).catch(() => null) // the name matters more than its link
+    return item ? [[part, { aonid: item.aonid, 'game-obj': item['game-obj'] }]] : []
   }
   const flush = () => {
     if (saved.current || !to || runedName(to) === entry.name) return
@@ -60,19 +61,23 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
     onSave(async (steps) => runeSteps(creature, entry, from, to, Object.fromEntries((await Promise.all(newParts(from, to).map(linkFor))).flat()), steps))
   }
 
+  // Choosing one in the list adds nothing yet: the arrow keys go through them all.
   const pickRune = async (rune) => {
-    if ((rune.grades || []).length < 2) return put({ property: [...now.property, printed(rune.name)] })
-    setGraded({ name: rune.name, names: null })
+    if (!rune) return setPicked(null)
+    if ((rune.grades || []).length < 2) return setPicked({ rune, names: [printed(rune.name)] })
+    setPicked({ rune, names: null })
     try {
       const { stat_block: { rune: r, variants } } = await pfsrd2.item(rune)
       const names = (r?.variants || variants || []).map((v) => printed(v.name))
-      setGraded((g) => g?.name === rune.name ? { ...g, names: names.length ? names : [printed(rune.name)] } : g)
+      setPicked((p) => (p?.rune === rune ? { rune, names: names.length ? names : [printed(rune.name)] } : p))
     } catch (e) {
-      setGraded(null)
+      setPicked((p) => (p?.rune === rune ? null : p))
       setError(`Couldn't look up its grades: ${errorMessage(e)}.`)
     }
   }
 
+  // The button that did it goes, so the focus goes to the list.
+  const setProperty = (property) => { setPicked(null); put({ property }); list.current?.focus() }
   const strikes = strikesOf(creature, entry)
   const paths = strikes.map((s) => `${ACTIONS}/${valueAt(creature, ACTIONS).indexOf(s)}`)
   const mythic = all?.fundamental.some((r) => r.name.startsWith('Mythic')) || now?.potency === 4 || now?.striking === MYTHIC
@@ -97,18 +102,22 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
           {now.property.length ? (
             <fieldset className="picks">
               <legend>Property runes</legend>
-              {now.property.map((p) => <button type="button" key={p} aria-label={`Remove ${p}`} onClick={() => put({ property: now.property.filter((x) => x !== p) })}>{p} ×</button>)}
+              {now.property.map((p) => <button type="button" key={p} aria-label={`Remove ${p}`} onClick={() => setProperty(now.property.filter((x) => x !== p))}>{p} ×</button>)}
             </fieldset>
           ) : null}
           {left.length ? (
             <Field label="Add a property rune">
-              <select value="" onChange={(e) => pickRune(left.find((r) => r.name === e.target.value))}>
+              <select ref={list} value={picked?.rune.name ?? ''} onChange={(e) => pickRune(left.find((r) => r.name === e.target.value))}>
                 <option value="">Choose one</option>
                 {left.map((r) => <option key={r.name}>{r.name}</option>)}
               </select>
             </Field>
           ) : null}
-          {graded ? (graded.names ? <Chips label={`Which ${graded.name}?`} names={graded.names.map((n) => [n, n])} onPick={(n) => { setGraded(null); put({ property: [...now.property, n] }) }} /> : <p className="mute">Loading…</p>) : null}
+          {picked ? (picked.names ? (
+            <div className="picks" role="group" aria-label="Add it">
+              {picked.names.map((n) => <button type="button" key={n} onClick={() => setProperty([...now.property, n])}>Add {n}</button>)}
+            </div>
+          ) : <p className="mute">Loading…</p>) : null}
           {now.property.length && !now.potency ? <p className="mute">Property runes normally need a potency rune.</p> : null}
           {all.material.length ? (
             <Field label="Material">

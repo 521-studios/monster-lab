@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { printed, readRunes, runeSteps, runedName, swapLoses } from './runes.js'
+import { printed, readRunes, runeSteps, runedName, swapLoses, weaponLink } from './runes.js'
 
 const known = { property: ['Flaming', 'Wounding', 'Ghost Touch', 'Returning'], material: ['Cold Iron Weapon', 'Silver Weapon'] }
 const link = (type, name) => ({ type: 'link', 'game-obj': type, name, alt: name, aonid: 1 })
@@ -24,6 +24,7 @@ test('a printed name is read, and written back in the order the engine reads', (
   assert.equal(runedName(readRunes(line('returning striking dagger', 'dagger'), known)), 'striking returning dagger')
   assert.equal(readRunes(line('+1 longsword'), { property: [], material: [] }).potency, 1)
   assert.equal(readRunes({ name: '+1 fancy blade' }, known).base, 'fancy blade')
+  assert.equal(printed('Called (Weapon Rune)'), 'called')
   assert.deepEqual(['Flaming (Greater)', 'Silver Weapon (Low-Grade)', 'Cold Iron Weapon', 'Ghost Touch'].map(printed), ['greater flaming', 'low-grade silver', 'cold iron', 'ghost touch'])
 })
 
@@ -84,6 +85,14 @@ test('a swap says what it takes away: the runes, and changes the new Strike woul
     { id: 'D', on: true, params: { target: `${S}/attack/bonus/bonuses/0` } },
   ]
   assert.deepEqual(swapLoses(c, steps, S, s, (x) => x.id), ['what is on its +1 striking longsword', 'C'])
+  const two = make(line('+1 dagger', 'dagger'), strike('dagger'), strike('dagger'))
+  assert.deepEqual(swapLoses(two, [], S, two.stat_block.offense.offensive_actions[0], (x) => x.id), ['what is on its +1 dagger (its other Strike keeps it)'])
   const bare = make(line('longsword'), strike('longsword'))
   assert.deepEqual(swapLoses(bare, [], S, s, (x) => x.id), [])
+})
+
+test("a shield's boss or spikes are not a weapon to put runes on here", () => {
+  assert.equal(weaponLink(line('greater sturdy shield with a +2 striking shield boss', 'shield boss')), null)
+  assert.equal(weaponLink(line('+1 crossbow with 10 bolts', 'crossbow')).name, 'crossbow')
+  assert.equal(weaponLink({ name: 'longsword' }), null)
 })

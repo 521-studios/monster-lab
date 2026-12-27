@@ -13,11 +13,17 @@ const GRADES = 'lesser|moderate|greater|major|true'
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // A catalog name as gear has it: "Flaming (Greater)" is "greater flaming", "Silver Weapon (Low-Grade)" is "low-grade silver".
-export const printed = (name) => lower(name).replace(new RegExp(`^(.+) \\((${GRADES}|(?:low|standard|high)-grade)\\)$`), '$2 $1').replace(/ weapon$/, '')
+export const printed = (name) => lower(name).replace(/ \((?:weapon|armor) rune\)$/, '').replace(new RegExp(`^(.+) \\((${GRADES}|(?:low|standard|high)-grade)\\)$`), '$2 $1').replace(/ weapon$/, '')
 
 const linkOf = (entry) => entry.links?.findLast((l) => l['game-obj'] === 'Weapons')
-// The published weapon a gear line is, as a link, or null: armor or a shield can link to its spikes.
-export const weaponLink = (entry) => (slotOf(entry) ? null : linkOf(entry) ?? null)
+// The published weapon a gear line is, as a link, or null: armor or a shield can link to its spikes, and
+// "sturdy shield with a +2 striking shield boss" is a shield, whose runes the engine doesn't read.
+export function weaponLink(entry) {
+  const link = linkOf(entry)
+  if (!link || slotOf(entry)) return null
+  const [name, weapon] = [entry.name, link.name || ''].map(lower)
+  return name.slice(0, Math.max(0, name.lastIndexOf(weapon))).includes(' with ') ? null : link
+}
 
 // What a gear line's name says: { potency, striking, property: [], material, other, base }. base is the weapon's
 // name and what follows it. known: { property, material }, the catalog's names; what isn't one is in other, and is kept.
@@ -92,5 +98,6 @@ export function swapLoses(creature, steps, target, strike, label) {
   const named = line && readRunes(line, { property: [], material: [] })
   const runes = named && Boolean(named.potency || named.striking || named.other)
   const naming = new Set(steps.filter((s) => s.group && line && s.params.target === `${GEAR}/@${line.lab_id}/name`).map((s) => s.group))
-  return [...(runes ? [`what is on its ${line.name}`] : []), ...lostBySwap(steps, target, strike).filter((s) => !naming.has(s.group)).map(label)]
+  const shared = line && strikesOf(creature, line).length > 1 // then the line stays, for its other Strike
+  return [...(runes ? [`what is on its ${line.name}${shared ? ' (its other Strike keeps it)' : ''}`] : []), ...lostBySwap(steps, target, strike).filter((s) => !naming.has(s.group)).map(label)]
 }

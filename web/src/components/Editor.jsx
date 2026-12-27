@@ -152,6 +152,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
+      if (root.current?.querySelector('dialog .runes')) return // its name isn't saved until it closes, and was read from what an undo would change
       if (inRow && (e.target === document.body ? lastUsed !== root.current : !root.current?.contains(e.target) || e.target.closest('.slot'))) return // the app's own undo
       e.preventDefault()
       e.shiftKey ? history.redo() : history.undo()
