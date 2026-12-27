@@ -48,6 +48,8 @@ resource "aws_dynamodb_table" "lab" {
     type = "S"
   }
 
+  deletion_protection_enabled = var.env == "production"
+
   # Only the replay limit's counts have one.
   ttl {
     attribute_name = "ttl"
@@ -121,6 +123,12 @@ resource "aws_lambda_function" "api" {
   memory_size      = 1769 # for the CPU, one whole vCPU: a replay is all JavaScript, and uses under 100 MB
   timeout          = 30
 
+  # Replays need no sign-in and can run for 12 seconds. This keeps a flood of them from
+  # using up the account's 400, which every other app's functions share (hb0f).
+  # ponytail: one cap for everyone, so a flood can still crowd out signed-in users here.
+  # If that happens, move the replay route to its own function.
+  reserved_concurrent_executions = 50
+
   environment {
     variables = {
       ENV           = var.env
@@ -143,6 +151,29 @@ resource "aws_lambda_function" "api" {
 resource "aws_lambda_function_url" "api" {
   function_name      = aws_lambda_function.api.function_name
   authorization_type = "AWS_IAM"
+}
+
+# ─── Alarms (production) ─────────────────────────────────────────────────────
+# A table the API can't read or write shows up here too, as a 5xx. They email
+# nobody: they only show in CloudWatch.
+resource "aws_cloudwatch_metric_alarm" "api" {
+  for_each = var.env == "production" ? {
+    Url5xxCount = { threshold = 5, description = "The API failed 5 requests in 5 minutes. Its log, /aws/lambda/${local.name}, has the errors." }
+    Throttles   = { threshold = 1, description = "The API hit its concurrency cap and turned requests away: a flood of replays, or more use than the cap allows." }
+  } : {}
+
+  alarm_name          = "${local.name}-${each.key}"
+  alarm_description   = each.value.description
+  namespace           = "AWS/Lambda"
+  metric_name         = each.key
+  dimensions          = { FunctionName = aws_lambda_function.api.function_name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = each.value.threshold
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  tags                = local.tags
 }
 
 # ─── S3: the web app, served from /current by CloudFront ─────────────────────
