@@ -69,8 +69,10 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
 export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
 
 // The parts of a change, without what comes with a borrowed part: a weapon's line among the items, and the
-// removal of the trait that one took the place of.
+// removal of the trait that one took the place of. Naming a weapon's runes is the new name.
 export function partsIn(steps) {
+  const named = steps.find((s) => s.params.target?.startsWith(`${GEAR}/`) && s.params.target.endsWith('/name'))
+  if (named) return [named]
   const borrowed = steps.some((s) => s.params.from && s.params.section === TRAITS)
   const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from) && !(borrowed && s.kind === 'remove' && s.params.target?.startsWith(`${TRAITS}/`)))
   return parts.length ? parts : steps
@@ -96,6 +98,21 @@ export function actions(api, id, latest) {
           return c
         },
         undo: () => api.removeStep(id, body[0].id),
+      }
+    },
+    // Steps that take asking to make: make() gives them, as one change, or none.
+    made(make) {
+      let action
+      return {
+        do: async () => {
+          if (!action) {
+            const steps = await make()
+            if (!steps.length) return undefined
+            action = steps.length > 1 ? this.addGroup(steps) : this.add(steps[0])
+          }
+          return action.do()
+        },
+        undo: () => action.undo(),
       }
     },
     add(step) {

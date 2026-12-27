@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, changesOf, createHistory } from './history.js'
+import { actions, changesOf, createHistory, partsIn } from './history.js'
 
 // A stand-in for the Lab API that keeps steps the way the server does.
 function setup() {
@@ -460,4 +460,30 @@ test('a change that says what it is doing says it while it runs, and again on a 
   await h.redo()
   await h.run({ says: 'Failing…', do: async () => { throw new Error('no') }, undo: async () => c })
   assert.deepEqual(said, ['Borrowing…', undefined, undefined, 'Borrowing…', undefined, 'Failing…', undefined])
+})
+
+test('steps made when their turn comes are one change, made once, or no change at all', async () => {
+  const { h, act, now, errors, steps } = setup()
+  let asked = 0
+  const step = (x) => ({ kind: 'set', params: { x } })
+  await h.run(act.made(async () => { asked++; return [step('a'), step('b')] }))
+  const was = now()
+  assert.deepEqual(changesOf(steps()).map((c) => c.length), [2])
+  await h.undo(); assert.equal(now(), '')
+  await h.redo(); assert.equal(now(), was)
+  assert.equal(asked, 1)
+  await h.run(act.made(async () => [step('c')]))
+  await h.undo(); assert.equal(now(), was)
+  assert.ok(h.canRedo())
+  await h.run(act.made(async () => [])) // nothing to change leaves no trace
+  assert.deepEqual([now(), h.canRedo()], [was, true])
+  await h.run(act.made(async () => { throw new Error('no answer') }))
+  assert.deepEqual([now(), errors], [was, ['no answer']])
+})
+
+test("naming a weapon's runes is told by the new name, whatever comes with it", () => {
+  const name = { params: { target: '/stat_block/gear/@a/name' } }
+  const link = { params: { section: '/stat_block/gear/@a/links' } }
+  assert.deepEqual(partsIn([name, link]), [name])
+  assert.deepEqual(partsIn([link]), [link])
 })

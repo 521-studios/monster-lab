@@ -909,7 +909,7 @@ func TestEquip(t *testing.T) {
 	if got.Results[4].Status != lab.Failed {
 		t.Fatalf("%+v", got.Results)
 	}
-	for _, bad := range []string{`"game_id":"sword","version":"1.0"`, `"game_id":"sword","version":"1.0","name":"W","replaces":3`, `"item":{},"name":"W"`} {
+	for _, bad := range []string{`"game_id":"sword","version":"1.0"`, `"game_id":"sword","version":"1.0","name":"W","replaces":3`, `"item":{},"name":"W"`, `"game_id":"sword","version":"1.0","name":"W","item":{"stat_block":{"runes":[]}}`} {
 		c.do("POST", p+"/steps", `{"kind":"equip","params":{`+bad+`}}`, 400)
 	}
 }

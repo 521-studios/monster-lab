@@ -109,3 +109,14 @@ export function strikeFields({ item: { attack: a } }) {
     traits: a.traits.filter((t) => t !== range).map((t) => t.name).join(', '), range: /\d+/.exec(range?.value)?.[0] || '',
   }
 }
+
+// One part of a Strike's damage: more dice, or something it does as well, such as Grab.
+export const damageItem = ({ formula, type, persistent }) => part('attack_damage', { formula, ...(type ? { damage_type: type } : {}), ...(persistent ? { persistent: true } : {}) })
+export const effectItem = (name, link) => part('attack_damage', { effect: name, ...(link ? { links: [link] } : {}) })
+
+// The GM's changes to one Strike that swapping its weapon would lose. The engine works the new Strike out from
+// its attack bonus and first damage, so changes to those come through; the rest is the new weapon's. target is the Strike's.
+export function lostBySwap(steps, target, { attack }) {
+  const kept = [`${target}/attack/bonus/`, `${target}/attack/damage/@${attack.damage?.[0]?.lab_id}/formula`]
+  return steps.filter(({ on, params: p }) => on && [p.target, p.section].some((t) => t?.startsWith(`${target}/attack/`) && !kept.some((k) => t.startsWith(k))))
+}

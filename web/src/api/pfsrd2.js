@@ -89,6 +89,15 @@ export const pfsrd2 = {
     return items.get(key)
   },
 
+  // The runes and materials that can go on the weapon a stat block's link means, or null if it isn't published.
+  async runes(link) {
+    const { entry } = await get(`/entries/by-aonid/${encodeURIComponent(link['game-obj'])}/${link.aonid}`).catch((e) => { if (e.status === 404) return {}; throw e })
+    if (!entry) return null
+    const { runes, materials } = await get(`/entries/${idOf(entry)}/eligible`)
+    const byName = (all) => [...(all || [])].sort((a, b) => a.name.localeCompare(b.name))
+    return { fundamental: runes?.fundamental || [], property: byName(runes?.property), material: byName(materials) }
+  },
+
   templates: (edition) => listTemplates({ get, edition }),
 
   // The first creatures that match q in one edition, nearest names first.

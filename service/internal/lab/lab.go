@@ -357,6 +357,9 @@ func (s *Step) validate() error {
 			(p["from"] == nil || entry(p.in("from")))
 		need = "section, item (an object), and from (if sent) as an object with game_id, version and name" + entryNeed
 	case "equip":
+		if p["item"] != nil { // replay looks it up, so runes on one sent here would be lost without a word
+			return invalid("an equip step names its item by game_id and version: it can't hold the item, or runes on it")
+		}
 		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced"))) && worn(p)
 		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed + entryNeed
 	case "unequip":
