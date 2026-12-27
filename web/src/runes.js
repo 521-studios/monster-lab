@@ -1,26 +1,29 @@
 // The runes and material in the name of a weapon on the Items line: "+1 striking flaming cold iron
 // longsword". Naming them changes no numbers, as a stat block's are final. The engine reads the name
 // too, and takes the runes off again when the weapon is swapped, but only in the order written here.
-import { GEAR, strikeWith } from './gear.js'
-import { ACTIONS } from './strikes.js'
+import { GEAR, lineOf, slotOf, strikeWith } from './gear.js'
+import { ACTIONS, lostBySwap } from './strikes.js'
 import { valueAt } from './numbers.js'
 
 const lower = (s) => s.toLowerCase()
 const tidy = (s) => s.trim().replace(/\s+/g, ' ')
 export const STRIKING = ['striking', 'greater striking', 'major striking']
+export const MYTHIC = 'mythic striking' // its potency is +4
 const GRADES = 'lesser|moderate|greater|major|true'
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // A catalog name as gear has it: "Flaming (Greater)" is "greater flaming", "Silver Weapon (Low-Grade)" is "low-grade silver".
 export const printed = (name) => lower(name).replace(new RegExp(`^(.+) \\((${GRADES}|(?:low|standard|high)-grade)\\)$`), '$2 $1').replace(/ weapon$/, '')
 
-const weaponOf = (entry) => entry.links?.findLast((l) => l['game-obj'] === 'Weapons')?.name
+const linkOf = (entry) => entry.links?.findLast((l) => l['game-obj'] === 'Weapons')
+// The published weapon a gear line is, as a link, or null: armor or a shield can link to its spikes.
+export const weaponLink = (entry) => (slotOf(entry) ? null : linkOf(entry) ?? null)
 
 // What a gear line's name says: { potency, striking, property: [], material, other, base }. base is the weapon's
 // name and what follows it. known: { property, material }, the catalog's names; what isn't one is in other, and is kept.
 export function readRunes(entry, known) {
   const name = tidy(entry.name)
-  const weapon = lower(weaponOf(entry) || '')
+  const weapon = lower(linkOf(entry)?.name || '')
   const at = weapon ? lower(name).lastIndexOf(weapon) : -1
   let head = at < 0 ? name : name.slice(0, at)
   const take = (re) => {
@@ -29,7 +32,7 @@ export function readRunes(entry, known) {
     return m
   }
   const potency = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
-  const striking = lower(take(/(?<!\S)(?:(?:greater|major) )?striking(?!\S)/i)?.[0] ?? '')
+  const striking = lower(take(/(?<!\S)(?:(?:greater|major|mythic) )?striking(?!\S)/i)?.[0] ?? '')
   // Longest first, so that "cold iron" isn't missed for a shorter name in it.
   const names = (all) => [...all].map(printed).sort((a, b) => b.length - a.length).map(escaped).join('|')
   const one = (all, grades) => (all.length ? take(new RegExp(`(?<!\\S)(?:(?:${grades}) )?(?:${names(all)})(?!\\S)`, 'i')) : null)
@@ -43,29 +46,37 @@ export function readRunes(entry, known) {
 export const runedName = ({ potency, striking, property, material, other, base }) =>
   [potency ? `+${potency}` : '', striking, ...property, material, other, base].filter(Boolean).join(' ')
 
-// The steps that rename a weapon's gear line to have the runes in to, and give its Strikes the magical trait, or take
-// it off with the last rune. links: the catalog's links to what may be new in it, by printed name.
-export function runeSteps(creature, entry, from, to, links = {}) {
+const parts = ({ striking, property, material }) => [striking, ...property, material].filter(Boolean)
+// What to has that from hasn't, by printed name: each needs a link.
+export const newParts = (from, to) => parts(to).filter((p) => !parts(from).includes(p))
+
+// The steps that rename a weapon's gear line to have the runes in to, and give its Strikes the magical trait. The last
+// rune off takes that away again, if naming one here is what added it: steps are the creature's so far.
+// links: the catalog's links for newParts, by printed name.
+export function runeSteps(creature, entry, from, to, links = {}, steps = []) {
   const line = `${GEAR}/@${entry.lab_id}`
-  const parts = ({ striking, property, material }) => [striking, ...property, material].filter(Boolean)
+  const ours = (id) => {
+    const { group } = steps.find((s) => id.startsWith(`${s.id}.`)) || {}
+    return Boolean(group) && steps.some((s) => s.group === group && s.params.target === `${line}/name`)
+  }
   const has = (r) => Boolean(r.potency || r.striking || r.property.length) // not a material alone
   const gone = parts(from).filter((p) => !parts(to).includes(p))
   const now = runedName(to)
   // Some data has the potency in the rune's link: "+1 striking".
   const linked = (l) => l['game-obj'] !== 'Weapons' && l.name && lower(l.name).replace(/^\+?\d+ /, '')
-  const steps = [
+  const made = [
     ...(now === entry.name ? [] : [{ kind: 'set', params: { target: `${line}/name`, name: 'weapon', was: entry.name, now, value: now } }]),
     ...(entry.links || []).filter((l) => l.lab_id && gone.includes(linked(l))).map((l) => ({ kind: 'remove', params: { target: `${line}/links/@${l.lab_id}`, name: l.name } })),
-    ...parts(to).filter((p) => links[p] && !parts(from).includes(p)).map((p) => ({ kind: 'add', params: { section: `${line}/links`, item: { ...links[p], name: p, alt: p, type: 'link' } } })),
+    ...newParts(from, to).filter((p) => links[p]).map((p) => ({ kind: 'add', params: { section: `${line}/links`, item: { ...links[p], name: p, alt: p, type: 'link' } } })),
   ]
-  if (has(from) === has(to)) return steps
+  if (has(from) === has(to)) return made
   for (const { lab_id, attack } of strikesOf(creature, entry)) {
     const traits = `${ACTIONS}/@${lab_id}/attack/traits`
     const magical = attack.traits?.find((t) => lower(t.name) === 'magical')
-    if (has(to) && !magical) steps.push({ kind: 'add', params: { section: traits, item: { name: 'magical', type: 'trait' } } })
-    if (has(from) && magical) steps.push({ kind: 'remove', params: { target: `${traits}/@${magical.lab_id}`, name: 'magical trait' } })
+    if (has(to) && !magical) made.push({ kind: 'add', params: { section: traits, item: { name: 'magical', type: 'trait' } } })
+    if (has(from) && magical && ours(magical.lab_id)) made.push({ kind: 'remove', params: { target: `${traits}/@${magical.lab_id}`, name: 'magical trait' } })
   }
-  return steps
+  return made
 }
 
 // Every Strike made with a weapon on the gear: a dagger is often listed twice, as melee and thrown.
@@ -73,4 +84,13 @@ export function strikesOf(creature, entry) {
   const at = strikeWith(creature, entry)
   const weapon = at && lower(valueAt(creature, at).attack.weapon)
   return weapon ? valueAt(creature, ACTIONS).filter((a) => a.attack?.weapon && lower(a.attack.weapon) === weapon) : []
+}
+
+// What swapping a Strike's weapon would take away, in words, or []. steps are the creature's, label puts one in words.
+export function swapLoses(creature, steps, target, strike, label) {
+  const line = lineOf(creature, strike)
+  const named = line && readRunes(line, { property: [], material: [] })
+  const runes = named && Boolean(named.potency || named.striking || named.other)
+  const naming = new Set(steps.filter((s) => s.group && line && s.params.target === `${GEAR}/@${line.lab_id}/name`).map((s) => s.group))
+  return [...(runes ? [`what is on its ${line.name}`] : []), ...lostBySwap(steps, target, strike).filter((s) => !naming.has(s.group)).map(label)]
 }

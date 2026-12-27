@@ -546,6 +546,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               key={found.target}
               found={found}
               step={writtenBy(creature.steps, found)}
+              steps={creature.steps}
               creature={block}
               edition={edition}
               toSharing={toSharing}
@@ -556,7 +557,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               onEdit={rewrite}
               onTakeOff={unequip}
               onAC={toAC}
-              onStrike={(path) => goTo(path)}
+              onGo={(path) => goTo(path)}
+              onRunes={(make) => { next.current = { list: GEAR, i: valueAt(block, GEAR).indexOf(found.entry) }; save(act.made(() => make(latest.current.steps))) }}
               onSlots={slots}
               path={editing}
               check={unchecked?.params.check}
