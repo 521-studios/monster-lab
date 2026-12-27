@@ -26,21 +26,26 @@ export function memoryStore(record, id = ulid) {
     if (rest[index]?.group && rest[index].group === rest[index - 1]?.group) refuse(400, `index ${index} is inside a group`)
     return save({ steps: rest.toSpliced(index, 0, ...steps) })
   }
-  const add = (steps, index) => {
+  const add = (steps, index, rest = now.steps) => {
     const whole = steps.map((s) => ({ on: true, v: 1, ...s, id: s.id ?? id() }))
-    if (whole.some((s) => now.steps.some((x) => x.id === s.id))) refuse(409, 'a step with this id already exists')
-    return put(now.steps, whole, index)
+    if (whole.some((s) => rest.some((x) => x.id === s.id))) refuse(409, 'a step with this id already exists')
+    return put(rest, whole, index)
   }
   return {
     get: async () => now,
     rename: async (_, name) => (name.trim() ? save({ name: name.trim() }) : refuse(400, 'a creature needs a name')),
     addStep: async (_, { index, ...step }) => add([step], index),
-    addGroup: async (_, { steps, index }) => {
+    addGroup: async (_, { steps, index, replaces }) => {
+      if (replaces !== undefined && index !== undefined) refuse(400, 'send index or replaces, not both')
+      const gone = replaces === undefined ? [] : mates(replaces)
+      const rest = now.steps.filter((s) => !gone.includes(s))
+      if (gone.length) index = now.steps.indexOf(gone[0])
       const group = steps[0]?.group ?? id()
+      if (gone.length && steps.length === 1) return steps[0].group ? refuse(400, 'group is for steps added together') : add(steps, index, rest)
       if (steps.length < 2) refuse(400, 'a group needs at least 2 steps')
-      if (now.steps.some((s) => s.group === group)) refuse(400, 'group is already on this creature')
+      if (rest.some((s) => s.group === group)) refuse(400, 'group is already on this creature')
       if (steps.some((s) => (s.on ?? true) !== (steps[0].on ?? true))) refuse(400, "a group's steps are on or off together")
-      return add(steps.map((s) => ({ ...s, group })), index)
+      return add(steps.map((s) => ({ ...s, group })), index, rest)
     },
     editStep: async (_, stepId, { on, params, index }) => {
       const all = mates(stepId)

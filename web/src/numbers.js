@@ -1,7 +1,7 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
 import { apply, calculatedLevel, damageWordsSpan, levelInputs, proseSpan } from './engine.js'
-import { templateLabel } from './ids.js'
+import { published, templateLabel } from './ids.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
@@ -69,7 +69,7 @@ export const readLevel = (creature) => (Object.values(levelInputs(creature)).som
 // creature's level. Many published creatures are one off, and so are some templates.
 export function drift(steps, rows) {
   const off = (creature) => (readLevel(creature) ?? NaN) - levelOf(creature)
-  const own = rows.filter((r, i) => r.after && r.before && steps[i].kind !== 'template')
+  const own = rows.filter((r, i) => r.after && r.before && !published(steps[i]))
   return own.reduce((n, r) => n + (off(r.after) - off(r.before) || 0), 0)
 }
 
@@ -218,7 +218,7 @@ export function parse(text) {
   return m && (m[1] && m[1] !== '+' ? 0 - Number(m[2]) : Number(m[2]))
 }
 
-export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'training', 'add', 'equip', 'unequip', 'remove'].includes(s.kind) ? null : s.params.target)
+export const targetOf = (s) => (s.kind === 'level' ? LEVEL : ['template', 'option', 'training', 'add', 'equip', 'unequip', 'remove'].includes(s.kind) ? null : s.params.target)
 
 // What a number is made of: [amount, where from][], the first being what it started
 // as. For a damage formula that's its flat part, and dice, if they changed, are what

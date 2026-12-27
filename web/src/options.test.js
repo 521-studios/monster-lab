@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { choicesOf, lacking, placesOf } from './options.js'
+import { choicesOf, lacking, placesOf, stepOf } from './options.js'
+import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
 const skymetal = {
@@ -26,6 +27,14 @@ test('a choice in an option is kept by id, and sent by place', () => {
   assert.deepEqual(option(hydra, two).selections, [{ id: 'c1/e1', option_indices: [0, 2] }])
   assert.deepEqual(option(hydra, toggled(toggled(two, metal, 0), metal, 2)).selections, [])
   assert.deepEqual(picked({ ...none, picks: { metal: ['gone', 'djezet'] } }, metal), [1])
+  // One that's picked unless the GM says otherwise.
+  const usual = structuredClone(skymetal)
+  usual.changes[1].effects[1].selection.options[2].default = true
+  const [m] = choicesOf(usual)
+  assert.deepEqual([picked(none, m), option({ options: [usual] }, none).selections], [[2], []])
+  const cleared = toggled(none, m, 2)
+  assert.deepEqual([picked(cleared, m), option({ options: [usual] }, cleared).selections], [[], [{ id: 'c1/e1', option_indices: [] }]])
+  assert.deepEqual(option(hydra, { option: 'skymetal', picks: null }).selections, [])
 })
 
 test('an option is applied from the entry as published, and one with a pick that is gone can be chosen again', async () => {
@@ -46,8 +55,16 @@ test('an option says which printed template it is without', () => {
   assert.deepEqual(lacking([jacks], [step, elite], step), [])
   assert.deepEqual(lacking([jacks], [step, { ...elite, on: false }], step), ['Elite'])
   assert.deepEqual(lacking([jacks], [step], { ...step, on: false }), [])
+  assert.deepEqual([stepOf([step], jacks), stepOf([{ ...step, on: false }], jacks)], [step, undefined])
   assert.equal(changeLabel([step, elite]), 'Greater Jacks, with Elite')
   assert.equal(stepLabel({ kind: 'option', params: { option: 'scorpion-tails' } }), 'Scorpion tails')
+})
+
+test("what a printed option does to the numbers isn't the GM's own drift", () => {
+  const at = (ac) => ({ stat_block: { creature_type: { level: 1 }, defense: { ac: { value: ac } } } })
+  const rows = [{ before: at(15), after: at(30) }]
+  assert.equal(drift([{ kind: 'option' }], rows), 0)
+  assert.notEqual(drift([{ kind: 'set' }], rows), 0)
 })
 
 test('finds where an option is printed: a sidebar of its name, or else a plain section', () => {

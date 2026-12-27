@@ -13,14 +13,14 @@ for (const { about, do: ops } of JSON.parse(readFileSync(new URL('../../service/
     const store = memoryStore({ name: 'New creature', base: null, steps: [] })
     const seen = []
     let now = await store.get()
-    for (const [i, { op, steps = [], at, index, on, to, name, name_is, want }] of ops.entries()) {
+    for (const [i, { op, steps = [], at, index, on, to, name, name_is, replaces, want }] of ops.entries()) {
       const all = Array.isArray(at) ? at.map((n) => seen[n]) : steps.map(step)
       const id = now.steps[at]?.id ?? 'gone'
       const call = () => ({
         edit: () => store.editStep('', id, { on, index, params: to && step(to).params }),
         remove: () => store.removeStep('', id),
         rename: () => store.rename('', name),
-      }[op] ?? (() => (op === 'group' || all.length > 1 ? store.addGroup('', { steps: all, index }) : store.addStep('', { ...all[0], index }))))()
+      }[op] ?? (() => (op === 'group' || all.length > 1 || replaces !== undefined ? store.addGroup('', { steps: all, index, ...(replaces === undefined ? {} : { replaces: now.steps[replaces]?.id ?? 'gone' }) }) : store.addStep('', { ...all[0], index }))))()
       if (typeof want === 'number') {
         await assert.rejects(call, { status: want }, `${i} ${op}`)
         assert.equal(await store.get(), now)

@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { AGAINST, actions, changesOf, createHistory, levelStep } from '../history.js'
+import { AGAINST, actions, changesOf, createHistory, levelStep, templateOn } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
@@ -16,7 +16,7 @@ import { uncheckedAt } from '../borrow.js'
 import { choicesOf, lacking, placesOf, stepOf } from '../options.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
-import { idOf, refOf } from '../ids.js'
+import { idOf, published, refOf } from '../ids.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
@@ -195,7 +195,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!still || !o) return
     choosing.current = null
     const step = stepOf(shown.steps, o)
-    const choice = sectionOf(o)?.querySelector('.printed-option .choice input')
+    const choice = sectionOf(o)?.querySelector(`[data-option="${CSS.escape(o.id)}"] .choice input`)
     if (!step) return
     if (!choice) return void setTimeout(() => fix(step)) // it isn't in a section: the change has them too
     choice.focus({ preventScroll: true })
@@ -215,7 +215,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const row = pickedRows.findLast(([, r]) => r.after)?.[1]
   const block = row?.after || shown?.dressed.creature
   const marks = shown && (row ? pickedRows : [...shown.steps.map((s, i) => [s, shown.rows[i]]), ...shown.worn.map((s, i) => [s, shown.dressed.rows[i]])])
-  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: ['template', 'option'].includes(s.kind) ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: published(s) ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const wornErrors = shown?.worn.map((s, i) => ({ s, error: shown.dressed.rows[i].error })).filter((r) => r.error) ?? []
   const failed = [...errors, ...wornErrors].filter((r) => !ruledOut(r.error)).map((r) => r.s)
@@ -332,8 +332,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   }
   const damage = number?.formula ? valueAt(block, editing) : null
   const ability = damage && abilityDamage(block, editing)
-  const published = found?.what === 'HP entry' ? valueAt(start, found.target) : undefined
-  const words = found?.what === 'HP entry' && takesWords(found.item, published) ? <Words key={found.target} item={found.item} was={published} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
+  const asPublished = found?.what === 'HP entry' ? valueAt(start, found.target) : undefined
+  const words = found?.what === 'HP entry' && takesWords(found.item, asPublished) ? <Words key={found.target} item={found.item} was={asPublished} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
   const remove = () => {
     closed()
     next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
@@ -402,7 +402,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       return el
     }, root.current.querySelector('.sheet')) : null
   }
-  const isOn = (name) => (saving ? pressed[name] : undefined) ?? creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)
+  const isOn = (name) => (saving ? pressed[name] : undefined) ?? templateOn(creature.steps, name)
   const press = (name, other) => {
     setSelected(null)
     setPressed(isOn(name) ? { ...pressed, [name]: false } : { [name]: true, [other]: false })
@@ -573,8 +573,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 onEdit={(path) => { const item = inGear(path); if (item && !uncheckedAt(creature.steps, targetAt(block, path))) return openGear(item.entry); const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
                 editing={opened?.line ? null : editing}
                 sectionEnd={(section) => {
-                  const o = finished && printed.find((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section))
-                  return o ? <PrintedOption option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={(s, change) => history.run(act.edit(s, change))} /> : null
+                  const here = finished ? printed.filter((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section)) : []
+                  return here.map((o) => <PrintedOption key={o.id} option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={(s, change) => history.run(act.edit(s, change))} />)
                 }}
               />
             </Guard>

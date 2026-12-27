@@ -21,7 +21,8 @@ const answer = (params, id) => params.selections?.find((a) => a.id === id)
 
 // The options in use: the saved ones, or the default when nothing is saved.
 export function picked(params, { id, selection }) {
-  if (params.option) return (params.picks?.[selection.id] || []).map((p) => selection.options.findIndex((o) => o.id === p)).filter((i) => i >= 0)
+  const picks = params.option && params.picks?.[selection.id]
+  if (picks) return picks.map((p) => selection.options.findIndex((o) => o.id === p)).filter((i) => i >= 0)
   const a = answer(params, id)
   return a ? a.option_indices || [] : selection.options.flatMap((o, i) => (o.default ? [i] : []))
 }

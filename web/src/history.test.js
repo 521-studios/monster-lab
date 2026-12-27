@@ -9,16 +9,24 @@ function setup() {
   let name = 'Old'
   const mates = (s, id) => s.id === id || (s.group && s.group === steps.find((x) => x.id === id)?.group)
   const c = () => ({ name, steps: structuredClone(steps) })
+  const inside = (i) => { if (steps[i]?.group && steps[i].group === steps[i - 1]?.group) throw Object.assign(new Error(`index ${i} is inside a group`), { status: 400 }) }
   const api = {
     fail: false,
     async addStep(_, { index = steps.length, ...s }) {
       if (api.fail) throw new Error('offline')
       if (steps.some((x) => x.id === s.id)) throw Object.assign(new Error('exists'), { status: 409, body: { error: 'step_exists' } })
+      inside(index)
       steps.splice(index, 0, { on: true, id: `s${++n}`, ...s })
       return c()
     },
-    async addGroup(_, { steps: more, index = steps.length }) {
-      const group = more[0].group ?? `g${++n}`
+    async addGroup(_, { steps: more, index = steps.length, replaces }) {
+      if (replaces) {
+        index = steps.findIndex((s) => mates(s, replaces))
+        if (index < 0) throw Object.assign(new Error('gone'), { status: 404 })
+        steps = steps.filter((s) => !mates(s, replaces))
+      }
+      inside(index)
+      const group = more[0].group ?? (more.length > 1 ? `g${++n}` : undefined)
       steps.splice(index, 0, ...more.map((s) => ({ on: true, id: `s${++n}`, ...s, group })))
       return c()
     },
@@ -548,26 +556,44 @@ test('a printed option goes first with its template, which can come off and go b
   await h.undo(); assert.equal(JSON.stringify(steps()), both)
   await h.redo(); assert.equal(order(), 'Greater Ghoul')
   await h.run(act.withTemplates(steps()[0], jacks.templates, find)); assert.equal(order(), 'Greater* Elite* Ghoul'); assert.equal(steps()[0].id, id)
+  const ids = steps().map((s) => s.id)
   await h.undo(); assert.equal(order(), 'Greater Ghoul')
-  await h.redo()
+  await h.redo(); assert.deepEqual(steps().map((s) => s.id), ids)
   await h.run(act.template('Weak', 'Elite', async () => T('Weak'))); assert.equal(order(), 'Greater Ghoul Weak')
+  for (const by of [0, -1]) { // Weak last, then right after the option
+    if (by) await h.run(act.move(steps()[2], by))
+    const weak = JSON.stringify(steps())
+    await h.run(act.withTemplates(steps()[0], jacks.templates, find)); assert.equal(order(), 'Greater* Elite* Ghoul')
+    await h.undo(); assert.equal(JSON.stringify(steps()), weak)
+    await h.redo(); assert.equal(order(), 'Greater* Elite* Ghoul')
+    await h.undo()
+  }
   await h.run(act.withTemplates(steps()[0], jacks.templates, find)); assert.equal(order(), 'Greater* Elite* Ghoul')
 
   // Off as a whole, Elite can still be put on alone.
   await h.run(act.toggle(steps()[0])); await elite(); assert.equal(order(), 'Greater-* Elite-* Ghoul Elite')
+  // On again, the option doesn't bring a second Elite, whether it's pressed or ticked.
+  for (const on of [() => act.option(jacks, find), () => act.toggle(steps()[0])]) {
+    const off = JSON.stringify(steps())
+    await h.run(on()); assert.equal(order(), 'Greater Ghoul Elite')
+    await h.undo(); assert.equal(JSON.stringify(steps()), off)
+  }
   await h.undo(); await h.undo()
   // Another option goes before it, and one template isn't added twice.
   await h.run(act.option({ id: 'tails', name: 'Tails', templates: jacks.templates }, find)); assert.equal(order(), 'Tails Greater* Elite* Ghoul')
   await h.run(act.move(steps()[3], -1)); assert.equal(order(), 'Tails Greater* Elite* Ghoul') // nothing goes under an option
   await h.run(act.option({ id: 'tails' }, find)); assert.equal(order(), 'Greater* Elite* Ghoul')
 
-  // The second call fails, saved or not: nothing is lost.
+  // The call fails, saved or not, or is refused: nothing is lost.
   const was = JSON.stringify(steps())
-  const { addStep } = api
-  for (const saved of [false, true]) {
-    api.addStep = async (...args) => { api.addStep = addStep; if (saved) await addStep(...args); throw new Error('offline') }
-    await elite(); assert.equal(JSON.stringify(steps()), was, String(saved))
+  const { addGroup } = api
+  for (const [saved, status] of [[false], [true], [false, 409]]) {
+    api.addGroup = async (...args) => { api.addGroup = addGroup; if (saved) await addGroup(...args); throw Object.assign(new Error('no'), { status }) }
+    await elite(); assert.equal(JSON.stringify(steps()), was, `${saved} ${status}`)
   }
-  assert.equal(errors.length, 2)
+  assert.equal(errors.length, 3)
   await h.run(act.option(jacks, find)); assert.equal(order(), 'Ghoul')
+  // A template that's there but off doesn't count as on.
+  await h.run(act.add(T('Elite'))); await h.run(act.toggle(steps()[1]))
+  await h.run(act.option(jacks, find)); assert.equal(order(), 'Greater* Elite* Ghoul Elite-')
 })

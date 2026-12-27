@@ -21,6 +21,7 @@ func TestStepCases(t *testing.T) {
 		Steps []string
 		At    json.RawMessage
 		Index *int
+		Repl  *int `json:"replaces"`
 		On    *bool
 		To    string
 		Name  string
@@ -86,8 +87,14 @@ func TestStepCases(t *testing.T) {
 				case o.Op == "rename":
 					method, path, ok = "PATCH", at, 200
 					body["name"] = o.Name
-				case o.Op == "group" || len(steps) > 1:
+				case o.Op == "group" || len(steps) > 1 || o.Repl != nil:
 					path = at + "/groups"
+					if o.Repl != nil {
+						body["replaces"] = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+						if *o.Repl < len(now.Steps) {
+							body["replaces"] = now.Steps[*o.Repl].ID
+						}
+					}
 					body["steps"] = steps
 				default:
 					b, _ := json.Marshal(steps[0])

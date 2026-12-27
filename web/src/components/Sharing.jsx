@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
+import { published } from '../ids.js'
 import { booksIn, broughtBy, licencesIn } from '../licence.js'
 import { stepLabel } from '../replay.js'
 import { EDITIONS } from '../roadmaps.js'
@@ -60,8 +61,8 @@ export default function Sharing({ creature, edition, onFix, onShare, onStop, onO
   const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
   const { license } = creature.json || {}
   const books = booksIn(license)
-  // As the API decides it: templates are published, so they aren't the GM's.
-  const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && creature.steps.find((s) => s.id === r.step)?.kind !== 'template')
+  // As the API decides it: templates and printed options are published, so they aren't the GM's.
+  const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && !published(creature.steps.find((s) => s.id === r.step)))
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
 
   let body

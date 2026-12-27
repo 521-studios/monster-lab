@@ -5,7 +5,7 @@
 import { apply as applyChange, option, tag, untagItems } from './engine.js'
 import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
-import { templateLabel } from './ids.js'
+import { published, templateLabel } from './ids.js'
 import { addedText } from './items.js'
 import { signed, valueAt } from './numbers.js'
 import { weaponLabel } from './strikes.js'
@@ -30,7 +30,7 @@ export async function replay(base, steps, apply, cache, entry, on) {
   const rows = []
   const keyOf = (s) => `${key}|${s.id}|${s.kind}|${JSON.stringify(s.params)}`
   const one = async (s) => {
-    if (s.kind === 'template' || s.kind === 'option') {
+    if (published(s)) {
       const { reason, ...printed } = s.kind === 'option' ? option(base, s.params) : {}
       if (reason) throw Object.assign(new Error(reason), { status: 400 })
       const r = await apply(creature, { ...s, ...printed })
@@ -50,7 +50,7 @@ export async function replay(base, steps, apply, cache, entry, on) {
     return cache.get(k)
   }
   for (const s of steps) {
-    if (!s.on || (!['template', 'option'].includes(s.kind) && !CHANGES.includes(s.kind))) {
+    if (!s.on || (!published(s) && !CHANGES.includes(s.kind))) {
       rows.push({ skipped: true })
       continue
     }

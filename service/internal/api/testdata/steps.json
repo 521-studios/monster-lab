@@ -47,6 +47,20 @@
       { "op": "remove", "at": 2, "want": "(b c)" },
       { "op": "again", "at": [0], "index": 2, "want": "(b c) a" }
     ] },
+  { "about": "steps take the place of a change",
+    "do": [
+      { "op": "add", "steps": ["a"], "want": "a" },
+      { "op": "group", "steps": ["b", "c"], "want": "a (b c)" },
+      { "op": "add", "steps": ["d"], "want": "a (b c) d" },
+      { "op": "again", "at": [1], "replaces": 2, "want": 400 },
+      { "op": "again", "at": [0], "replaces": 1, "want": 409 },
+      { "op": "group", "steps": ["e"], "replaces": 2, "want": "a e d" },
+      { "op": "again", "at": [1, 2], "replaces": 1, "want": "a (b c) d" },
+      { "op": "again", "at": [1, 2], "replaces": 1, "want": "a (b c) d" },
+      { "op": "group", "steps": ["f"], "replaces": 9, "want": 404 },
+      { "op": "group", "steps": ["f"], "replaces": 0, "index": 0, "want": 400 },
+      { "op": "group", "steps": ["f", "g"], "replaces": 0, "want": "(f g) (b c) d" }
+    ] },
   { "about": "the name",
     "do": [
       { "op": "rename", "name": " Bob ", "want": "", "name_is": "Bob" },

@@ -206,6 +206,20 @@ func (c *Creature) AddGroup(steps []Step, index *int) error {
 	return c.insert(steps, index)
 }
 
+// Replace puts steps where the change with the step called id is, all at once.
+func (c *Creature) Replace(id string, steps []Step) error {
+	i := c.Find(id)
+	if i < 0 {
+		return ErrStepNotFound
+	}
+	from, to := c.span(i)
+	c.Steps = slices.Concat(c.Steps[:from], c.Steps[to:])
+	if len(steps) == 1 {
+		return c.Add(steps[0], &from)
+	}
+	return c.AddGroup(steps, &from)
+}
+
 func (c *Creature) insert(steps []Step, index *int) error {
 	for i := range steps {
 		if !ulid.Valid(steps[i].ID) {

@@ -399,6 +399,9 @@ paths:
       description: |
         The steps get a `group`. They stay next to each other, and switching, moving or
         deleting any of them does it to all. All are saved, or none.
+
+        With `replaces`, they go in the place of a change that's there, in the same save. One
+        step will do then, and gets no `group`.
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -411,8 +414,8 @@ paths:
               properties:
                 steps:
                   type: array
-                  minItems: 2
-                  description: "All on, or all off. `group` is only for putting back steps that had one: a ULID, the same on each."
+                  minItems: 1
+                  description: "At least 2, unless replaces is sent. All on, or all off. `group` is only for putting back steps that had one: a ULID, the same on each."
                   items:
                     type: object
                     additionalProperties: false
@@ -425,6 +428,7 @@ paths:
                       params: { $ref: "#/components/schemas/StepParams" }
                       group: { type: string }
                 index: { type: integer, minimum: 0, description: "Where the first step goes, counted from 0. Leave it out to add them at the end." }
+                replaces: { type: string, description: "The id of a step. It goes, with the rest of its group, and the new steps may have its id. Not with index." }
       responses:
         "201":
           description: Created

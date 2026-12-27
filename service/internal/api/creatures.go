@@ -398,15 +398,25 @@ func (s *newStep) UnmarshalJSON(b []byte) error {
 
 func (h creatures) addGroup(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Steps []newStep `json:"steps"`
-		Index *int      `json:"index"`
+		Steps    []newStep `json:"steps"`
+		Index    *int      `json:"index"`
+		Replaces string    `json:"replaces"`
 	}
 	if readJSON(w, r, &in) {
 		steps := make([]lab.Step, len(in.Steps))
 		for i, s := range in.Steps {
 			steps[i] = lab.Step(s)
 		}
-		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error { return c.AddGroup(steps, in.Index) })
+		if in.Replaces != "" && in.Index != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request", "send index or replaces, not both")
+			return
+		}
+		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error {
+			if in.Replaces != "" {
+				return c.Replace(in.Replaces, steps)
+			}
+			return c.AddGroup(steps, in.Index)
+		})
 	}
 }
 

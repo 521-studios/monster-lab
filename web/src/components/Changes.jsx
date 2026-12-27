@@ -6,7 +6,7 @@ import { needsChoice } from '../choices.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { changeLabel, stepLabel } from '../replay.js'
-import { sameEntry } from '../ids.js'
+import { published, sameEntry } from '../ids.js'
 import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
@@ -15,8 +15,8 @@ const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
 function refused(step, error) {
-  const skill = /invalid skill name/.test(errorMessage(error)) && step.params.selections.find((a) => a.skill)?.skill
-  return skill ? `“${skill}” isn't a skill. Pick one from the list, or type a Lore such as Legal Lore.` : "One of the choices made here isn't one this template offers. Choose again, or clear them."
+  const skill = /invalid skill name/.test(errorMessage(error)) && step.params.selections?.find((a) => a.skill)?.skill
+  return skill ? `“${skill}” isn't a skill. Pick one from the list, or type a Lore such as Legal Lore.` : `One of the choices made here isn't one this ${step.kind} offers. Choose again, or clear them.`
 }
 
 // What a step did, in a word or two for its row.
@@ -33,7 +33,7 @@ function effect(step, row, steps) {
   }
   if (step.kind === 'add' && toCheck(steps, step)) return CHECK
   if (['add', 'equip', 'unequip', 'remove'].includes(step.kind)) return ''
-  if (step.kind !== 'template' && step.kind !== 'option') {
+  if (!published(step)) {
     const [was, now] = [row.before, row.after].map((c) => valueAt(c, targetOf(step)))
     const plain = (v) => typeof v === 'number' || parseFormula(v) !== null
     const sign = isSigned(row.after, targetOf(step))

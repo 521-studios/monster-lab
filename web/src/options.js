@@ -1,6 +1,8 @@
 // The options a published creature prints in its sidebars (521-architect monster-lab.md section 1): its entry's
 // options, { id, name, sidebars?, templates?, changes }. One is put on by an option step.
 
+import { templateOn } from './history.js'
+
 // What it asks for, as /templates/apply lists it.
 export const choicesOf = (o) =>
   o.changes.flatMap((c, i) => (c.effects ?? []).flatMap(({ operation, selection }, j) => (operation === 'select' ? [{ id: `c${i}/e${j}`, selection }] : [])))
@@ -11,7 +13,7 @@ export const stepOf = (steps, o) => steps.find((s) => s.on && s.kind === 'option
 // The templates printed with a step's option that aren't on, by name.
 export function lacking(options, steps, step) {
   const o = step.on && step.kind === 'option' && options.find((x) => x.id === step.params.option)
-  return o ? (o.templates ?? []).map((t) => t.name).filter((name) => !steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)) : []
+  return o ? (o.templates ?? []).map((t) => t.name).filter((name) => !templateOn(steps, name)) : []
 }
 
 // Where the entry prints it: a path of sections for each of its sidebars, from the top one down to it. A plain section

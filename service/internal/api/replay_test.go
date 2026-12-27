@@ -118,6 +118,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fakeEntries are a creature with a Strike, and weapons.
 var fakeEntries = map[string]string{
+	"condition": `{"name":"Prone"}`,
 	"fencer": `{"name":"Fencer","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":3,"dex":1},"offense":{"offensive_actions":[
 		{"name":"Melee","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","traits":[{"name":"agile"}],"bonus":{"bonuses":[9,5,1]},"damage":[{"formula":"1d4+3","damage_type":"bludgeoning"}]}}]}}}`,
 	"hydra": `{"name":"Hydra","log":"","extra":[],"options":[
@@ -279,6 +280,23 @@ func TestOption(t *testing.T) {
 	}
 	for _, bad := range []string{`{}`, `{"option":""}`, `{"option":"a","picks":["b"]}`, `{"option":"a","picks":{"b":"c"}}`} {
 		c.do("POST", p+"/steps", option(bad), 400)
+	}
+	scratch := "/" + c.do("POST", "", `{}`, 201).ID
+	c.do("POST", scratch+"/steps", roadmap, 201)
+	if got := c.do("POST", scratch+"/steps", `{"kind":"option","params":{"option":"skymetal"}}`, 201); got.Results[1].Reason != "a creature built from scratch has no printed options" {
+		t.Errorf("from scratch: %+v", got.Results)
+	}
+	if got := c.do("POST", "", `{"base":{"game_id":"condition","version":"1.0"}}`, 201); !strings.HasSuffix(got.ReplayError, ": it isn't a creature") {
+		t.Errorf("a condition as a creature: %+v", got)
+	}
+}
+
+func TestOriginal(t *testing.T) {
+	for kind, want := range map[string]bool{"template": false, "option": false, "set": true} {
+		c := lab.Creature{Base: &lab.Base{}, Steps: []lab.Step{{ID: "x", Kind: kind}}, Finished: lab.Finished{Results: []lab.Result{{Step: "x", Status: lab.Applied}}}}
+		if c.Original() != want {
+			t.Errorf("%s: %v", kind, !want)
+		}
 	}
 }
 
