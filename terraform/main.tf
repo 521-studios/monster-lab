@@ -120,7 +120,7 @@ resource "aws_lambda_function" "api" {
   handler          = "bootstrap"
   runtime          = "provided.al2023"
   architectures    = ["arm64"]
-  memory_size      = 1769 # for the CPU, one whole vCPU: a replay is all JavaScript, and uses under 100 MB
+  memory_size      = 1769 # for the CPU, one whole vCPU: a replay is all JavaScript, and needs far less memory (GOGC, below)
   timeout          = 30
 
   # Replays need no sign-in and can run for 12 seconds. This keeps a flood of them from
@@ -139,6 +139,10 @@ resource "aws_lambda_function" "api" {
       OIDC_READ_AUDIENCES = var.oidc_read_audiences
       # The rules API, through this app's own CloudFront: public, no IAM needed.
       PFSRD2_API_URL = "https://monsterlab.${var.env == "production" ? "" : "${var.env}."}521studios.com/api/pfsrd2"
+      # Collect garbage less often: about an eighth off a replay, for 93 MB at most instead of 69
+      # when measured (fc82.5). The limit makes it collect more again before memory runs out.
+      GOGC       = "400"
+      GOMEMLIMIT = "1GiB"
     }
   }
 
