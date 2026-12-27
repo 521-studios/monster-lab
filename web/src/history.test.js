@@ -612,6 +612,14 @@ test('an option is ticked and pressed against what is saved by then', async () =
   await h.undo(); assert.equal(order(steps), 'Greater-* Elite-* Elite')
   await h.redo(); assert.equal(order(steps), 'Greater Elite')
 
+  // Pressed or ticked, then ticked again before that's saved: it keeps its own Elite.
+  for (const first of [(t) => t.act.option(jacks, find), (t) => t.act.toggle(t.steps()[0])]) {
+    const t = setup()
+    await t.h.run(t.act.option(jacks, find)); await t.h.run(t.act.toggle(t.steps()[0]))
+    await Promise.all([t.h.run(first(t)), t.h.run(t.act.toggle(t.steps()[0]))])
+    assert.equal(order(t.steps), 'Greater* Elite*')
+  }
+
   // Weak is taken off but the reply is lost: it goes back to its place.
   ;({ h, act, api, steps, errors } = setup())
   await h.run(act.add(T('Ghoul'))); await h.run(act.add(T('Weak')))

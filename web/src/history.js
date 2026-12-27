@@ -177,8 +177,10 @@ export function actions(api, id, latest) {
       let action
       const pick = () => {
         const { steps } = latest()
-        const all = steps.filter((s) => step.group && s.group === step.group)
-        const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(steps, s.params.name)) : []
+        const { group } = steps[place(step)] ?? step
+        const all = steps.filter((s) => group && s.group === group)
+        const others = steps.filter((s) => !all.includes(s))
+        const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(others, s.params.name)) : []
         if (twice.length) return this.swap(step, (was) => was.filter((s) => !twice.some((t) => t.id === s.id)).map((s) => ({ ...s, on: true })))
         return {
           do: () => api.editStep(id, step.id, { on: !step.on }),
