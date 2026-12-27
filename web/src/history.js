@@ -263,6 +263,31 @@ export function actions(api, id, latest) {
     withTemplates(step, templates, find) {
       return this.press(() => false, against(templates), async () => this.swap(step, async (was) => [...was, ...(await find())]))
     },
+    // Changes a printed option's picks, and the templates that came with it, in one save. asks(was, now) says which templates
+    // the new params need, and which to add: those of the choices just picked, so one that the GM took off stays off.
+    picks(step, change, asks, find) {
+      let action
+      const pick = () => {
+        const { steps } = latest()
+        const mine = steps[place(step)] ?? step
+        const { needs, adds } = asks(mine.params, change(mine.params))
+        const has = (list, name) => list.some((t) => (t.params?.name ?? t.name) === name)
+        const mates = steps.filter((s) => mine.group && s.group === mine.group && s.kind === 'template')
+        const gone = mates.filter((s) => !has(needs, s.params.name))
+        const come = adds.filter((t) => !templateOn(steps, t.name) && !has(mates, t.name))
+        if (!gone.length && !come.length) return this.edit(step, change)
+        const other = against(come)
+        return this.press(() => false, has(gone, other) ? undefined : other, async () => this.swap(step, async ([s, ...rest]) => [
+          { ...s, params: change(s.params) },
+          ...rest.filter((x) => !gone.some((g) => g.id === x.id)),
+          ...(await find(come.map((t) => t.name))).map((t) => ({ ...t, on: s.on })),
+        ]))
+      }
+      return {
+        do: () => (action ??= pick()).do(),
+        undo: () => action.undo(),
+      }
+    },
     // Puts other steps where a change is, in one save: make(its steps) gives them. The first is the same step in both.
     swap(step, make) {
       let was, now

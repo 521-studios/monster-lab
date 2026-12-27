@@ -634,3 +634,67 @@ test('an option is ticked and pressed against what is saved by then', async () =
   await h.run(act.withTemplates(steps()[0], jacks.templates, async () => { throw new Error('offline') }))
   assert.deepEqual([calls, errors.length, order(steps)], [0, 2, 'Greater Ghoul Weak'])
 })
+
+test("a printed option's templates follow what is picked in it", async () => {
+  const T = (name) => ({ kind: 'template', params: { name } })
+  const find = async (names) => names.map(T)
+  const BRING = { crimson: ['Elite'], red: ['Elite'], frail: ['Weak'] }
+  const named = (picks) => picks.flatMap((p) => BRING[p] ?? []).map((name) => ({ name }))
+  const asks = (was, now) => ({ needs: named(now.picks), adds: named(now.picks.filter((p) => !was.picks.includes(p))) })
+  const made = async (...picks) => {
+    const t = setup()
+    await t.h.run(t.act.add(T('Ghoul')))
+    await t.h.run(t.act.option({ id: 'brood', name: 'Brood' }, async () => []))
+    const pick = (...to) => t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: to }), asks, find))
+    await t.h.run(t.act.edit(t.steps()[0], (p) => ({ ...p, picks: [] })))
+    if (picks.length) await pick(...picks)
+    return { ...t, pick, order: () => t.steps().map((s) => (s.params.picks ? `Brood(${s.params.picks})` : s.params.name) + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ') }
+  }
+
+  let t = await made('azure')
+  const { id } = t.steps()[0]
+  const steps = [[['crimson'], 'Brood(crimson)* Elite* Ghoul'], [['red'], 'Brood(red)* Elite* Ghoul'], [['azure'], 'Brood(azure) Ghoul'], [['crimson'], 'Brood(crimson)* Elite* Ghoul'], [[], 'Brood() Ghoul']]
+  for (const [to, want] of steps) {
+    const all = () => JSON.stringify(t.steps().map((s) => ({ ...s, group: Boolean(s.group) }))) // each save makes a new one
+    const was = all()
+    await t.pick(...to); assert.equal(t.order(), want); assert.equal(t.steps()[0].id, id)
+    const now = all()
+    await t.h.undo(); assert.equal(all(), was, want)
+    await t.h.redo(); assert.equal(all(), now, want)
+  }
+
+  // Another choice doesn't bring back an Elite that the GM took off, and one still needed stays.
+  t = await made('crimson')
+  await t.h.run(t.act.template('Elite', 'Weak')); assert.equal(t.order(), 'Brood(crimson) Ghoul')
+  await t.pick('crimson', 'azure'); assert.equal(t.order(), 'Brood(crimson,azure) Ghoul')
+  await t.pick('crimson', 'azure', 'red'); assert.equal(t.order(), 'Brood(crimson,azure,red)* Elite* Ghoul')
+  await t.pick('azure', 'red'); assert.equal(t.order(), 'Brood(azure,red)* Elite* Ghoul')
+
+  // The GM's own Elite isn't added twice, and stays.
+  t = await made('azure')
+  await t.h.run(t.act.add(T('Elite')))
+  await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson) Ghoul Elite')
+  await t.pick('azure'); assert.equal(t.order(), 'Brood(azure) Ghoul Elite')
+
+  // Weak goes when Elite comes, whether it's the GM's own or came with the last pick.
+  t = await made('azure')
+  await t.h.run(t.act.add(T('Weak')))
+  await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson)* Elite* Ghoul')
+  await t.h.undo(); assert.equal(t.order(), 'Brood(azure) Ghoul Weak')
+  t = await made('frail')
+  await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson)* Elite* Ghoul')
+  await t.h.undo(); assert.equal(t.order(), 'Brood(frail)* Weak* Ghoul')
+
+  // Off, it stays off as a whole, with one Elite.
+  await t.h.run(t.act.toggle(t.steps()[0]))
+  await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson)-* Elite-* Ghoul')
+  await t.pick('red'); assert.equal(t.order(), 'Brood(red)-* Elite-* Ghoul')
+
+  // Quick picks each build on the last.
+  await t.h.run(t.act.toggle(t.steps()[0]))
+  await Promise.all([t.pick('azure'), t.pick('crimson'), t.pick('azure')]); assert.equal(t.order(), 'Brood(azure) Ghoul')
+
+  // The template can't be looked up: the pick isn't saved without it.
+  await t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: ['crimson'] }), asks, async () => { throw new Error('offline') }))
+  assert.deepEqual([t.order(), t.errors], ['Brood(azure) Ghoul', ['offline']])
+})

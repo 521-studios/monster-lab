@@ -121,9 +121,16 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                 </button>
                 {open ? (
                   <div className="step-more">
-                    {group.length > 1 ? (
-                      <ul className="parts">{group.map((x, k) => <li key={x.id}>{stepLabel(x).replace(/^Borrowed (.*) from .*$/, '$1')}{did[k] && s.on ? <span className="mute"> · {did[k]}</span> : null}<Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} {...{ lastRow, edition, onEdit }} /></li>)}</ul>
-                    ) : <Detail step={s} row={rows?.[placeOf(s)]} by={takenBy(steps, rows, s)} {...{ lastRow, edition, onEdit }} />}
+                    {/* One step is drawn as a list too, so that a choice keeps the focus when it brings a template. */}
+                    <ul className={group.length > 1 ? 'parts' : 'parts alone'} role={group.length > 1 ? undefined : 'presentation'}>
+                      {group.map((x, k) => (
+                        <li key={x.id}>
+                          {group.length > 1 ? stepLabel(x).replace(/^Borrowed (.*) from .*$/, '$1') : null}
+                          {group.length > 1 && did[k] && s.on ? <span className="mute"> · {did[k]}</span> : null}
+                          <Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} {...{ lastRow, edition, onEdit }} />
+                        </li>
+                      ))}
+                    </ul>
                     {lacks.length ? <p>The book adds {lacks.join(' and ')} with this. <button type="button" onClick={() => onPutBack(s)}>Add {lacks.join(' and ')}</button></p> : null}
                     {!s.on ? <p>Off, so the creature is worked out without {group.length > 1 ? 'them' : 'it'}.</p> : null}
                     {s.kind === 'roadmap' ? null : (

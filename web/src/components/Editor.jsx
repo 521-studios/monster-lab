@@ -13,7 +13,7 @@ import { ACTIONS } from '../strikes.js'
 import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
-import { choicesOf, lacking, placesOf, stepOf } from '../options.js'
+import { choicesOf, justPicked, lacking, placesOf, stepOf, templatesOf } from '../options.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, published, refOf } from '../ids.js'
@@ -390,7 +390,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     setPressed({ ...pressed, [`option ${o.id}`]: on })
     choosing.current = on && fromPanel && choicesOf(o).length ? o : null
     if (choosing.current) sectionOf(o)
-    save(act.option(o, () => findTemplates((o.templates ?? []).map((t) => t.name))))
+    const templates = templatesOf(o, { option: o.id })
+    save(act.option({ ...o, templates }, () => findTemplates(templates.map((t) => t.name))))
+  }
+  const editStep = (s, change) => {
+    const o = s.kind === 'option' && printed.find((x) => x.id === s.params.option)
+    if (!o) return history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))
+    return history.run(act.picks(s, change, (was, now) => ({ needs: templatesOf(o, now), adds: justPicked(o, was, now) }), findTemplates))
   }
   // The first section that prints it, unfolded, or null.
   function sectionOf(o) {
@@ -494,12 +500,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         onSelect={setSelected}
         edition={edition}
         lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
-        onEdit={(s, change) => history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))}
+        onEdit={editStep}
         onToggle={(s) => history.run(act.toggle(s))}
         onMove={(s, by) => history.run(act.move(s, by))}
         onRemove={(s) => history.run(act.remove(s))}
         bare={(s) => lacking(printed, creature.steps, s)}
-        onPutBack={(s) => save(act.withTemplates(s, printed.find((o) => o.id === s.params.option).templates, () => findTemplates(lacking(printed, latest.current.steps, s))))}
+        onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
       {children?.({ creature, edition: scratch || base ? edition : undefined, fix, quietly, onError: setError })}
     </aside>
@@ -574,7 +580,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 editing={opened?.line ? null : editing}
                 sectionEnd={(section) => {
                   const here = finished ? printed.filter((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section)) : []
-                  return here.map((o) => <PrintedOption key={o.id} option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={(s, change) => history.run(act.edit(s, change))} />)
+                  return here.map((o) => <PrintedOption key={o.id} option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={editStep} />)
                 }}
               />
             </Guard>
