@@ -182,6 +182,9 @@ export function effectsFor(creature, { attack }) {
 export const abilityNamed = (creature, name) => ['offense/offensive_actions', 'interaction_abilities', 'defense/automatic_abilities', 'defense/reactive_abilities']
   .flatMap((at) => valueAt(creature, `/stat_block/${at}`) || []).find((a) => lower(a.name || '') === lower(name))
 
+// A published ability's rules, as a stat block holds them. row is from api/pfsrd2.js.
+export const rulesOf = ({ item: { license, schema_version, type, ...rules } }) => rules
+
 // The steps that give a Strike an effect. row is its published ability, from api/pfsrd2.js, or null. too: the ability
 // goes among the creature's own as well, unless it's there.
 export function effectSteps(creature, section, on, name, row, too) {
@@ -189,8 +192,7 @@ export function effectSteps(creature, section, on, name, row, too) {
   const link = row && { name, alt: name, type: 'link', 'game-obj': row.item['game-obj'], aonid: row.item.aonid }
   const effect = { kind: 'add', params: { section, item: effectItem(name, link), text: `Added ${name} to its ${on}${both ? ' and its abilities' : ''}` } }
   if (!both) return [effect]
-  const { license, schema_version, type, ...rules } = row.item
-  const ability = part('ability', { name, ability_type: 'offensive', ...(rules.action_type ? { action_type: rules.action_type } : {}), universal_monster_ability: rules })
+  const ability = part('ability', { name, ability_type: 'offensive', ...(row.item.action_type ? { action_type: row.item.action_type } : {}), universal_monster_ability: rulesOf(row) })
   return [effect, { kind: 'add', params: { section: ACTIONS, item: part('offensive_action', { name, offensive_action_type: 'ability', ability }), text: `Added ability ${name}`, from: refOf(row) } }]
 }
 export function addDamage(section, on, fields) {

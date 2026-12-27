@@ -10,6 +10,7 @@ import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
 import { GEAR, lineOf, takeOff, wornSteps, wornText } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
+import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
@@ -18,6 +19,7 @@ import { idOf, refOf } from '../ids.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
+import { Words } from './HPLine.jsx'
 import ItemDialog, { Checked, RemoveItem } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import { DamageKind } from './StrikeParts.jsx'
@@ -182,7 +184,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (root.current.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || root.current.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
-    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`) || find(list.replace(/automatic_abilities$/, 'hp')))?.focus() // reactions share a plus, and so does telepathy; the HP line has none
+    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
@@ -315,6 +317,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   }
   const damage = number?.formula ? valueAt(block, editing) : null
   const ability = damage && abilityDamage(block, editing)
+  const words = found?.what === 'HP entry' && takesWords(found.item, valueAt(start, found.target)) ? <Words key={found.target} item={found.item} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
   const remove = () => {
     closed()
     next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
@@ -544,6 +547,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
               {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={`${ability ? ability.name : found.on} damage`} fixed={ability && !ability.follows} edition={edition} settled={settled} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
+              {words}
               {found ? <RemoveItem found={found} creature={block} onRemove={() => remove()} /> : null}
             </NumberDialog>
           ) : finished && editing === ALIGNMENT ? (
@@ -577,7 +581,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               onChecked={checked}
               onRemove={() => (inGear(editing) ? openGear(found.entry) : remove())}
               onClose={() => setEditing((e) => (e === opened ? null : e))}
-            />
+            >{words}</ItemDialog>
           ) : null}
         </>
       ) : baseError ? (

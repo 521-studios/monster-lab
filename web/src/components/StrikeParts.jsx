@@ -1,9 +1,9 @@
 // The boxes for the parts of a Strike: its traits, and what its damage does.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { parseFormula, valueAt } from '../numbers.js'
 import { COMMON, addDamage, addTrait, changeEffect, changeTrait, changed, effectSteps, effectsFor, hasOnce, laterAttacks, splitTrait, strikeName, typesFor, valuesFor } from '../strikes.js'
-import { Field, Picks, Send, form, tidy } from './form.jsx'
+import { Field, Picks, Send, form, tidy, useTyped } from './form.jsx'
 import { TraitSearch } from './TraitSearch.jsx'
 
 const strikeAt = (creature, list) => valueAt(creature, list.replace(/\/attack\/\w+$/, ''))
@@ -13,26 +13,13 @@ const lower = (s) => s.toLowerCase()
 // The type of one part of a Strike's or an ability's damage, under its number. fixed: the ability's text can't follow. item is the part, target its own, and name what a change calls it.
 // Both save as they're changed, as the number does.
 export function DamageKind({ item, target, name, fixed, edition, settled, onChange }) {
-  const [text, setText] = useState(null) // as typed, until it's saved
-  const sent = useRef(null) // saved, but maybe not shown yet
-  const now = item.damage_type || ''
-  useEffect(() => { if (settled) sent.current = null }, [settled, now]) // shown by now, or it failed
-  const save = (to) => {
-    const was = sent.current ?? now
-    setText(null)
-    if (to === null || tidy(to) === was) return
-    sent.current = tidy(to)
-    onChange(changed(`${target}/damage_type`, name, was, tidy(to), 'no type').params)
-  }
-  const latest = useRef(null)
-  latest.current = () => save(text)
-  useEffect(() => () => latest.current(), []) // Escape closes the box without leaving the field
+  const { text, save, input } = useTyped(item.damage_type || '', settled, (to, was) => onChange(changed(`${target}/damage_type`, name, was, to, 'no type').params))
   const persist = (on) => onChange({ ...changed(`${target}/persistent`, name, on ? 'not persistent' : 'persistent', on ? 'persistent' : 'not persistent').params, value: on })
   return (
     <div className="item-form damage-kind">
-      <Field label="Type"><input value={text ?? sent.current ?? now} maxLength={60} autoCapitalize="none" onChange={(e) => setText(e.target.value)} onBlur={() => save(text)} onKeyDown={(e) => e.key === 'Enter' && save(text)} /></Field>
+      <Field label="Type"><input {...input} maxLength={60} /></Field>
       {fixed ? <p className="mute">Its text can't follow a new type or persistence: the words stay as they are.</p> : null}
-      <Picks label="Common types" names={typesFor(edition).filter((t) => t !== (text ?? now))} onPick={save} />
+      <Picks label="Common types" names={typesFor(edition).filter((t) => t !== text)} onPick={save} />
       <Check checked={Boolean(item.persistent)} onChange={persist}>Persistent</Check>
     </div>
   )
