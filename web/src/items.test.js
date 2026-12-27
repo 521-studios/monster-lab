@@ -62,6 +62,15 @@ test('adds Speeds and defenses, which later changes can name', async () => {
   assert.equal(creature.stat_block.defense.hitpoints[0].weaknesses[0].modifiers[0].name, 'except silver')
 })
 
+test('adds a weakness with no number, as the book prints some', async () => {
+  const crabs = { kind: 'add', params: { section: end('defense/hitpoints/0/weaknesses').section, item: defenseItem('weakness', { name: 'fear of crabs', value: undefined, except: '' }) } }
+  assert.equal(stepLabel(crabs), 'Added weakness fear of crabs')
+  const { creature } = await run(crabs)
+  const at = '/stat_block/defense/hitpoints/0/weaknesses/0'
+  assert.ok(!('value' in valueAt(creature, at)))
+  assert.equal(itemAt(creature, at).name, 'fear of crabs')
+})
+
 test('an ability goes where the book puts it, and can be opened again', async () => {
   const fields = { name: 'Wing Buffet', action: 'Reaction', traits: ['mental'], trigger: 'It is hit.', text: 'It hits back.' }
   const buffet = abilityStep(end('defense/automatic_abilities').section, fields)

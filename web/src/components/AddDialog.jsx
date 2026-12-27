@@ -88,15 +88,16 @@ function Defense({ end, onAdd }) {
   const [amount, setAmount] = useState('5')
   const [except, setExcept] = useState('')
   const immune = end.what === 'immunity'
-  const value = parse(amount)
-  const ok = tidy(name) && (immune || value > 0)
+  const none = !amount.trim() // the book prints some with no number, such as "fear of crabs"
+  const value = none ? undefined : parse(amount)
+  const ok = tidy(name) && (immune || none || value > 0)
   const add = (name) => onAdd({ kind: 'add', params: { section: end.section, item: defenseItem(end.what, { name, value, except: tidy(except) }) } })
   return (
     <form {...form(() => ok && add(tidy(name)))}>
       <Field label={immune ? 'Immune to' : `${end.what === 'weakness' ? 'Weak' : 'Resistant'} to`}><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></Field>
       {immune ? <Picks label="Common immunities" names={IMMUNITIES} onPick={add} /> : (
         <>
-          <Field label="Amount"><input type="number" min="1" max="9999" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label="Amount" hint="empty if it has no number"><input type="number" min="1" max="9999" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Note" hint="optional, such as “except silver”"><input value={except} maxLength={120} onChange={(e) => setExcept(e.target.value)} /></Field>
         </>
       )}
