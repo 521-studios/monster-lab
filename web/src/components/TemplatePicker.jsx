@@ -37,7 +37,7 @@ export default function TemplatePicker({ edition, toSharing, onPick, onClose }) 
         {hits?.map((t) => (
           <li key={idOf(t)}>
             <button type="button" onClick={() => onPick(t)}>
-              <b>{t.name}</b> <small>{t.source}</small> <OtherEdition own={edition} value={from} />
+              <b>{t.name}</b> <small>{t.type === 'monster_families' ? 'Family, ' : ''}{t.source}</small> <OtherEdition own={edition} value={from} />
             </button>
           </li>
         ))}

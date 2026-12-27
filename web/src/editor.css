@@ -163,7 +163,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
 @media (max-width: 819px) { .number .picker ul { max-height: 28vh; } } /* so that what is under it shows too */
-.picker li button { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 0 4px; text-align: left; }
+.picker li button { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 6px 4px; text-align: left; }
 .picker li button:hover { background: var(--hover); }
 .picker li button.link { width: auto; border: 0; padding: 0; }
 .off { margin: 0; }

@@ -1,6 +1,7 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
 import { apply, calculatedLevel, levelInputs, proseSpan } from './engine.js'
+import { templateLabel } from './ids.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
 const ATTRIBUTES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
@@ -224,7 +225,7 @@ export function parts(base, steps, rows, target, from = 'as published') {
     const [was, now] = [valueAt(rows[i].before, target), valueAt(rows[i].after, target)]
     if (now === undefined || now === was) return
     const own = targetOf(s) === target
-    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? `${s.params.name} template` : s.kind === 'level' ? 'level change' : was === undefined && ['add', 'training'].includes(s.kind) ? 'as added' : s.kind === 'training' ? 'training' : s.params.name || 'another change')
+    add(difference(now, was ?? (typeof now === 'string' ? '0' : 0)), own ? 'your changes' : s.kind === 'template' ? templateLabel(s.params) : s.kind === 'level' ? 'level change' : was === undefined && ['add', 'training'].includes(s.kind) ? 'as added' : s.kind === 'training' ? 'training' : s.params.name || 'another change')
   })
   return out.filter(([n], i) => n || !i)
 }
