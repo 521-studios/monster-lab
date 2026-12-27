@@ -20,7 +20,7 @@ const LISTS = [
   [`${HP}/immunities`, 'immunity', 'Add an immunity'],
   [`${HP}/resistances`, 'resistance', 'Add a resistance'],
   [`${HP}/weaknesses`, 'weakness', 'Add a weakness'],
-  [`${HP}/automatic_abilities`, 'HP entry'], // no plus yet
+  [`${HP}/automatic_abilities`, 'HP entry', 'Add to the HP line'],
   ['/stat_block/interaction_abilities', 'ability', 'Add an ability'],
   ['/stat_block/defense/(?:automatic|reactive)_abilities', 'ability', 'Add an ability to the defenses'],
   [ACTIONS_LIST, 'ability', 'Add an ability to the offense'],
@@ -41,7 +41,7 @@ export function endAt(creature, path) {
   const list = path.endsWith('/-') ? path.slice(0, -2) : null
   const found = list && listOf(list)
   if (!found) return null
-  const label = found.what === 'rank' ? `Add a spell to ${valueAt(creature, list.replace(/spell_list$/, 'name'))}` : found.label
+  const label = found.what === 'HP entry' ? ofHP(found.label, valueAt(creature, list.replace(/\/\w+$/, ''))) : found.what === 'rank' ? `Add a spell to ${valueAt(creature, list.replace(/spell_list$/, 'name'))}` : found.label
   return { list, what: found.what, label, section: targetAt(creature, list) }
 }
 

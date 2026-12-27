@@ -5,6 +5,7 @@ import { parse, valueAt } from '../numbers.js'
 import { KINDS } from '../borrow.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { GearSearch } from './Gear.jsx'
+import { AddToHPLine } from './HPLine.jsx'
 import { AddLanguage, AddSense } from './Senses.jsx'
 import { AddSpell, AddSpells } from './Spells.jsx'
 import { AddStrike } from './Strike.jsx'
@@ -18,7 +19,7 @@ const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death eff
 // form: what a search starts with, and where else it can send the GM. onBorrow goes to
 // borrowing one of these instead.
 export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onBorrow, onClose, ...more }) {
-  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, 'Strike trait': AddStrikeTrait, damage: AddDamage, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells }[end.what] || Defense
+  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, 'Strike trait': AddStrikeTrait, damage: AddDamage, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells, 'HP entry': AddToHPLine }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
       <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />

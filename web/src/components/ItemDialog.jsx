@@ -39,7 +39,7 @@ export const Checked = ({ check, onChecked }) => <div><p>Check against its level
 // another weapon in a Strike's place, or armor in armor's. onTakeOff takes armor off.
 // onGo(path) goes to a weapon's Strike, or to its line in the gear. onRunes is Runes's onSave. path is where found is now. onSlots(steps)
 // saves several at once. onParts(steps) saves a change to one part of a Strike. canSwap: a Strike's weapon can be another.
-export default function ItemDialog({ found, step, steps, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose }) {
+export default function ItemDialog({ found, step, steps, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose, children }) {
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
@@ -69,6 +69,7 @@ export default function ItemDialog({ found, step, steps, creature, edition, toSh
       {canSwap && what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       {line && weaponLink(line) && q === null ? <button type="button" className="quiet swap" onClick={() => onGo(`${GEAR}/${valueAt(creature, GEAR).indexOf(line)}`)}>Runes and material</button> : null}
       {onChecked ? <Checked check={check} onChecked={onChecked} /> : null}
+      {children}
       <RemoveItem {...{ found, creature, onRemove }} />
       {what === 'spell' ? <Rules spell={item} /> : null}
     </Popup>

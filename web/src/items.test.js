@@ -83,7 +83,7 @@ test('changes and removes what is on the HP line, and says what stays', async ()
   const [stench, healing, temporary] = [[0, 0], [0, 1], [1, 0]].map(([i, j]) => itemAt(c, at(i, j)))
   assert.deepEqual([stench, healing, temporary].map((f) => f.name), ['stench, body', 'fast healing 10, body', 'plus 5 temporary HP'])
   assert.deepEqual([[0, 0], [0, 1], [1, 0]].map(([i, j]) => numberAt(c, at(i, j))?.name), [undefined, 'Fast healing, body', undefined])
-  assert.equal(endAt(c, at(0, '-')).label, undefined) // no plus
+  assert.deepEqual([0, 1].map((i) => endAt(c, at(i, '-')).label), ['Add to the HP line, body', 'Add to the HP line'])
   assert.equal(staysOf(c, stench), 'Its Stench ability stays: remove that on its own.')
   assert.equal(staysOf(c, itemAt(c, '/stat_block/interaction_abilities/0')), 'Stench stays on its HP line: remove that on its own.')
   assert.equal(staysOf(c, healing), null)
