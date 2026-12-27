@@ -82,7 +82,7 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
   return (
     <Popup name={title} onFlush={flush} onClose={onClose}>
       {now ? <p className="rune-name" role="status">{runedName(now)}</p> : null}
-      <p>
+      <p className="runes-about">
         {strikes.length ? <>
           Attack and damage stay as they are: change them by hand on its {strikes.map(({ attack }, i) => (
             <span key={paths[i]}>{i ? ' or ' : ''}<button type="button" className="link" onClick={() => onGo(paths[i])}>{strikes.length > 1 ? `${attack.name} ` : ''}Strike</button></span>
