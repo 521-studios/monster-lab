@@ -2,6 +2,7 @@ import { Markdown } from '@521studios/pfsrd2-display'
 import { useState } from 'react'
 import { GEAR, lineOf } from '../gear.js'
 import { swapLoses, weaponLink } from '../runes.js'
+import { staysOf } from '../items.js'
 import { stepLabel } from '../replay.js'
 import { valueAt } from '../numbers.js'
 import { swappable } from '../strikes.js'
@@ -16,6 +17,19 @@ import { EffectForm, TraitForm } from './StrikeParts.jsx'
 
 export const Remove = ({ onRemove }) => <button type="button" className="quiet remove" onClick={onRemove}>Remove</button>
 
+// Remove, what it leaves behind, and the rules of the thing. found is items.js's itemAt.
+export function RemoveItem({ found, creature, onRemove }) {
+  const stays = staysOf(creature, found)
+  const rules = found.item.universal_monster_ability
+  return (
+    <>
+      {stays ? <p className="mute">{stays}</p> : null}
+      <Remove onRemove={onRemove} />
+      {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
+    </>
+  )
+}
+
 // For a borrowed part whose numbers didn't all move to this creature's level.
 // check: the numbers in words.
 export const Checked = ({ check, onChecked }) => <div><p>Check against its level: {check.join(', ')}.</p><button type="button" onClick={onChecked}>Numbers checked</button></div>
@@ -29,7 +43,6 @@ export default function ItemDialog({ found, step, steps, creature, edition, toSh
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
-  const rules = item.universal_monster_ability
   const title = name[0].toUpperCase() + name.slice(1)
   if (what === 'item' && weaponLink(entry)) return <Runes {...{ entry, creature, settled, onGo, onSave: onRunes, onRemove, onClose }} />
   if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
@@ -56,8 +69,7 @@ export default function ItemDialog({ found, step, steps, creature, edition, toSh
       {canSwap && what === 'Strike' && q === null && swappable(entry) ? <button type="button" className="quiet swap" onClick={() => setQ('')}>Swap the weapon</button> : null}
       {line && weaponLink(line) && q === null ? <button type="button" className="quiet swap" onClick={() => onGo(`${GEAR}/${valueAt(creature, GEAR).indexOf(line)}`)}>Runes and material</button> : null}
       {onChecked ? <Checked check={check} onChecked={onChecked} /> : null}
-      <Remove onRemove={onRemove} />
-      {rules?.text ? <div className="rules"><Markdown text={rules.text} links={rules.links} block /></div> : null}
+      <RemoveItem {...{ found, creature, onRemove }} />
       {what === 'spell' ? <Rules spell={item} /> : null}
     </Popup>
   )

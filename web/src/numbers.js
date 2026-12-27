@@ -21,9 +21,10 @@ const KINDS = [
   ['/stat_block/senses/perception/value', '', () => 'Perception', true],
   ['/stat_block/statistics/(str|dex|con|int|wis|cha)', '', (b, k) => ATTRIBUTES[k], true],
   ['/stat_block/statistics/skills/(\\d+)/value', '', (b, i) => b.statistics.skills[i].name, true],
-  [`${HP}/hp`, '', (b, i) => ['HP', b.defense.hitpoints[i].name].filter(Boolean).join(', ')],
+  [`${HP}/hp`, '', (b, i) => ofHP('HP', b.defense.hitpoints[i])],
   [`${HP}/resistances/(\\d+)`, '/value', (b, i, j) => `${b.defense.hitpoints[i].resistances[j].name} resistance`],
   [`${HP}/weaknesses/(\\d+)`, '/value', (b, i, j) => `${b.defense.hitpoints[i].weaknesses[j].name} weakness`],
+  [`${HP}/automatic_abilities/(\\d+)`, '/value', (b, i, j) => ofHP(b.defense.hitpoints[i].automatic_abilities[j].name, b.defense.hitpoints[i]), { sign: false, range: [1, 9999] }],
   [`${ACTION}/attack/bonus/bonuses`, '/0', (b, i) => `${b.offense.offensive_actions[i].attack.weapon || b.offense.offensive_actions[i].attack.name} attack`, true],
   [`${ACTION}/spells/saving_throw/dc`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} DC`],
   [`${ACTION}/spells/spell_attack`, '', (b, i) => `${b.offense.offensive_actions[i].spells.name} attack`, true],
@@ -32,6 +33,9 @@ const KINDS = [
   [`${ABILITY}/saving_throw/(\\d+)`, '/dc', (b, path, j) => dcName(valueAt({ stat_block: b }, path), j)],
   [`${ABILITY}/damage/(\\d+)`, '/formula', (b, path, j) => damageName(valueAt({ stat_block: b }, path), j), FORMULA],
 ].map(([path, rest, name, more]) => [new RegExp(`^${path}$`), rest, name, typeof more === 'object' ? more : { sign: Boolean(more) }])
+
+// Says which hit points if they have a name, as a hydra's body and head do.
+export const ofHP = (name, hp) => [name, hp.name].filter(Boolean).join(', ')
 
 // Says which save only if the ability has more than one.
 const dcName = ({ name, saving_throw: saves }, j) => {
@@ -70,7 +74,7 @@ export function drift(steps, rows) {
 }
 
 export const part = (subtype, more) => ({ ...more, subtype, type: 'stat_block_section' }) // of a stat block, as the data has it
-const capital = (s) => s[0].toUpperCase() + s.slice(1)
+export const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const keys = (pointer) => pointer.slice(1).split('/')
 const get = (v, k) => (v == null ? undefined : k.startsWith('@') && Array.isArray(v) ? v.find((x) => x?.lab_id === k.slice(1)) : v[k])
 

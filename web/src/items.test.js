@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
-import { SPEEDS, newSpeed, abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, traitItem, traitStep, writtenBy } from './items.js'
-import { parts, pathAt, targetAt, valueAt } from './numbers.js'
+import { SPEEDS, newSpeed, abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, staysOf, traitItem, traitStep, writtenBy } from './items.js'
+import { numberAt, parts, pathAt, targetAt, valueAt } from './numbers.js'
 import { marksOn } from './marks.js'
 import { replay, stepLabel } from './replay.js'
 
@@ -69,6 +69,33 @@ test('adds a weakness with no number, as the book prints some', async () => {
   const at = '/stat_block/defense/hitpoints/0/weaknesses/0'
   assert.ok(!('value' in valueAt(creature, at)))
   assert.equal(itemAt(creature, at).name, 'fear of crabs')
+})
+
+test('changes and removes what is on the HP line, and says what stays', async () => {
+  const hydra = structuredClone(raw)
+  const { defense } = hydra.stat_block
+  defense.hitpoints = [
+    { hp: 90, name: 'body', automatic_abilities: [{ name: 'stench' }, { name: 'fast healing', value: 10 }] },
+    { hp: 15, automatic_abilities: [{ name: 'plus 5 temporary HP' }] },
+  ]
+  const c = tag(hydra, 'base')
+  const at = (i, j) => `/stat_block/defense/hitpoints/${i}/automatic_abilities/${j}`
+  const [stench, healing, temporary] = [[0, 0], [0, 1], [1, 0]].map(([i, j]) => itemAt(c, at(i, j)))
+  assert.deepEqual([stench, healing, temporary].map((f) => f.name), ['stench, body', 'fast healing 10, body', 'plus 5 temporary HP'])
+  assert.deepEqual([[0, 0], [0, 1], [1, 0]].map(([i, j]) => numberAt(c, at(i, j))?.name), [undefined, 'Fast healing, body', undefined])
+  assert.equal(endAt(c, at(0, '-')).label, undefined) // no plus
+  assert.equal(staysOf(c, stench), 'Its Stench ability stays: remove that on its own.')
+  assert.equal(staysOf(c, itemAt(c, '/stat_block/interaction_abilities/0')), 'Stench stays on its HP line: remove that on its own.')
+  assert.equal(staysOf(c, healing), null)
+  const off = { kind: 'remove', params: removeParams(stench) }
+  assert.equal(stepLabel(off), 'Removed stench, body')
+  const r = await replay(hydra, [
+    { kind: 'bonus', params: { target: numberAt(c, at(0, 1)).target, amount: -3, on: 'value' } }, off, { kind: 'remove', params: removeParams(temporary) },
+  ].map((s, i) => ({ id: `S${i}`, on: true, v: 1, ...s })), null, new Map())
+  for (const row of r.rows) assert.ifError(row.error)
+  const { stat_block: b } = r.creature
+  assert.deepEqual(b.defense.hitpoints.map((h) => (h.automatic_abilities || []).map((a) => `${a.name} ${a.value}`)), [['fast healing 7'], []])
+  assert.equal(b.interaction_abilities.length, 1)
 })
 
 test('an ability goes where the book puts it, and can be opened again', async () => {
