@@ -88,6 +88,8 @@ test('a change is named by its number, or by its target if the API made it', () 
   assert.equal(stepLabel(bonus('/stat_block/defense/ac/value', 3)), 'AC +3')
   for (const target of ['value', '/', '//value']) assert.ok(stepLabel(bonus(target, 1)))
   assert.equal(stepLabel({ kind: 'set', params: { target: '/name', value: 'x' } }), 'Name changed')
+  const ghost = (type) => stepLabel({ kind: 'template', params: { name: 'Ghost', type } })
+  assert.deepEqual([ghost('monster_families'), ghost('monster_templates'), ghost()], ['Ghost family', 'Ghost template', 'Ghost template']) // saved before steps kept a type
 })
 
 test('refuses what the Lab API refuses: no stat block, no level, or one that is not whole', async () => {

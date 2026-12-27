@@ -27,7 +27,7 @@ import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
-const templateStep = (t) => ({ kind: 'template', params: refOf({ ...t, version: t.current_schema_version }) })
+const templateStep = (t) => ({ kind: 'template', params: { ...refOf({ ...t, version: t.current_schema_version }), type: t.type } })
 const minus = (n) => String(n).replace('-', '−')
 
 let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+Z is for that one

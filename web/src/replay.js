@@ -5,6 +5,7 @@
 import { apply as applyChange, tag, untagItems } from './engine.js'
 import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
+import { templateLabel } from './ids.js'
 import { addedText } from './items.js'
 import { signed, valueAt } from './numbers.js'
 import { weaponLabel } from './strikes.js'
@@ -115,7 +116,7 @@ export function changeLabel(all) {
 }
 
 export function stepLabel(s) {
-  if (s.kind === 'template') return `${s.params.name} template`
+  if (s.kind === 'template') return templateLabel(s.params)
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
