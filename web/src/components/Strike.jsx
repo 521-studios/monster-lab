@@ -55,7 +55,7 @@ export function AddStrike({ end, creature, edition, toSharing, settled, drafts, 
   )
 }
 
-// Writes a Strike. step: the one that added it, to change what it says. start: what it
+// Writes a Strike. step: the one that added it, to change its name and kind: the rest is changed where it's printed. start: what it
 // opens with if there's no draft. from: the weapon it's filled in from, which has a draft of
 // its own. drafts and onSave are as AbilityForm's.
 export function StrikeForm({ section, step, creature, start, from, drafts, button, onSave }) {
@@ -88,11 +88,15 @@ export function StrikeForm({ section, step, creature, start, from, drafts, butto
           <label key={kind}><input type="radio" name="kind" checked={f.kind === kind} onChange={() => turn(kind)} /> {kind === 'melee' ? 'Melee' : 'Ranged'}</label>
         ))}
       </fieldset>
-      <Field label="Attack bonus" hint={f.bonus.trim() && read.bonus === null ? 'whole numbers only' : ''}><input inputMode="text" maxLength={6} aria-invalid={Boolean(f.bonus.trim()) && read.bonus === null} {...typed('bonus')} /></Field>
-      <Field label="Damage" hint={f.damage.trim() && read.damage === null ? `${f.damage.trim()} isn't dice and a number yet` : 'dice and a number, such as 2d8+4'}><input maxLength={20} aria-invalid={Boolean(f.damage.trim()) && read.damage === null} {...typed('damage')} /></Field>
-      <Field label="Damage type" hint="such as slashing"><input maxLength={60} {...typed('type')} /></Field>
-      <Field label="Traits" hint="optional, with commas between"><input maxLength={200} autoCapitalize="none" {...typed('traits')} /></Field>
-      {f.kind === 'ranged' ? <Field label="Range increment in feet" hint={read.range === null ? 'whole numbers above 0' : 'optional'}><input inputMode="numeric" maxLength={5} aria-invalid={read.range === null} {...typed('range')} /></Field> : null}
+      {step ? <p className="mute">Tap its attack, damage or traits on the stat block to change them.</p> : (
+        <>
+          <Field label="Attack bonus" hint={f.bonus.trim() && read.bonus === null ? 'whole numbers only' : ''}><input inputMode="text" maxLength={6} aria-invalid={Boolean(f.bonus.trim()) && read.bonus === null} {...typed('bonus')} /></Field>
+          <Field label="Damage" hint={f.damage.trim() && read.damage === null ? `${f.damage.trim()} isn't dice and a number yet` : 'dice and a number, such as 2d8+4'}><input maxLength={20} aria-invalid={Boolean(f.damage.trim()) && read.damage === null} {...typed('damage')} /></Field>
+          <Field label="Damage type" hint="such as slashing"><input maxLength={60} {...typed('type')} /></Field>
+          <Field label="Traits" hint="optional, with commas between"><input maxLength={200} autoCapitalize="none" {...typed('traits')} /></Field>
+          {f.kind === 'ranged' ? <Field label="Range increment in feet" hint={read.range === null ? 'whole numbers above 0' : 'optional'}><input inputMode="numeric" maxLength={5} aria-invalid={read.range === null} {...typed('range')} /></Field> : null}
+        </>
+      )}
       <Send disabled={!made}>{button}</Send>
     </form>
   )

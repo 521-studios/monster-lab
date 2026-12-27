@@ -78,6 +78,7 @@ export function partsIn(steps) {
   const named = steps.find((s) => s.params.target?.startsWith(`${GEAR}/`) && s.params.target.endsWith('/name'))
   if (named) return [named]
   if (renamed(steps)) return [steps[1]]
+  if (steps.length === 2 && steps[0].params.section?.endsWith('/attack/damage') && steps[1].params.item?.ability) return [steps[0]] // Grab, and its ability
   const borrowed = steps.some((s) => s.params.from && s.params.section === TRAITS)
   const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from) && !(borrowed && s.kind === 'remove' && s.params.target?.startsWith(`${TRAITS}/`)))
   return parts.length ? parts : steps
@@ -177,8 +178,7 @@ export function actions(api, id, latest) {
         undo: () => api.editStep(id, step.id, { params: before }),
       }
     },
-    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none. But a
-    // damage type set later gives way to a new one here, or it would hide it.
+    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none.
     rewrite(step, change) {
       let all
       return {
@@ -189,7 +189,7 @@ export function actions(api, id, latest) {
             const now = change(was)
             const moved = was.item?.attack && now.item?.attack ? movedIds(was.item, now.item, step.id) : []
             const follow = moved.length ? steps.filter((s) => s.id !== step.id && JSON.stringify(withIds(s.params, moved)) !== JSON.stringify(s.params)) : []
-            all = [this.edit(step, () => now), ...follow.map((s) => (moved.some(([id]) => s.params.target?.endsWith(`/attack/damage/@${id}/damage_type`)) ? this.remove(s) : this.edit(s, (p) => withIds(p, moved))))]
+            all = [this.edit(step, () => now), ...follow.map((s) => this.edit(s, (p) => withIds(p, moved)))]
           }
           const tried = []
           try {

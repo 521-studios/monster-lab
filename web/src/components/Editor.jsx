@@ -313,7 +313,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     next.current = { list: found.list, i: steps.length > 1 ? 'new' : valueAt(block, found.list).indexOf(found.entry) }
     save(steps.length > 1 ? act.addGroup(steps) : act.change(steps[0].params))
   }
-  const damage = number?.formula ? valueAt(block, editing) : null
+  const damage = number?.formula && found ? valueAt(block, editing) : null // not an ability's: its words say the type too, and only the engine could change them (bd h1hn.65)
   const remove = () => {
     closed()
     next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
@@ -541,7 +541,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             >
               {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
-              {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={found ? `${found.on} damage` : `${valueAt(block, editing.replace(/\/damage\/\d+$/, '/name')) ?? 'ability'} damage`} edition={edition} settled={settled} prose={!found} onChange={(params) => save(act.change(params))} /> : null}
+              {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={`${found.on} damage`} edition={edition} settled={settled} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
               {found ? <Remove onRemove={() => remove()} /> : null}
             </NumberDialog>

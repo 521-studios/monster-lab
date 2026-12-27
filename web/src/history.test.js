@@ -513,33 +513,19 @@ test('a type changed several times in a row is one step, which goes when it is b
 
 test('a Strike written again and the changes that follow it are one undo, all or none', async () => {
   const { h, act, api, steps, errors } = setup()
-  const item = (damage_type) => ({ name: 'Melee', attack: { damage: [{ formula: '1d6', damage_type }] } })
-  await h.run(act.add({ id: 'a', kind: 'add', params: { section: 's', item: item('fire') } }))
+  const item = (name) => ({ name, attack: { damage: [] } })
+  await h.run(act.add({ id: 'a', kind: 'add', params: { section: 's', item: item('Melee') } }))
   await h.run(act.add({ id: 'b', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.fire.0/persistent', value: true } }))
   await h.run(act.add({ id: 'c', kind: 'set', params: { target: '/@a.melee.0/attack/weapon', value: 'x' } }))
   const was = structuredClone(steps())
-  const cold = () => act.rewrite(steps()[0], (p) => ({ ...p, item: item('cold') }))
+  const cold = () => act.rewrite(steps()[0], (p) => ({ ...p, item: item('Ranged') }))
   await h.run(cold())
-  assert.deepEqual([steps()[0].params.item, steps()[1].params.target, steps()[2].params], [item('cold'), '/@a.melee.0/attack/damage/@a.cold.0/persistent', was[2].params])
+  assert.deepEqual([steps()[0].params.item, steps()[1].params.target, steps()[2].params], [item('Ranged'), '/@a.ranged.0/attack/damage/@a.fire.0/persistent', { ...was[2].params, target: '/@a.ranged.0/attack/weapon' }])
   await h.undo(); assert.deepEqual(steps(), was)
-  await h.redo(); assert.match(steps()[1].params.target, /a\.cold\.0/)
+  await h.redo(); assert.match(steps()[1].params.target, /a\.ranged\.0/)
   await h.undo()
   const edit = api.editStep
   api.editStep = async (x, id, more) => { if (id === 'b') throw new Error('offline'); return edit(x, id, more) }
   await h.run(cold())
   assert.deepEqual([steps(), errors], [was, ['offline']])
-})
-
-test("a Strike's new damage type in its form takes the place of one set later", async () => {
-  const { h, act, steps } = setup()
-  const item = (damage_type) => ({ name: 'Melee', attack: { damage: [{ formula: '1d6', damage_type }] } })
-  await h.run(act.add({ id: 'a', kind: 'add', params: { section: 's', item: item('slashing') } }))
-  await h.run(act.add({ id: 'b', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.slashing.0/damage_type', value: 'fire' } }))
-  await h.run(act.add({ id: 'c', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.slashing.0/persistent', value: true } }))
-  const was = structuredClone(steps())
-  await h.run(act.rewrite(steps()[0], (p) => ({ ...p, item: item('cold') })))
-  assert.deepEqual(steps().map((s) => s.id), ['a', 'c'])
-  assert.match(steps()[1].params.target, /a\.cold\.0/)
-  await h.undo(); assert.deepEqual(steps(), was)
-  await h.redo(); assert.deepEqual(steps().map((s) => s.id), ['a', 'c'])
 })

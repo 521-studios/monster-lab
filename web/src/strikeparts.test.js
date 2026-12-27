@@ -65,6 +65,7 @@ test("effects: the creature's own first, a published one with its link, and its 
   assert.deepEqual([add('Push', row, false).length, add('Push', row, true).length, add('Push', null, true).length, add('Knockdown', row, true).length], [1, 2, 1, 1])
   const both = add('Push', row, true)
   assert.equal(both[0].params.item.links[0].aonid, 9)
+  assert.equal(changeLabel(both), 'Added Push to its pincer and its abilities')
   assert.equal(both[1].params.from.game_id, 'g')
   assert.equal(both[1].params.item.ability.universal_monster_ability.license, undefined)
   const c = run(creature, ...both)
@@ -87,15 +88,15 @@ test('says what the engine does to the later attacks', () => {
 test('a Strike written again as another kind takes the later changes to it along', () => {
   const f = { name: 'claw', kind: 'melee', bonus: '+10', damage: '1d6', type: 'slashing', traits: 'agile', range: '' }
   const item = (f) => strikeStep(ACTIONS, f).params.item
-  const now = item({ ...f, kind: 'ranged', type: 'piercing', traits: 'agile, reach 10 feet' })
+  const now = item({ ...f, kind: 'ranged' })
   const moved = movedIds(item(f), now, 'x')
-  assert.deepEqual(moved, [['x.melee.0', 'x.ranged.0'], ['x.slashing.0', 'x.piercing.0']])
+  assert.deepEqual(moved, [['x.melee.0', 'x.ranged.0']])
   assert.deepEqual(movedIds(item(f), item({ ...f, name: 'talon', bonus: '+12' }), 'x'), [])
   const T = `${ACTIONS}/@x.melee.0/attack`
   const more = [changed(`${T}/damage/@x.slashing.0/persistent`, 'claw damage', 'no', true), addDamage(`${T}/damage`, 'claw', { formula: '1', type: 'fire' }), { kind: 'remove', params: { target: `${T}/traits/@x.agile.0` } }]
   const c = apply(tag({ stat_block: { offense: { offensive_actions: [] } } }, 'base'), { id: 'x', v: 1, kind: 'add', params: { section: ACTIONS, item: now } }).creature
   const a = attack(run(c, ...more.map((s) => ({ ...s, params: withIds(s.params, moved) }))))
-  assert.deepEqual([a.damage.length, a.damage[0].persistent, a.traits.length], [2, true, 1])
+  assert.deepEqual([a.damage.length, a.damage[0].persistent, a.traits.length], [2, true, 0])
   assert.deepEqual(withIds({ replaces: 'x.melee.0', target: '/@x.melee.01/a' }, moved), { replaces: 'x.ranged.0', target: '/@x.melee.01/a' })
 })
 

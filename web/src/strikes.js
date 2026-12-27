@@ -101,11 +101,11 @@ export function ownStrike({ section, item }) {
     return false
   }
 }
-// The ids that change when a step with this id adds now instead of was, as [old, new]: they're made from names, so
-// another kind or damage type is another id, and the later changes to the Strike must follow.
+// The Strike's id if it changes when a step with this id adds now instead of was, as [[old, new]]: it's made from its
+// kind, and the later changes to the Strike must follow.
 export function movedIds(was, now, id) {
   const [a, b] = [was, now].map((x) => tag({ x: [x] }, id).x[0])
-  return [[a.lab_id, b.lab_id], [a.attack.damage[0].lab_id, b.attack.damage[0].lab_id]].filter(([a, b]) => a !== b)
+  return a.lab_id === b.lab_id ? [] : [[a.lab_id, b.lab_id]]
 }
 // A step's params with those ids moved.
 export const withIds = (params, moved) =>
@@ -185,9 +185,10 @@ const hasAbility = (creature, name) => ['offense/offensive_actions', 'interactio
 // The steps that give a Strike an effect. row is its published ability, from api/pfsrd2.js, or null. too: the ability
 // goes among the creature's own as well, unless it's there.
 export function effectSteps(creature, section, on, name, row, too) {
+  const both = row && too && !hasAbility(creature, name)
   const link = row && { name, alt: name, type: 'link', 'game-obj': row.item['game-obj'], aonid: row.item.aonid }
-  const effect = { kind: 'add', params: { section, item: effectItem(name, link), text: `Added ${name} to its ${on}` } }
-  if (!row || !too || hasAbility(creature, name)) return [effect]
+  const effect = { kind: 'add', params: { section, item: effectItem(name, link), text: `Added ${name} to its ${on}${both ? ' and its abilities' : ''}` } }
+  if (!both) return [effect]
   const { license, schema_version, type, ...rules } = row.item
   const ability = part('ability', { name, ability_type: 'offensive', ...(rules.action_type ? { action_type: rules.action_type } : {}), universal_monster_ability: rules })
   return [effect, { kind: 'add', params: { section: ACTIONS, item: part('offensive_action', { name, offensive_action_type: 'ability', ability }), text: `Added ability ${name}`, from: refOf(row) } }]

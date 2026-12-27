@@ -11,8 +11,8 @@ const Check = ({ checked, onChange, children }) => <label className="checkline">
 const lower = (s) => s.toLowerCase()
 
 // The type of one part of the damage, under its number. item is the part, target its own, and name what a change calls it.
-// Both save as they're changed, as the number does. prose: an ability's words, which don't follow.
-export function DamageKind({ item, target, name, edition, prose, settled, onChange }) {
+// Both save as they're changed, as the number does.
+export function DamageKind({ item, target, name, edition, settled, onChange }) {
   const [text, setText] = useState(null) // as typed, until it's saved
   const sent = useRef(null) // saved, but maybe not shown yet
   const now = item.damage_type || ''
@@ -33,7 +33,6 @@ export function DamageKind({ item, target, name, edition, prose, settled, onChan
       <Field label="Type"><input value={text ?? sent.current ?? now} maxLength={60} autoCapitalize="none" onChange={(e) => setText(e.target.value)} onBlur={() => save(text)} onKeyDown={(e) => e.key === 'Enter' && save(text)} /></Field>
       <Picks label="Common types" names={typesFor(edition).filter((t) => t !== (text ?? now))} onPick={save} />
       <Check checked={Boolean(item.persistent)} onChange={persist}>Persistent</Check>
-      {prose ? <p className="mute">The type in the ability's own words stays as it is.</p> : null}
     </div>
   )
 }
@@ -108,6 +107,13 @@ export function AddDamage({ end, creature, edition, settled, onAdd, onMake }) {
   const on = strikeName(strike)
   const { own, common } = effectsFor(creature, strike)
   const [too, setToo] = useState(false)
+  const [missing, setMissing] = useState([]) // the effects whose ability isn't in this edition's rules
+  useEffect(() => {
+    if (!too) return
+    let alive = true
+    Promise.all(common.map((name) => pfsrd2.ability(name, edition).then((row) => (row ? [] : [name]), () => []))).then((all) => alive && setMissing(all.flat()))
+    return () => { alive = false }
+  }, [too, edition])
   const [other, setOther] = useState('')
   const [f, setF] = useState({ dice: '', type: '', persistent: false })
   const effect = (text) => {
@@ -121,6 +127,7 @@ export function AddDamage({ end, creature, edition, settled, onAdd, onMake }) {
   return (
     <>
       {common.length ? <Check checked={too} onChange={setToo}>Also list Grab and the like among its abilities, if it's missing</Check> : null}
+      {too && missing.length ? <p role="status">The rules have no {edition} entry for {new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(missing)}, so only the Strike says it.</p> : null}
       <Picks label="Its own abilities" names={own} disabled={!settled} onPick={effect} />
       <Picks label="Common effects" names={common} disabled={!settled} onPick={effect} />
       <form {...form(() => settled && tidy(other) && effect(tidy(other)))}>

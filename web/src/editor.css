@@ -79,6 +79,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 @media (pointer: coarse) { .sheet .Monster__level .Monster__edit::after { inset: 0 -8px; } } /* one digit is narrow to tap */
 .sheet :is(.Monster__edit, .Monster__edit-note):focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
+@media (pointer: coarse) { .sheet .Monster__add--inside[aria-expanded='true'] { background: linear-gradient(var(--hover), var(--hover)) 0 0 / 24px 100% no-repeat; } } /* the rest of it is under the bracket */
 .number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px); margin: 0; inset: auto; padding: 0; overflow: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
 .number-body { padding: 8px 16px 14px; }
 .number-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
