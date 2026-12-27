@@ -84,8 +84,8 @@ func readLevel(id string, doc json.RawMessage) *int {
 }
 
 // finish replays c if it needs it, and reports whether that worked. If the rules
-// service is down the last block stays, marked behind unless it matches the steps. It also stays if
-// new rules data has lost something for now, as while it's being published.
+// service is down the last block stays, marked behind unless it matches the steps. It also stays, for
+// up to holdTime, if a replay loses something that may be back, as while rules data is being published.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	if h.replay.Current(ctx, c) {
 		if c.Finished.Brought == nil { // stored before it was kept
@@ -96,13 +96,18 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	ctx, cancel := context.WithTimeout(ctx, replayTime)
 	defer cancel()
 	f, done := h.replay.Run(ctx, c)
-	was := c.Finished
-	if was.Key == replay.Key(c) && (!done || was.Outdated(f.Data) || f.Retry && was.Lost(f)) {
-		return false
-	}
-	f.Past = was.Past
-	if f.Data != "" && was.Data != "" && f.Data != was.Data && f.Data != was.Past {
-		f.Past = was.Data
+	if was := &c.Finished; was.Key == replay.Key(c) {
+		if !done {
+			return false
+		}
+		if f.Retry && was.Lost(f) && (was.Held.IsZero() || time.Since(was.Held) < holdTime) {
+			slog.Warn("replay: kept the last copy, as a new one has lost something", "creature", c.ID, "error", f.Error, "results", f.Results)
+			if !was.Held.IsZero() {
+				return false
+			}
+			was.Held = time.Now().UTC()
+			return true
+		}
 	}
 	if !done {
 		f.JSON, f.Level, f.Brought = c.Finished.JSON, c.Finished.Level, c.Finished.Brought
@@ -171,13 +176,13 @@ func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
 		return c
 	}
 	was := c.Finished
-	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Data == c.Finished.Data && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
+	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Data == c.Finished.Data && was.Held.Equal(c.Finished.Held) && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
 		return c
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.
 	key := replay.Key(&c)
 	if _, err := h.store.Refresh(ctx, c.Owner, c.ID, func(now *lab.Creature) error {
-		if replay.Key(now) != key || now.Finished.Outdated(c.Finished.Data) {
+		if replay.Key(now) != key {
 			return errChanged
 		}
 		now.Finished = c.Finished
@@ -187,6 +192,9 @@ func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
 	}
 	return c
 }
+
+// holdTime is a var for the tests.
+var holdTime = time.Hour
 
 var errChanged = errors.New("changed since it was replayed")
 

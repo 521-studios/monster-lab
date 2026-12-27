@@ -68,7 +68,7 @@ func (r *Replayer) Current(ctx context.Context, c *lab.Creature) bool {
 		return false
 	}
 	build := r.rules.Build(ctx)
-	return build == "" || build == c.Finished.Data || c.Finished.Outdated(build)
+	return build == "" || build == c.Finished.Data
 }
 
 // Run replays c and returns the result. ctx limits how long it may take. If the rules service can't be reached,

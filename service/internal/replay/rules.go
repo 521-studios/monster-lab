@@ -55,8 +55,9 @@ func NewRules(url string) *Rules {
 
 // Build identifies the rules data now served: it changes each time data is published. It's the last one known if the
 // rules API can't say, or "".
-// ponytail: just after a publish, an instance of the rules API that hasn't caught up can answer for one that has, or the
-// other way round. If creatures are seen to stay behind, have each reply carry its build.
+// ponytail: for some minutes after a publish, the rules API's instances can name different builds, and creatures are replayed
+// each time the answer changes. They end up right, as entries are read from storage whichever index finds them. If an
+// entry's place in storage ever changes under one version, have each reply carry its build.
 func (r *Rules) Build(ctx context.Context) string {
 	b := <-r.build
 	defer func() { r.build <- b }()

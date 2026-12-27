@@ -230,39 +230,38 @@ func TestReplayAfterTheRulesDataChanges(t *testing.T) {
 	c := newClient(t)
 	p := "/" + c.do("POST", "", fromBook, 201).ID
 	was := c.do("POST", p+"/steps", tmpl("a"), 201) // before the build was known
-	read := func(level, calls int) {
+	read := func(level, calls int, stored bool) {
 		t.Helper()
 		n, rev := c.rules.calls, c.db.rows["LABCREATURE#"+was.ID+"|CREATURE"]["rev"]
 		got := c.do("GET", p, "", 200)
 		got.check(t, "done", "a", level, "applied")
-		if kept := c.db.rows["LABCREATURE#"+was.ID+"|CREATURE"]["rev"] != rev; kept != (calls == 3) {
-			t.Fatalf("kept it: %v, after %d calls", kept, calls)
+		if kept := c.db.rows["LABCREATURE#"+was.ID+"|CREATURE"]["rev"] != rev; kept != stored {
+			t.Fatalf("stored: %v, want %v", kept, stored)
 		}
 		if c.rules.calls != n+calls || !got.Updated.Equal(was.Updated) {
 			t.Fatalf("%d calls, want %d; updated %v, was %v", c.rules.calls-n, calls, got.Updated, was.Updated)
 		}
 	}
-	read(3, 0)
+	read(3, 0, false)
 	c.rules.build = "first"
-	read(3, 3) // the base, the template's licence and the template
-	read(3, 0)
+	read(3, 3, true) // the base, the template's licence and the template
+	read(3, 0, false)
 
 	// It's kept while the new data can't be had, and then follows it once.
 	c.rules.build, c.rules.ill = "fixed", true
-	read(3, 1)
+	read(3, 1, false)
 	c.rules.ill, c.rules.unready = false, true
-	read(3, 1)
+	read(3, 1, true) // that it's held
+	read(3, 1, false)
 	c.rules.unready = false
-	read(8, 3)
-	read(8, 0)
+	read(8, 3, true)
+	read(8, 0, false)
 	c.rules.build = "first" // from an instance that's behind
-	read(8, 0)
-	c.rules.build = "third"
-	read(3, 3)
+	read(3, 0, true)
 	c.rules.build = "fixed"
-	read(3, 0)
+	read(8, 0, true)
 	c.rules.down = true // so the build is the last one known
-	read(3, 0)
+	read(8, 0, false)
 
 	made := lab.Creature{}
 	made.Finished = lab.Finished{Key: replay.Key(&made), Data: "first"}
@@ -281,8 +280,15 @@ func TestReplayKeepsWhatNewDataLosesForNow(t *testing.T) {
 	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
 	c.rules.fixed = true
 	c.do("GET", p, "", 200).check(t, "done", "broken", 8, "applied failed")
-	c.rules.build = "first"
+
+	// But not for good, in case it never comes back.
+	c.rules.build, c.rules.fixed = "third", false
 	c.do("GET", p, "", 200).check(t, "done", "broken", 8, "applied failed")
+	holdTime = 0
+	defer func() { holdTime = time.Hour }()
+	c.do("GET", p, "", 200).check(t, "done", "", 2, "failed failed")
+	c.rules.fixed = true
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
 
 	// A change made by a server that's behind is redone from the new data.
 	got := c.do("POST", p+"/steps", tmpl("a"), 201)
@@ -299,12 +305,6 @@ func TestBuildOutlivesACancelledRequest(t *testing.T) {
 	rules := replay.NewRules(srv.URL)
 	if got := rules.Build(ctx); got != "first" {
 		t.Fatalf("build %q", got)
-	}
-	// A server that's behind doesn't make a newer copy worth replaying.
-	made := lab.Creature{}
-	made.Finished = lab.Finished{Key: replay.Key(&made), Data: "second", Past: "first"}
-	if !replay.New(rules).Current(t.Context(), &made) {
-		t.Fatal("a newer copy isn't current")
 	}
 }
 
