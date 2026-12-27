@@ -27,7 +27,7 @@ A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or bui
   - An app that keeps the creature's equipment passes `gear={{ steps, onOpen }}`: its equip and unequip steps, which are drawn on the creature and never put in the record, and what opens its own list of items. See `web/src/components/Lab.jsx`.
   - `@521studios/monster-lab/style.css`: its styles, which only touch what's inside it. Import them after the app's own and pfsrd2-display's. To change its colours, set the variables at the top of `web/src/editor.css` on `.lab`; `--top` is the height of the app's sticky headers.
   - `@521studios/monster-lab/engine`: the engine by itself (`apply`, `tag`, `untagItems`, `diff`). It runs in plain Node.
-- `terraform/`: Lambda, table and web bucket. The address (`monsterlab.staging.521studios.com`) lives in infra-frontend, the deploy role in infra.
-- Merging to `main` deploys staging. Production isn't set up yet.
+- `terraform/`: Lambda, table and web bucket. The addresses (`monsterlab.staging.521studios.com`, and later `monsterlab.521studios.com`) live in infra-frontend, the deploy role in infra.
+- Merging to `main` deploys staging. Production is started by hand, from the Deploy workflow with `environment: production`, and needs an approval on GitHub.
 
 Turn on the formatting hook with `git config core.hooksPath .githooks`.
