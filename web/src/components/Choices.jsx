@@ -12,7 +12,8 @@ export default function Choices({ step, row, edition, onAnswer }) {
   const list = row?.choices || row?.patches?.selections || []
   return list.map((c) => {
     const kind = choiceKind(c)
-    const text = <Markdown text={c.selection.description.replace(/^- /, '')} />
+    const said = c.selection.description || '' // a printed option's choice has none
+    const text = <Markdown text={said.replace(/^- /, '')} />
     if (!kind)
       return (
         <div className="choice" key={c.id}>
@@ -21,7 +22,7 @@ export default function Choices({ step, row, edition, onAnswer }) {
         </div>
       )
     // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
-    const bare = /^(- )?choose one of:/i.test(c.selection.description)
+    const bare = !said || /^(- )?choose one of:/i.test(said)
     return (
       <fieldset className="choice" key={c.id}>
         <legend>{bare ? howMany(c.selection) : text}</legend>
