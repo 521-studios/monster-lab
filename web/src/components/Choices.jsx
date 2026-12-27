@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Markdown } from '@521studios/pfsrd2-display'
 import { answered, choiceKind, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled } from '../choices.js'
 import SpellSwaps from './SpellSwaps.jsx'
@@ -8,6 +8,7 @@ const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 
 // The choices a template leaves to the GM. Each answer saves as it's made. row is what
 // the step did: the creature before it, and what its template asks for.
 export default function Choices({ step, row, edition, onAnswer }) {
+  const at = useId() // a printed option's choices are shown twice, and radio buttons of one name are one set
   const list = row?.choices || row?.patches?.selections || []
   return list.map((c) => {
     const kind = choiceKind(c)
@@ -29,7 +30,7 @@ export default function Choices({ step, row, edition, onAnswer }) {
         ) : kind === 'spells' ? (
           <SpellSwaps creature={row.before} trait={c.selection.constraint} edition={edition} value={pickedSwaps(step.params, c)} onSave={(change) => onAnswer((params) => answered(params, c.id, { spell_swaps: change(pickedSwaps(params, c)) }))} />
         ) : (
-          <Options bare={bare} name={`${step.id} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
+          <Options bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
         )}
       </fieldset>
     )

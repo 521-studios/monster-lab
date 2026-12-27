@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
 )
 
@@ -40,15 +41,6 @@ type Rules struct {
 
 func NewRules(url string) *Rules {
 	return &Rules{url: strings.TrimSuffix(url, "/"), http: &http.Client{Timeout: 8 * time.Second}}
-}
-
-// Creature gets a published creature.
-func (r *Rules) Creature(ctx context.Context, b lab.Base) (json.RawMessage, error) {
-	doc, err := r.entry(ctx, b)
-	if err == nil && !isCreature(doc) {
-		return nil, Refused{Reason: "it isn't a creature"}
-	}
-	return doc, err
 }
 
 // Licence gets a published entry's licence, with the credits in it. "null" if it has none.
@@ -109,6 +101,15 @@ func (r *Rules) Apply(ctx context.Context, creature, params json.RawMessage) (af
 	if p.EntryID != "" {
 		in["template_entry_id"] = p.EntryID // it goes first there
 	}
+	return r.apply(ctx, in)
+}
+
+// ApplyOption applies an option that the creature's own entry prints.
+func (r *Rules) ApplyOption(ctx context.Context, creature json.RawMessage, o engine.Option) (after, patches json.RawMessage, err error) {
+	return r.apply(ctx, map[string]any{"creature": creature, "template": o.Template, "selections": o.Selections})
+}
+
+func (r *Rules) apply(ctx context.Context, in map[string]any) (after, patches json.RawMessage, err error) {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, nil, err

@@ -52,6 +52,25 @@ const blank = (edition = 'remastered') => ({
     offense: { speed: { subtype: 'speeds', type: 'stat_block_section', movement: [{ name: '25 feet', movement_type: 'walk', value: 25, subtype: 'speed', type: 'stat_block_section' }] } } },
 });
 
+// What /templates/apply takes for an option step (521-architect monster-lab.md section 1): { template, selections }, or
+// { reason } if the option or a pick isn't there. entry is the published creature, without lab_ids. The step
+// has the ids of its picks; the rules API wants places.
+export function option(entry, { option: id, picks }) {
+  const found = entry?.options?.find((o) => o.id === id);
+  if (!found) return { reason: `the published creature has no option “${id}”` };
+  const left = new Map(Object.entries(picks ?? {}).filter(([, ids]) => ids));
+  const selections = [];
+  for (const [c, change] of (found.changes ?? []).entries()) for (const [e, { operation, selection }] of (change.effects ?? []).entries()) {
+    if (operation !== 'select' || !left.has(selection?.id)) continue;
+    const option_indices = left.get(selection.id).map((pick) => selection.options.findIndex((o) => o.id === pick));
+    if (option_indices.includes(-1)) break; // it stays in left
+    left.delete(selection.id);
+    if (option_indices.length || selection.options.some((o) => o.default)) selections.push({ id: `c${c}/e${e}`, option_indices });
+  }
+  if (left.size) return { reason: `${found.name} has no such choice: ${[...left].flat(2).join(', ')}` };
+  return { template: { name: found.name, monster_template: { name: found.name, changes: found.changes ?? [] } }, selections };
+}
+
 // One bonus, set, level, training or roadmap step on a tagged creature, which is null for a
 // roadmap: { status, reason } or { status,
 // creature, patches }, with patches shaped like the rules API's. Items the step

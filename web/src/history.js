@@ -84,8 +84,17 @@ export function partsIn(steps) {
   return parts.length ? parts : steps
 }
 
+// A road map, or the options a creature's book prints, come before every other change.
+export const STAYS = ['roadmap', 'option']
+
 // The step that a change of level goes into. A group's is left as it is.
 export const levelStep = (steps) => steps.findLast((s) => s.on && s.kind === 'level' && !s.group)
+
+// Elite takes Weak off, and Weak Elite.
+export const AGAINST = { Elite: 'Weak', Weak: 'Elite' }
+const against = (templates) => templates?.map((t) => AGAINST[t.name]).find(Boolean)
+
+export const templateOn = (steps, name) => steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)
 
 // The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
 // as last saved: an action asked for while another is saving must build on that, not
@@ -94,13 +103,13 @@ export function actions(api, id, latest) {
   const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
   const alone = () => { const all = partsIn(changesOf(latest().steps).at(-1) ?? []); return all.length === 1 ? all[0] : undefined } // the last change, if more can go into it
   return {
-    // Several steps as one change.
-    addGroup(steps) {
+    // Several steps as one change, at the end or at index.
+    addGroup(steps, index) {
       let body = steps
       return {
         do: async () => {
-          const c = await api.addGroup(id, { steps: body })
-          body = c.steps.slice(-steps.length) // with their ids, as in add
+          const c = await api.addGroup(id, { steps: body, index })
+          body = c.steps.slice(index ?? -steps.length).slice(0, steps.length) // with their ids, as in add
           return c
         },
         undo: () => api.removeStep(id, body[0].id),
@@ -163,10 +172,26 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
-    toggle: (step) => ({
-      do: () => api.editStep(id, step.id, { on: !step.on }),
-      undo: () => api.editStep(id, step.id, { on: step.on }),
-    }),
+    // A printed option comes back on without a template that's on by now, as when it's added.
+    toggle(step) {
+      let action
+      const pick = () => {
+        const { steps } = latest()
+        const { group } = steps[place(step)] ?? step
+        const all = steps.filter((s) => group && s.group === group)
+        const others = steps.filter((s) => !all.includes(s))
+        const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(others, s.params.name)) : []
+        if (twice.length) return this.swap(step, (was) => was.filter((s) => !twice.some((t) => t.id === s.id)).map((s) => ({ ...s, on: true })))
+        return {
+          do: () => api.editStep(id, step.id, { on: !step.on }),
+          undo: () => api.editStep(id, step.id, { on: step.on }),
+        }
+      }
+      return {
+        do: () => (action ??= pick()).do(),
+        undo: () => action.undo(),
+      }
+    },
     // change(params) returns the new params.
     edit(step, change) {
       let before
@@ -232,16 +257,53 @@ export function actions(api, id, latest) {
     // again. find() gets the template's step. Putting it on takes the one named other off,
     // every time it's on.
     template(name, other, find) {
+      return this.press((s) => s.kind === 'template' && s.params.name === name && (s.on || !s.group), other, async () => this.add({ id: ulid(), ...(await find()) }))
+    },
+    // Puts back the templates that a printed option should have with it, right after it.
+    withTemplates(step, templates, find) {
+      return this.press(() => false, against(templates), async () => this.swap(step, async (was) => [...was, ...(await find())]))
+    },
+    // Puts other steps where a change is, in one save: make(its steps) gives them. The first is the same step in both.
+    swap(step, make) {
+      let was, now
+      const put = (steps) => api.addGroup(id, { steps, replaces: was[0].id })
+      return {
+        do: async () => {
+          if (!now) {
+            const mine = latest().steps[place(step)] ?? step
+            was = mine.group ? latest().steps.filter((s) => s.group === mine.group) : [mine]
+            now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), ...s }))
+          }
+          return put(now)
+        },
+        undo: async () => (now ? put(was) : undefined), // if make() failed there is nothing to undo
+      }
+    },
+    // Takes a step off. A template that came with a printed option goes alone: the option stays.
+    off(step) {
+      const mates = step.group ? latest().steps.filter((s) => s.group === step.group) : []
+      return step.kind === 'template' && mates[0]?.kind === 'option' ? this.swap(step, (was) => was.filter((s) => s.id !== step.id)) : this.remove(step)
+    },
+    // The same for an option its published creature prints. It goes first, as its numbers are printed for the unchanged creature.
+    // find() gets the steps for the templates printed with it, as one change with it; one that's on already isn't added again.
+    option({ id: option, name, templates }, find) {
+      return this.press((s) => s.kind === 'option' && s.params.option === option, against(templates), async () => {
+        const steps = [{ kind: 'option', id: ulid(), params: { option, name } }]
+        for (const t of await find()) if (!templateOn(latest().steps, t.params.name)) steps.push({ id: ulid(), ...t })
+        return steps.length > 1 ? this.addGroup(steps, 0) : this.add({ ...steps[0], index: 0 })
+      })
+    },
+    // make() gives the action that adds what mine(step) finds none of. The templates named other go when it goes on.
+    press(mine, other, make) {
       let action
       let others = []
       return {
         do: async () => {
           if (!action) {
-            const named = (n) => latest().steps.filter((s) => s.kind === 'template' && s.params.name === n)
-            const all = named(name)
+            const all = latest().steps.filter(mine)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
-            if (!on) others = named(other).filter((s) => s.on).map((s) => this.remove(s))
-            action = on ? this.remove(on) : off ? this.toggle(off) : this.add({ id: ulid(), ...(await find()) }) // with an id, it can be taken back if the reply is lost
+            if (!on) others = latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other).map((s) => this.off(s))
+            action = on ? this.off(on) : off ? this.toggle(off) : await make() // with an id, it can be taken back if the reply is lost
           }
           const tried = []
           try {
@@ -255,14 +317,16 @@ export function actions(api, id, latest) {
             // All or none. The one that failed too, as it may have saved and only the reply been lost.
             // But not if the server said no: undoing it could bring back what another tab deleted.
             if (e.status >= 400 && e.status < 500) tried.pop()
-            for (const a of [...tried.slice(1), ...tried.slice(0, 1)]) await a.undo().catch(() => {})
+            for (const a of tried) await a.undo().catch(() => {}) // in the order that undo takes
             throw e
           }
         },
         undo: async () => {
-          // In their order, as each goes back to its old place. An undo that failed may have put some back.
-          for (const a of others) await a.undo().catch((e) => { if (e.body?.error !== 'step_exists') throw e })
-          return action.undo()
+          // The action first: the others' places are from before it. Then they go back in their order.
+          // An undo that failed may have done some of it.
+          const all = [action, ...others]
+          for (const a of all.slice(0, -1)) await a.undo().catch((e) => { if (e.status !== 404 && e.body?.error !== 'step_exists') throw e })
+          return all.at(-1).undo()
         },
       }
     },
@@ -371,7 +435,7 @@ export function actions(api, id, latest) {
           const i = all.findIndex((c) => c.some((s) => s.id === step.id))
           from = place(all[i][0])
           const past = all[i + by] // past the whole of the next change
-          const to = !past || past[0].kind === 'roadmap' ? from : from + by * past.length // a road map stays first
+          const to = !past || STAYS.includes(past[0].kind) ? from : from + by * past.length
           return api.editStep(id, step.id, { index: to })
         },
         undo: () => api.editStep(id, step.id, { index: from }),

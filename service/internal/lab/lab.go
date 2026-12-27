@@ -206,6 +206,20 @@ func (c *Creature) AddGroup(steps []Step, index *int) error {
 	return c.insert(steps, index)
 }
 
+// Replace puts steps where the change with the step called id is, all at once.
+func (c *Creature) Replace(id string, steps []Step) error {
+	i := c.Find(id)
+	if i < 0 {
+		return ErrStepNotFound
+	}
+	from, to := c.span(i)
+	c.Steps = slices.Concat(c.Steps[:from], c.Steps[to:])
+	if len(steps) == 1 {
+		return c.Add(steps[0], &from)
+	}
+	return c.AddGroup(steps, &from)
+}
+
 func (c *Creature) insert(steps []Step, index *int) error {
 	for i := range steps {
 		if !ulid.Valid(steps[i].ID) {
@@ -347,6 +361,9 @@ func (s *Step) validate() error {
 	case "template":
 		ok = entry(p) && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
 		need = "game_id, version, name, selections (if sent) as an array" + entryNeed
+	case "option":
+		ok = filled[string](p, "option") && (p["picks"] == nil || is[map[string][]string](p, "picks"))
+		need = "option (its id), and picks (if sent) as an object of a selection's id to an array of its options' ids"
 	case "bonus":
 		ok = filled[string](p, "target") && is[float64](p, "amount") && filled(p, "on", "value", "roll") && (p["note"] == nil || is[string](p, "note"))
 		need = "target, amount (a number), on (value or roll), and note (if sent) as text"

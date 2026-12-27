@@ -44,6 +44,25 @@ func UntagItems(ctx context.Context, creature json.RawMessage) (json.RawMessage,
 	return text(run(ctx, untagItems, string(creature)))
 }
 
+var option = goja.MustCompile("option.js", `(entry, params) => JSON.stringify(engine.option(JSON.parse(entry), JSON.parse(params)))`, true)
+
+// Option is what the rules API needs to apply an option that a published creature prints, or
+// the Reason it can't be.
+type Option struct {
+	Template   json.RawMessage `json:"template"`
+	Selections json.RawMessage `json:"selections"`
+	Reason     string          `json:"reason"`
+}
+
+// OptionOf reads the option that an option step's params name from its published creature.
+func OptionOf(ctx context.Context, entry, params json.RawMessage) (o Option, err error) {
+	out, err := text(run(ctx, option, string(entry), string(params)))
+	if err != nil {
+		return o, err
+	}
+	return o, json.Unmarshal(out, &o)
+}
+
 // Applied is what became of a step. Creature and Patches are set if Status is
 // applied, Reason if not.
 type Applied struct {

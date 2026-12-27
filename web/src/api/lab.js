@@ -11,7 +11,7 @@ export const lab = {
   rename: (id, name) => request('PATCH', at(id), { body: { name } }),
   remove: (id) => request('DELETE', at(id)),
   addStep: (id, step) => request('POST', `${at(id)}/steps`, { body: step }),
-  // Several steps as one change: { steps, index }.
+  // Several steps as one change: { steps, index }, or { steps, replaces: a step's id } to put them where its change is.
   addGroup: (id, body) => request('POST', `${at(id)}/groups`, { body }),
   // Switching, moving or removing a step does it to its whole group.
   editStep: (id, step, edit) => request('PATCH', at(id, step), { body: edit }),
