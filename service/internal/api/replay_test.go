@@ -27,9 +27,18 @@ type fakeRules struct {
 	fixed bool // "broken" works, "gone" is there
 	ill   bool // everything is a 500 with an error, as when its database is away
 	calls int
+	build string // of its data, if it says. The goblin is level 7 in "fixed"
 }
 
 func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/db/status" && f.build != "" && !f.down { // not counted: it isn't a replay's
+		writeJSON(w, 200, map[string]string{"local_etag": f.build})
+		return
+	}
+	if r.URL.Path == "/db/status" {
+		writeJSON(w, 404, map[string]string{"error": "not found"})
+		return
+	}
 	f.calls++
 	time.Sleep(f.slow)
 	if f.down {
@@ -57,7 +66,11 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = fmt.Fprintf(w, `{"name":"T","license":%s}`, fakeCredits[id])
 			return
 		}
-		_, _ = fmt.Fprint(w, `{"name":"Goblin","log":"","extra":[],"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`)
+		level := 2
+		if f.build == "fixed" {
+			level = 7
+		}
+		_, _ = fmt.Fprintf(w, `{"name":"Goblin","log":"","extra":[],"stat_block":{"creature_type":{"level":%d},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`, level)
 		return
 	}
 	var in struct {
@@ -204,6 +217,37 @@ func TestReplay(t *testing.T) {
 
 	// A kind that can't be applied yet doesn't stop the rest.
 	c.do("POST", p+"/steps", `{"kind":"add","params":{"section":"skills","item":{}}}`, 201).check(t, "done", "ab", 4, "applied failed applied failed")
+}
+
+func TestReplayAfterTheRulesDataChanges(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	was := c.do("POST", p+"/steps", tmpl("a"), 201) // before the build was known
+	read := func(level, calls int) {
+		t.Helper()
+		n, rev := c.rules.calls, c.db.rows["LABCREATURE#"+was.ID+"|CREATURE"]["rev"]
+		got := c.do("GET", p, "", 200)
+		got.check(t, "done", "a", level, "applied")
+		if kept := c.db.rows["LABCREATURE#"+was.ID+"|CREATURE"]["rev"] != rev; kept != (calls == 3) {
+			t.Fatalf("kept it: %v, after %d calls", kept, calls)
+		}
+		if c.rules.calls != n+calls || !got.Updated.Equal(was.Updated) {
+			t.Fatalf("%d calls, want %d; updated %v, was %v", c.rules.calls-n, calls, got.Updated, was.Updated)
+		}
+	}
+	read(3, 0)
+	c.rules.build = "first"
+	read(3, 3) // the base, the template's licence and the template
+	read(3, 0)
+
+	// It's kept while the new data can't be had, and then follows it once.
+	c.rules.build, c.rules.ill = "fixed", true
+	read(3, 1)
+	c.rules.ill = false
+	read(8, 3)
+	read(8, 0)
+	c.rules.down = true // so the build is the last one known
+	read(8, 0)
 }
 
 func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {

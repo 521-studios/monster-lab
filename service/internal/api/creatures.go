@@ -83,13 +83,10 @@ func readLevel(id string, doc json.RawMessage) *int {
 	return n
 }
 
-// current reports whether there's no need to replay c.
-func current(c *lab.Creature) bool { return c.Finished.Key == replay.Key(c) && !c.Finished.Retry }
-
 // finish replays c if it needs it, and reports whether that worked. If the rules
 // service is down the last block stays, marked behind unless it matches the steps.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
-	if current(c) {
+	if h.replay.Current(ctx, c) {
 		if c.Finished.Brought == nil { // stored before it was kept
 			c.Finished.Brought = c.Brought(c.Finished.Results)
 		}
@@ -162,13 +159,13 @@ func (h creatures) get(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, view(c), err)
 }
 
-// caughtUp replays the creature if a write couldn't.
+// caughtUp replays the creature if a write couldn't, or if rules data was published since.
 func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
-	if current(&c) {
+	if h.replay.Current(ctx, &c) {
 		return c
 	}
 	was := c.Finished
-	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
+	if !h.finish(ctx, &c) || (was.Key == c.Finished.Key && was.Data == c.Finished.Data && was.Retry == c.Finished.Retry && slices.Equal(was.Results, c.Finished.Results)) { // nothing new to keep
 		return c
 	}
 	// Keep it, unless the creature has changed since. Failing to is only slower next time.

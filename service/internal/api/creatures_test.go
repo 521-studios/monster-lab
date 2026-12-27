@@ -191,7 +191,9 @@ func newClient(t *testing.T) client {
 	rules := &fakeRules{}
 	srv := httptest.NewServer(rules)
 	t.Cleanup(srv.Close)
-	h := creatures{store.New(db, "lab"), replay.New(replay.NewRules(srv.URL))}
+	api := replay.NewRules(srv.URL)
+	api.Recheck = 0
+	h := creatures{store.New(db, "lab"), replay.New(api)}
 	h.routes(r)
 	h.sharedRoutes(r)
 	h.publicRoutes(r)

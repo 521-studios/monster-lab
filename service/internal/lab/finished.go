@@ -7,8 +7,9 @@ import "encoding/json"
 // (replay.Key).
 type Finished struct {
 	Key     string          `json:"key"`
-	JSON    json.RawMessage `json:"json"`  // the finished block, or null
-	Level   *int            `json:"level"` // the block's level
+	Data    string          `json:"data,omitempty"` // the build of the rules data it was made from, if known
+	JSON    json.RawMessage `json:"json"`           // the finished block, or null
+	Level   *int            `json:"level"`          // the block's level
 	Results []Result        `json:"results"`
 	Brought []string        `json:"brought,omitempty"` // the published content in JSON, by Step.brings
 	Retry   bool            `json:"retry,omitempty"`   // something was refused that might not be next time
