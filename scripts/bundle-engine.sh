@@ -18,7 +18,7 @@ cat > "$src/lab.js" <<'JS'
 import { diff } from './src/index.js';
 import { applyStep, tagItems } from './pf2e/apply.js';
 export { diff };
-export { moveItem, proseSpan, untagItems } from './pf2e/apply.js';
+export { damageWordsSpan, moveItem, proseSpan, untagItems } from './pf2e/apply.js';
 export { levelInputs, calculatedLevel, defaultRank } from './pf2e/level.js';
 export { RANKS, SKILL_ATTRIBUTES } from './pf2e/rules.js';
 export { TABLES } from './pf2e/tables.js';

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { LEVEL, alsoMoves, alsoSays, changedNumbers, levelChoice, levelOf, readLevel, valueAt, difference, drift, isSigned, numberAt, targetAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
+import { LEVEL, abilityDamage, alsoMoves, alsoSays, changedNumbers, levelChoice, levelOf, readLevel, valueAt, difference, drift, isSigned, numberAt, targetAt, parse, parseFormula, parts, plus, shown, spanAt, staleDC, valueUnder, within } from './numbers.js'
 import { replay } from './replay.js'
 
 const raw = {
@@ -69,6 +69,23 @@ test('names Speeds and damage, and an ability wherever it is', () => {
     assert.deepEqual(spanAt(c, `${at}/saving_throw/0`), { field: 'text', start: 26, end: 31 }, at)
   }
   assert.equal(spanAt(wolf, '/stat_block/offense/offensive_actions/0/attack/damage/0'), null)
+})
+
+test("an ability's text follows its damage's type and persistence, or says it can't", () => {
+  const make = (text, ...damage) => tag({ name: 'Dragon', stat_block: { creature_type: { level: 9 }, interaction_abilities: [{ name: 'Force Pulse', subtype: 'ability', text, damage }] } }, 'base')
+  const at = '/stat_block/interaction_abilities/0/damage/0'
+  const set = (c, field, value) => apply(c, { kind: 'set', id: 'x', v: 1, params: { target: `${targetAt(c, at)}/${field}`, value } }).creature
+  const pulse = make('It deals 2d6+2 force damage.', { formula: '2d6+2', damage_type: 'force' })
+  assert.deepEqual(abilityDamage(pulse, at), { name: 'Force Pulse', follows: true })
+  const mental = set(pulse, 'damage_type', 'mental')
+  assert.equal(valueAt(mental, '/stat_block/interaction_abilities/0/text'), 'It deals 2d6+2 mental damage.')
+  assert.equal(valueAt(set(mental, 'persistent', true), '/stat_block/interaction_abilities/0/text'), 'It deals 2d6+2 persistent mental damage.')
+  const vague = make('It deals 2d6+2 damage.', { formula: '2d6+2', damage_type: 'force' })
+  assert.equal(abilityDamage(vague, at).follows, false)
+  const both = make('2d6 spirit damage and 2d6 fire damage', { formula: '2d6', damage_type: 'spirit' }, { formula: '2d6', damage_type: 'fire' })
+  assert.equal(abilityDamage(both, at).follows, true)
+  assert.equal(abilityDamage(set(both, 'damage_type', 'fire'), at).follows, false) // the text stayed, and the box says so
+  assert.equal(abilityDamage(wolf, '/stat_block/offense/offensive_actions/0/attack/damage/0'), null)
 })
 
 test('says where an ability still has the DC it was published with', () => {
