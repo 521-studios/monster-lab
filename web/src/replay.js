@@ -2,7 +2,7 @@
 // answer is the one that's stored; the browser does it to show each step at once.
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
 // every other kind it knows. Any other kind is kept, and shown as not applied.
-import { apply as applyChange, tag, untagItems } from './engine.js'
+import { apply as applyChange, option, tag, untagItems } from './engine.js'
 import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
 import { templateLabel } from './ids.js'
@@ -30,8 +30,10 @@ export async function replay(base, steps, apply, cache, entry, on) {
   const rows = []
   const keyOf = (s) => `${key}|${s.id}|${s.kind}|${JSON.stringify(s.params)}`
   const one = async (s) => {
-    if (s.kind === 'template') {
-      const r = await apply(creature, s)
+    if (s.kind === 'template' || s.kind === 'option') {
+      const { reason, ...printed } = s.kind === 'option' ? option(base, s.params) : {}
+      if (reason) throw Object.assign(new Error(reason), { status: 400 })
+      const r = await apply(creature, { ...s, ...printed })
       return { ...r, creature: tag(r.creature, s.id) }
     }
     const equip = s.kind === 'equip'
@@ -48,7 +50,7 @@ export async function replay(base, steps, apply, cache, entry, on) {
     return cache.get(k)
   }
   for (const s of steps) {
-    if (!s.on || (s.kind !== 'template' && !CHANGES.includes(s.kind))) {
+    if (!s.on || (!['template', 'option'].includes(s.kind) && !CHANGES.includes(s.kind))) {
       rows.push({ skipped: true })
       continue
     }
@@ -66,9 +68,9 @@ export async function replay(base, steps, apply, cache, entry, on) {
       creature = after
       key = keyOf(s)
     } catch (error) {
-      const { selections, ...params } = s.params
+      const { selections, picks, ...params } = s.params
       // 500: the rules API can break on an answer instead of refusing it.
-      const plain = [400, 500].includes(error.status) && selections ? await run({ ...s, params }).catch(() => null) : null
+      const plain = [400, 500].includes(error.status) && (selections || picks) ? await run({ ...s, params }).catch(() => null) : null
       rows.push(plain ? { error, before: creature, choices: plain.patches?.selections || [], refused: error.status === 400 } : { error })
     }
   }
@@ -111,12 +113,14 @@ export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 export function changeLabel(all) {
   const steps = partsIn(all)
   const from = steps[0].params.from?.name
+  if (steps[0].kind === 'option' && steps.length > 1) return `${stepLabel(steps[0])}, with ${steps.slice(1).map((s) => s.params.name).join(' and ')}`
   if (steps.length === 1) return stepLabel(steps[0])
   return from && steps.every((s) => s.params.from?.name === from) ? `Borrowed ${steps.length} parts from ${from}` : `${stepLabel(steps[0])} and ${steps.length - 1} more`
 }
 
 export function stepLabel(s) {
   if (s.kind === 'template') return templateLabel(s.params)
+  if (s.kind === 'option') return s.params.name || nameOf(s.params.option)
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')

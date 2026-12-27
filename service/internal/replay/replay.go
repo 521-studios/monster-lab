@@ -92,9 +92,12 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	if c.Base != nil {
 		key = hash("base", c.Base.EntryID, c.Base.GameID, c.Base.Version)
 		s, err := r.cached(key, func() (state, error) {
-			d, err := r.rules.Creature(ctx, *c.Base)
+			d, err := r.entry(ctx, *c.Base)
 			if err != nil {
 				return state{}, err
+			}
+			if !isCreature(d) {
+				return state{}, Refused{Reason: "it isn't a creature"}
 			}
 			if d, err = engine.TagItems(ctx, d, "base"); err != nil {
 				return state{}, engineError{err}
@@ -127,6 +130,8 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 			st, err := r.cached(next, func() (state, error) {
 				switch s.Kind {
 				case "template":
+				case "option":
+					return r.option(ctx, c.Base, before, s)
 				case "equip", "unequip":
 					return r.equip(ctx, before, s)
 				case "add":
@@ -207,6 +212,40 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 	return state{a.Creature, a.Patches}, nil
 }
 
+// entry gets a published entry, and keeps it.
+func (r *Replayer) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) {
+	st, err := r.cached(hash("item", b.EntryID, b.GameID, b.Version), func() (state, error) {
+		d, err := r.rules.entry(ctx, b)
+		return state{creature: d}, err
+	})
+	return st.creature, err
+}
+
+// option applies one of the options that the creature's base prints. It's read from the base as published,
+// so what it adds gets the step's id, and its licence is there already.
+func (r *Replayer) option(ctx context.Context, base *lab.Base, doc json.RawMessage, s lab.Step) (state, error) {
+	if base == nil {
+		return state{}, Refused{Reason: "a creature built from scratch has no printed options"}
+	}
+	entry, err := r.entry(ctx, *base)
+	if err != nil {
+		return state{}, err
+	}
+	o, err := engine.OptionOf(ctx, entry, s.Params)
+	if err != nil {
+		return state{}, ours(ctx, err)
+	}
+	if o.Reason != "" {
+		return state{}, Refused{Reason: o.Reason}
+	}
+	after, patches, err := r.rules.ApplyOption(ctx, doc, o)
+	if err != nil {
+		return state{}, err
+	}
+	after, err = engine.TagItems(ctx, after, s.ID)
+	return state{after, patches}, ours(ctx, err)
+}
+
 // equip applies a step that gives the creature a published item, and credits its book, or
 // one that takes it off. The engine also needs the entry of armor or a shield that goes,
 // and of the creature's other suits, as its AC counts only one.
@@ -220,27 +259,20 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	if err := errors.Join(json.Unmarshal(s.Params, &params), json.Unmarshal(s.Params, &from)); err != nil {
 		return state{}, err
 	}
-	entry := func(b lab.Base) (json.RawMessage, error) {
-		st, err := r.cached(hash("item", b.EntryID, b.GameID, b.Version), func() (state, error) {
-			d, err := r.rules.entry(ctx, b)
-			return state{creature: d}, err
-		})
-		return st.creature, err
-	}
-	item, err := entry(from.Base)
+	item, err := r.entry(ctx, from.Base)
 	if err != nil {
 		return state{}, err
 	}
 	params["item"] = item
 	if from.Replaced != nil {
-		if params["replaced"], err = entry(*from.Replaced); err != nil {
+		if params["replaced"], err = r.entry(ctx, *from.Replaced); err != nil {
 			return state{}, err
 		}
 	}
 	if from.Worn != nil {
 		worn := map[string]json.RawMessage{}
 		for id, b := range from.Worn {
-			if worn[id], err = entry(b); err != nil {
+			if worn[id], err = r.entry(ctx, b); err != nil {
 				return state{}, err
 			}
 		}

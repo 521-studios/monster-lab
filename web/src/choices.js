@@ -1,6 +1,7 @@
 // The choices a template asks for. /templates/apply lists them in patches.selections:
 // { id, selection: { description, min, max, options, action } }. An answer is
-// { id, option_indices }, { id, skill } or { id, spell_swaps }, kept in the step's params.selections.
+// { id, option_indices }, { id, skill } or { id, spell_swaps }, kept in the step's params.selections. An option the
+// creature prints is applied as a template too, but its step keeps ids: params.picks, { selection.id: [an option's id] }.
 
 // 'options', 'skill' or 'spells', or null for one the Lab can't ask yet (naming a
 // Lore, picking Strikes).
@@ -20,6 +21,7 @@ const answer = (params, id) => params.selections?.find((a) => a.id === id)
 
 // The options in use: the saved ones, or the default when nothing is saved.
 export function picked(params, { id, selection }) {
+  if (params.option) return (params.picks?.[selection.id] || []).map((p) => selection.options.findIndex((o) => o.id === p)).filter((i) => i >= 0)
   const a = answer(params, id)
   return a ? a.option_indices || [] : selection.options.flatMap((o, i) => (o.default ? [i] : []))
 }
@@ -54,10 +56,15 @@ export const onlyOne = ({ min, max }) => min === 1 && max === 1
 // params with option i picked, or unpicked if it was. Past the most allowed: no change.
 export function toggled(params, choice, i) {
   const now = picked(params, choice)
-  if (onlyOne(choice.selection)) return answered(params, choice.id, { option_indices: [i] })
-  if (now.includes(i)) return answered(params, choice.id, { option_indices: now.filter((x) => x !== i) })
+  if (onlyOne(choice.selection)) return withPicked(params, choice, [i])
+  if (now.includes(i)) return withPicked(params, choice, now.filter((x) => x !== i))
   if (now.length >= choice.selection.max) return params
-  return answered(params, choice.id, { option_indices: [...now, i].sort((a, b) => a - b) })
+  return withPicked(params, choice, [...now, i].sort((a, b) => a - b))
+}
+
+function withPicked(params, { id, selection }, option_indices) {
+  if (!params.option) return answered(params, id, { option_indices })
+  return { ...params, picks: { ...params.picks, [selection.id]: option_indices.map((i) => selection.options[i].id) } }
 }
 
 // The spells a creature can swap, by rank: [{ rank, spells: [{ name, mixed }] }], cantrips

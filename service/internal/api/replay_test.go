@@ -74,7 +74,13 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				Defense json.RawMessage `json:"defense"`
 			} `json:"stat_block"`
 		} `json:"creature"`
-		Template   string          `json:"template_game_id"`
+		Template string `json:"template_game_id"`
+		Inline   struct {
+			Name  string `json:"name"`
+			Rules struct {
+				Changes []any `json:"changes"`
+			} `json:"monster_template"`
+		} `json:"template"`
 		Entry      string          `json:"template_entry_id"`
 		Version    string          `json:"template_version"`
 		Selections json.RawMessage `json:"selections"`
@@ -82,6 +88,9 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	err := json.Unmarshal(body, &in)
 	in.Template = cmp.Or(in.Entry, in.Template)
+	if len(in.Inline.Rules.Changes) > 0 {
+		in.Template, in.Version = in.Inline.Name+string(in.Selections), "inline"
+	}
 	if err != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
 		writeJSON(w, 400, map[string]string{"error": "bad selection"})
 		return
@@ -91,7 +100,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Creature.Log += in.Template
-	if in.Template == "aura" {
+	if in.Template == "aura" || strings.HasPrefix(in.Template, "Skymetal") {
 		in.Creature.Extra = append(in.Creature.Extra, map[string]any{"name": "Fire Aura", "value": 1})
 	}
 	if in.Template == "copy" {
@@ -111,6 +120,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var fakeEntries = map[string]string{
 	"fencer": `{"name":"Fencer","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":3,"dex":1},"offense":{"offensive_actions":[
 		{"name":"Melee","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","traits":[{"name":"agile"}],"bonus":{"bonuses":[9,5,1]},"damage":[{"formula":"1d4+3","damage_type":"bludgeoning"}]}}]}}}`,
+	"hydra": `{"name":"Hydra","log":"","extra":[],"options":[
+		{"id":"bare","name":"Bare","changes":[{"effects":[{"operation":"add_items"}]}]},
+		{"id":"skymetal","name":"Skymetal","changes":[{"effects":[{"operation":"remove_item"}]},{"effects":[{"operation":"add_item"},{"operation":"select","selection":{"id":"metal","min":1,"max":7,"options":[{"id":"abysium"},{"id":"djezet"},{"id":"noqual"}]}}]}]}],
+		"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`,
 	"sword": `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
@@ -239,6 +252,33 @@ func TestReplayWithNothingToStartFrom(t *testing.T) {
 		if got.Replay != "done" || got.JSON != nil || got.ReplayError != reason || statuses(got.Results) != "waiting" {
 			t.Fatalf("%s: %+v", body, got)
 		}
+	}
+}
+
+// An option its published creature prints goes to the rules API as a template of its own, with the picks, saved
+// by id, as places. What it adds has the step's id, so a later step can change it.
+func TestOption(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"hydra","version":"1.4"}}`, 201).ID
+	option := func(params string) string { return `{"index":0,"kind":"option","params":` + params + `}` }
+	got := c.do("POST", p+"/steps", option(`{"option":"skymetal","picks":{"metal":["noqual","abysium"]}}`), 201)
+	got.check(t, "done", `Skymetal[{"id":"c1/e1","option_indices":[2,0]}]`, 3, "applied")
+	id := got.Steps[0].ID
+	c.do("POST", p+"/steps", `{"kind":"set","params":{"target":"/extra/@`+id+`.fire-aura.0/value","value":5}}`, 201).check(t, "done", got.JSON.Log, 3, "applied applied")
+	c.do("PATCH", p+"/steps/"+id, `{"params":{"option":"skymetal"}}`, 200).check(t, "done", "Skymetal[]", 3, "applied applied")
+	c.do("PATCH", p+"/steps/"+id, `{"params":{"option":"bare","picks":{}}}`, 200).check(t, "done", "Bare[]", 3, "applied waiting")
+	for params, reason := range map[string]string{
+		`{"option":"gone"}`: "the published creature has no option “gone”",
+		`{"option":"skymetal","picks":{"metal":["abysium","lead"]}}`: "Skymetal has no such choice: metal, abysium, lead",
+		`{"option":"skymetal","picks":{"wood":["oak"]}}`:             "Skymetal has no such choice: wood, oak",
+	} {
+		got := c.do("PATCH", p+"/steps/"+id, `{"params":`+params+`}`, 200)
+		if got.Results[0].Status != "failed" || got.Results[0].Reason != reason || got.Replay != "done" {
+			t.Errorf("%s: %+v", params, got.Results[0])
+		}
+	}
+	for _, bad := range []string{`{}`, `{"option":""}`, `{"option":"a","picks":["b"]}`, `{"option":"a","picks":{"b":"c"}}`} {
+		c.do("POST", p+"/steps", option(bad), 400)
 	}
 }
 

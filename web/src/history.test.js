@@ -529,3 +529,45 @@ test('a Strike written again and the changes that follow it are one undo, all or
   await h.run(cold())
   assert.deepEqual([steps(), errors], [was, ['offline']])
 })
+
+test('a printed option goes first with its template, which can come off and go back alone', async () => {
+  const { h, act, api, steps, errors } = setup()
+  const T = (name) => ({ kind: 'template', params: { name } })
+  const jacks = { id: 'greater', name: 'Greater', templates: [{ name: 'Elite' }] }
+  const find = async () => [T('Elite')]
+  const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ')
+  const elite = () => h.run(act.template('Elite', 'Weak', async () => T('Elite')))
+  await h.run(act.add(T('Weak'))); await h.run(act.add(T('Ghoul')))
+  await h.run(act.option(jacks, find)); assert.equal(order(), 'Greater* Elite* Ghoul') // Weak goes, as when Elite is pressed
+  await h.undo(); assert.equal(order(), 'Weak Ghoul')
+  await h.redo(); assert.equal(order(), 'Greater* Elite* Ghoul')
+  const { id } = steps()[0]
+  const both = JSON.stringify(steps())
+
+  await elite(); assert.equal(order(), 'Greater Ghoul'); assert.equal(steps()[0].id, id)
+  await h.undo(); assert.equal(JSON.stringify(steps()), both)
+  await h.redo(); assert.equal(order(), 'Greater Ghoul')
+  await h.run(act.withTemplates(steps()[0], jacks.templates, find)); assert.equal(order(), 'Greater* Elite* Ghoul'); assert.equal(steps()[0].id, id)
+  await h.undo(); assert.equal(order(), 'Greater Ghoul')
+  await h.redo()
+  await h.run(act.template('Weak', 'Elite', async () => T('Weak'))); assert.equal(order(), 'Greater Ghoul Weak')
+  await h.run(act.withTemplates(steps()[0], jacks.templates, find)); assert.equal(order(), 'Greater* Elite* Ghoul')
+
+  // Off as a whole, Elite can still be put on alone.
+  await h.run(act.toggle(steps()[0])); await elite(); assert.equal(order(), 'Greater-* Elite-* Ghoul Elite')
+  await h.undo(); await h.undo()
+  // Another option goes before it, and one template isn't added twice.
+  await h.run(act.option({ id: 'tails', name: 'Tails', templates: jacks.templates }, find)); assert.equal(order(), 'Tails Greater* Elite* Ghoul')
+  await h.run(act.move(steps()[3], -1)); assert.equal(order(), 'Tails Greater* Elite* Ghoul') // nothing goes under an option
+  await h.run(act.option({ id: 'tails' }, find)); assert.equal(order(), 'Greater* Elite* Ghoul')
+
+  // The second call fails, saved or not: nothing is lost.
+  const was = JSON.stringify(steps())
+  const { addStep } = api
+  for (const saved of [false, true]) {
+    api.addStep = async (...args) => { api.addStep = addStep; if (saved) await addStep(...args); throw new Error('offline') }
+    await elite(); assert.equal(JSON.stringify(steps()), was, String(saved))
+  }
+  assert.equal(errors.length, 2)
+  await h.run(act.option(jacks, find)); assert.equal(order(), 'Ghoul')
+})

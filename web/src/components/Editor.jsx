@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
-import { actions, changesOf, createHistory, levelStep } from '../history.js'
+import { AGAINST, actions, changesOf, createHistory, levelStep } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
@@ -13,6 +13,7 @@ import { ACTIONS } from '../strikes.js'
 import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
+import { choicesOf, lacking, placesOf, stepOf } from '../options.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, refOf } from '../ids.js'
@@ -26,6 +27,7 @@ import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
+import PrintedOption from './PrintedOption.jsx'
 import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
@@ -65,6 +67,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const drafts = useRef(new Map()) // abilities being written
   const borrowing = useRef(null) // parts chosen in the borrow box, kept while it's closed
   const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item, plus: a list in that item, for its plus }
+  const choosing = useRef(null) // an option whose first choice gets the focus, once it's on
   const cache = useRef(new Map())
   const replayed = useRef(null) // shown, for a save that runs later
   replayed.current = shown
@@ -187,6 +190,18 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
+  useEffect(() => {
+    const o = choosing.current
+    if (!still || !o) return
+    choosing.current = null
+    const step = stepOf(shown.steps, o)
+    const choice = sectionOf(o)?.querySelector('.printed-option .choice input')
+    if (!step) return
+    if (!choice) return void setTimeout(() => fix(step)) // it isn't in a section: the change has them too
+    choice.focus({ preventScroll: true })
+    choice.scrollIntoView({ block: 'center' })
+  }, [still])
+
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
 
   const scratch = !creature.base
@@ -200,7 +215,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const row = pickedRows.findLast(([, r]) => r.after)?.[1]
   const block = row?.after || shown?.dressed.creature
   const marks = shown && (row ? pickedRows : [...shown.steps.map((s, i) => [s, shown.rows[i]]), ...shown.worn.map((s, i) => [s, shown.dressed.rows[i]])])
-  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: s.kind === 'template' ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
+  const patches = marks && mergePatches(marks.filter(([s, r]) => r.patches && s.kind !== 'roadmap').map(([s, r]) => ({ patches: marksOn(block, r), template: { name: ['template', 'option'].includes(s.kind) ? s.params.name : shown.worn.includes(s) ? 'Equipment' : 'your change' } })))
   const errors = shown ? shown.steps.map((s, i) => ({ s, i, ...shown.rows[i] })).filter((r) => r.error && !r.refused) : []
   const wornErrors = shown?.worn.map((s, i) => ({ s, error: shown.dressed.rows[i].error })).filter((r) => r.error) ?? []
   const failed = [...errors, ...wornErrors].filter((r) => !ruledOut(r.error)).map((r) => r.s)
@@ -209,7 +224,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     .filter((r) => ruledOut(r.error))
     .map(({ s, i, error }) => ({ s, error, noTable: s.kind === 'level' && s.params.mode === 'move' ? levelChoice(s.params, null, levelBelow(i), s.params.by).noTable : undefined }))
   const refused = shown ? shown.steps.filter((_, i) => shown.rows[i].refused) : []
-  const fix = (s) => {
+  function fix(s) {
     flushSync(() => { setSelected(s.id); setUnfolded(true) })
     const li = root.current.querySelector('.changes .selected')
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
@@ -365,6 +380,28 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!t) throw Object.assign(new Error(`there is no ${name} template for this edition`), { status: 404 })
     return templateStep(t)
   }
+  const printed = base?.options ?? []
+  const optionOn = (o) => (saving ? pressed[`option ${o.id}`] : undefined) ?? Boolean(stepOf(creature.steps, o))
+  const findTemplates = (names) => Promise.all(names.map(findTemplate))
+  // from the panel, choices are made in the sidebar that has the rules for them.
+  const pressOption = (o, fromPanel) => {
+    const on = !optionOn(o)
+    setSelected(null)
+    setPressed({ ...pressed, [`option ${o.id}`]: on })
+    choosing.current = on && fromPanel && choicesOf(o).length ? o : null
+    if (choosing.current) sectionOf(o)
+    save(act.option(o, () => findTemplates((o.templates ?? []).map((t) => t.name))))
+  }
+  // The first section that prints it, unfolded, or null.
+  function sectionOf(o) {
+    const [path] = placesOf(block?.sections, o)
+    return path ? path.reduce((at, { name }) => {
+      const el = at?.querySelector(`[data-section="${CSS.escape(name)}"]`)
+      const fold = el?.querySelector(':scope > .Monster__collapsible[aria-expanded=false]')
+      if (fold) flushSync(() => fold.click())
+      return el
+    }, root.current.querySelector('.sheet')) : null
+  }
   const isOn = (name) => (saving ? pressed[name] : undefined) ?? creature.steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)
   const press = (name, other) => {
     setSelected(null)
@@ -377,7 +414,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   // Used while it's beside the block, the panel stays open when the row gets narrow: a box may be open in it.
   const fold = (
     <button type="button" className="fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
-      {history.doing() ?? (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : 'Level, templates, skills and borrowing')} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
+      {history.doing() ?? (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : `Level, templates, ${printed.length ? 'options, ' : ''}skills and borrowing`)} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
     </button>
   )
   const panel = (
@@ -404,7 +441,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       <div className="row">
         <button type="button" className="primary" aria-expanded={adding === 'template'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'template' ? null : 'template')}>Add a template</button>
         <span className="toggles">
-          {[['Elite', 'Weak'], ['Weak', 'Elite']].map(([name, other]) => (
+          {Object.entries(AGAINST).map(([name, other]) => (
             <button type="button" key={name} className="toggle" aria-pressed={isOn(name)} disabled={!shown?.creature} onClick={() => press(name, other)}>
               {name}
             </button>
@@ -413,6 +450,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         <button type="button" aria-expanded={adding === 'skill'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'skill' ? null : 'skill')}>Add a skill</button>
         <button type="button" className="borrow" aria-haspopup="dialog" aria-expanded={adding === 'borrow'} disabled={!finished || !block} onClick={() => setAdding('borrow')}>Borrow from a creature</button>
       </div>
+      {printed.length ? (
+        <div className="row printed" role="group" aria-label="Options in its book">
+          <span className="mute">Options in its book:</span>
+          {printed.map((o) => <button type="button" key={o.id} className="toggle" aria-pressed={optionOn(o)} disabled={!shown?.creature} onClick={() => pressOption(o, true)}>{o.name}</button>)}
+        </div>
+      ) : null}
       {adding === 'skill' && shown?.creature ? (
         <SkillPicker
           creature={shown.creature}
@@ -455,6 +498,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         onToggle={(s) => history.run(act.toggle(s))}
         onMove={(s, by) => history.run(act.move(s, by))}
         onRemove={(s) => history.run(act.remove(s))}
+        bare={(s) => lacking(printed, creature.steps, s)}
+        onPutBack={(s) => save(act.withTemplates(s, printed.find((o) => o.id === s.params.option).templates, () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
       {children?.({ creature, edition: scratch || base ? edition : undefined, fix, quietly, onError: setError })}
     </aside>
@@ -527,6 +572,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
                 onEdit={(path) => { const item = inGear(path); if (item && !uncheckedAt(creature.steps, targetAt(block, path))) return openGear(item.entry); const skill = skillIdAt(block, path); if (path === LEVEL) setChosen(want); setEditing(skill ? { skill } : { target: targetAt(block, path) }) }}
                 editing={opened?.line ? null : editing}
+                sectionEnd={(section) => {
+                  const o = finished && printed.find((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section))
+                  return o ? <PrintedOption option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={(s, change) => history.run(act.edit(s, change))} /> : null
+                }}
               />
             </Guard>
           </div>

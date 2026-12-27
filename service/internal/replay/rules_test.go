@@ -23,7 +23,7 @@ func TestVersionFallbackIsLogged(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"stat_block":{}}`))
 		}))
-		doc, err := NewRules(api.URL).Creature(t.Context(), lab.Base{GameID: "guard", Version: "1.0"})
+		doc, err := NewRules(api.URL).entry(t.Context(), lab.Base{GameID: "guard", Version: "1.0"})
 		api.Close()
 		if err != nil || len(doc) == 0 {
 			t.Fatalf("%s, %v", doc, err)

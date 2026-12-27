@@ -1,0 +1,62 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { needsChoice, picked, toggled } from './choices.js'
+import { option } from './engine.js'
+import { choicesOf, lacking, placesOf } from './options.js'
+import { changeLabel, replay, stepLabel } from './replay.js'
+
+const skymetal = {
+  id: 'skymetal', name: 'Skymetal', changes: [
+    { effects: [{ operation: 'remove_item' }] },
+    { effects: [{ operation: 'add_item' }, { operation: 'select', selection: { id: 'metal', min: 1, max: 2, options: [{ id: 'abysium', name: 'Abysium' }, { id: 'djezet', name: 'Djezet' }, { id: 'noqual', name: 'Noqual' }] } }] },
+  ],
+}
+const jacks = { id: 'greater', name: 'Greater Jacks', templates: [{ name: 'Elite' }], changes: [{ effects: [{ operation: 'add_items' }] }] }
+const hydra = { 'game-id': 'g', schema_version: 1.4, options: [skymetal, jacks], stat_block: {} }
+
+test('a choice in an option is kept by id, and sent by place', () => {
+  const [metal] = choicesOf(skymetal)
+  assert.equal(metal.id, 'c1/e1')
+  const none = { option: 'skymetal', name: 'Skymetal' }
+  assert.equal(needsChoice(none, [metal]), true)
+  const two = toggled(toggled(none, metal, 2), metal, 0)
+  assert.deepEqual(two, { ...none, picks: { metal: ['abysium', 'noqual'] } })
+  assert.deepEqual([picked(two, metal), needsChoice(two, [metal])], [[0, 2], false])
+  assert.equal(toggled(two, metal, 1), two) // the most allowed
+  assert.deepEqual(option(hydra, two).selections, [{ id: 'c1/e1', option_indices: [0, 2] }])
+  assert.deepEqual(option(hydra, toggled(toggled(two, metal, 0), metal, 2)).selections, [])
+  assert.deepEqual(picked({ ...none, picks: { metal: ['gone', 'djezet'] } }, metal), [1])
+})
+
+test('an option is applied from the entry as published, and one with a pick that is gone can be chosen again', async () => {
+  const sent = []
+  const apply = async (creature, { template, selections }) => { sent.push([template.name, template.monster_template.changes, selections]); return { creature, patches: { selections: choicesOf(skymetal) } } }
+  const run = async (params) => (await replay(hydra, [{ id: '01S', kind: 'option', on: true, params }], apply, new Map())).rows[0]
+  assert.ok((await run({ option: 'skymetal', picks: { metal: ['djezet'] } })).after)
+  assert.deepEqual(sent, [['Skymetal', skymetal.changes, [{ id: 'c1/e1', option_indices: [1] }]]]) // without lab_ids
+  const gone = await run({ option: 'skymetal', picks: { metal: ['lead'] } })
+  assert.deepEqual([gone.refused, gone.choices.length, gone.error.message], [true, 1, 'Skymetal has no such choice: metal, lead'])
+  assert.match((await run({ option: 'gone' })).error.message, /no option “gone”/)
+})
+
+test('an option says which printed template it is without', () => {
+  const step = { kind: 'option', on: true, params: { option: 'greater', name: 'Greater Jacks' } }
+  const elite = { kind: 'template', on: true, params: { name: 'Elite' } }
+  assert.deepEqual(lacking([jacks], [step], step), ['Elite'])
+  assert.deepEqual(lacking([jacks], [step, elite], step), [])
+  assert.deepEqual(lacking([jacks], [step, { ...elite, on: false }], step), ['Elite'])
+  assert.deepEqual(lacking([jacks], [step], { ...step, on: false }), [])
+  assert.equal(changeLabel([step, elite]), 'Greater Jacks, with Elite')
+  assert.equal(stepLabel({ kind: 'option', params: { option: 'scorpion-tails' } }), 'Scorpion tails')
+})
+
+test('finds where an option is printed: a sidebar of its name, or else a plain section', () => {
+  const [winter, spring, jacks, own] = [{ name: 'Winter Horai', subtype: 'sidebar' }, { name: 'Spring And Autumn Horai', subtype: 'sidebar' }, { name: 'Greater Jacks' }, { name: 'Simurgh', subtype: 'sidebar' }]
+  const hora = { name: 'Hora', sections: [winter, spring] }
+  const simurgh = { name: 'Simurgh', sections: [own] }
+  const all = [hora, simurgh, jacks]
+  assert.deepEqual(placesOf(all, { name: 'Season', sidebars: ['Winter Horai', 'Spring And Autumn Horai', 'Gone'] }), [[hora, winter], [hora, spring]])
+  assert.deepEqual(placesOf(all, { name: 'Simurgh' }), [[simurgh, own]])
+  assert.deepEqual(placesOf(all, { name: 'Greater Jacks' }), [[jacks]])
+  assert.deepEqual(placesOf(undefined, { name: 'Gone' }), [])
+})

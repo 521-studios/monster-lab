@@ -347,6 +347,9 @@ func (s *Step) validate() error {
 	case "template":
 		ok = entry(p) && (p["selections"] == nil || is[[]json.RawMessage](p, "selections"))
 		need = "game_id, version, name, selections (if sent) as an array" + entryNeed
+	case "option":
+		ok = filled[string](p, "option") && (p["picks"] == nil || is[map[string][]string](p, "picks"))
+		need = "option (its id), and picks (if sent) as an object of a selection's id to an array of its options' ids"
 	case "bonus":
 		ok = filled[string](p, "target") && is[float64](p, "amount") && filled(p, "on", "value", "roll") && (p["note"] == nil || is[string](p, "note"))
 		need = "target, amount (a number), on (value or roll), and note (if sent) as text"

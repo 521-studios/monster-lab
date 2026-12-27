@@ -137,10 +137,11 @@ export const pfsrd2 = {
     }
   },
 
-  // The creature with one template applied, and the patches that did it.
-  async applyTemplate(creature, step) {
-    const { entry_id, game_id, version, selections } = step.params
-    const body = JSON.stringify({ creature, template_entry_id: entry_id, template_game_id: game_id, template_version: version, selections })
+  // The creature with one template applied, and the patches that did it. An option the creature prints
+  // comes with its template and selections, as ../engine.js's option gives them.
+  async applyTemplate(creature, { params, template, selections = params.selections }) {
+    const { entry_id, game_id, version } = params
+    const body = JSON.stringify(template ? { creature, template, selections } : { creature, template_entry_id: entry_id, template_game_id: game_id, template_version: version, selections })
     const headers = { ...buildHeaders(null, { json: true }), 'x-amz-content-sha256': await bodyHash(body) }
     const res = await fetch(`${config.apiBase}/api/pfsrd2/templates/apply`, { method: 'POST', headers, body })
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null))
