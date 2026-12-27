@@ -20,6 +20,7 @@ import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
 import ItemDialog, { Checked, Remove } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
+import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
@@ -241,7 +242,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   // What the app changes instead, if it keeps the gear: { entry } for the thing at path, or null.
   const inGear = (path) => {
     if (!gear) return null
-    if (path.endsWith('/-')) return endAt(block, path)?.what === 'item' ? { entry: null } : null
+    if (path.endsWith('/-') && endAt(block, path)?.what === 'item') return { entry: null }
     const target = targetAt(block, path)
     const own = shown.worn.find((s) => target.includes(`/@${s.id}.`)) // it isn't in the record
     const [at] = /^\/stat_block\/(gear|offense\/offensive_actions)\/\d+/.exec(path) || []
@@ -287,7 +288,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const rewrite = (step, params, undo) => {
     closed()
     next.current = { list: found.list.replace(/[^/]+$/, params.section.split('/').at(-1)), i: step.id }
-    save(orElse(act.edit(step, (was) => ({ ...params, ...(was.from ? { from: was.from } : {}) })), undo))
+    save(orElse(act.rewrite(step, (was) => ({ ...params, ...(was.from ? { from: was.from } : {}) })), undo))
   }
   // Opens another box from the one that's open.
   const goTo = (path, more) => {
@@ -306,6 +307,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     next.current = { list: found.list, i: valueAt(block, found.list).indexOf(found.entry) }
     steps.forEach((s) => save(act.add(s)))
   }
+  // A change to one part of a Strike, of one step or two.
+  const parts = (steps) => {
+    closed()
+    next.current = { list: found.list, i: steps.length > 1 ? 'new' : valueAt(block, found.list).indexOf(found.entry) }
+    save(steps.length > 1 ? act.addGroup(steps) : act.change(steps[0].params))
+  }
+  const damage = number?.formula ? valueAt(block, editing) : null
   const remove = () => {
     closed()
     next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
@@ -508,7 +516,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                   const n = numberAt(block, path)
                   if (n) return `${n.name} ${text(n.value, n.sign)}${n.unit || ''}, change`
                   const it = itemAt(block, path)
-                  return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : ''}, change or remove` : endAt(block, path)?.label
+                  return it ? `${it.name}${it.what === 'Strike' ? ' Strike' : it.what === 'Strike trait' ? ' trait' : ''}, change or remove` : endAt(block, path)?.label
                 }}
                 editSpan={(path) => (finished && numberAt(block, path) ? spanAt(block, path) : null)}
                 editNote={(path) => { const it = finished && itemAt(block, path); return it && uncheckedAt(creature.steps, it.target) ? 'check its numbers' : null }}
@@ -533,6 +541,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             >
               {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
+              {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={found ? `${found.on} damage` : `${valueAt(block, editing.replace(/\/damage\/\d+$/, '/name')) ?? 'ability'} damage`} edition={edition} prose={!found} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
               {found ? <Remove onRemove={() => remove()} /> : null}
             </NumberDialog>
@@ -541,7 +550,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           ) : end && opened.borrow ? (
             <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : end ? (
-            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onGear={gear && (() => openGear(null))} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onGear={gear && (() => openGear(null))} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onMake={(make) => { closed(); next.current = { list: end.list, i: 'new' }; save(act.made(make)) }} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : found ? (
             <ItemDialog
               key={found.target}
@@ -561,6 +570,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               onGo={(path) => goTo(path)}
               onRunes={(make) => { next.current = { list: GEAR, i: valueAt(block, GEAR).indexOf(found.entry) }; save(act.made(() => make(latest.current.steps))) }}
               onSlots={slots}
+              onParts={parts}
               path={editing}
               check={unchecked?.params.check}
               onChecked={checked}

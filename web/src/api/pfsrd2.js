@@ -98,6 +98,15 @@ export const pfsrd2 = {
     return { fundamental: runes?.fundamental || [], property: byName(runes?.property), material: byName(materials) }
   },
 
+  // The ability of one name that the rules give many monsters, such as Grab, as a row with its item, or null.
+  async ability(name, edition) {
+    const results = (await get(`/search?${new URLSearchParams({ type: 'monster_abilities', q: name, edition, limit: '40' })}`)).results || []
+    const row = results.find((r) => r.name === name)
+    if (!row) return null
+    const { entry_id, game_id, current_schema_version: version } = row
+    return { entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }) }
+  },
+
   templates: (edition) => listTemplates({ get, edition }),
 
   // The first creatures that match q in one edition, nearest names first.

@@ -12,6 +12,7 @@ import { SenseForm } from './Senses.jsx'
 import Runes from './Runes.jsx'
 import { EntryForm, Rules, SpellForm } from './Spells.jsx'
 import { StrikeForm, WeaponSearch } from './Strike.jsx'
+import { EffectForm, TraitForm } from './StrikeParts.jsx'
 
 export const Remove = ({ onRemove }) => <button type="button" className="quiet remove" onClick={onRemove}>Remove</button>
 
@@ -23,15 +24,25 @@ export const Checked = ({ check, onChecked }) => <div><p>Check against its level
 // one that added it, if the GM wrote it here, so its words can be changed. steps are all of them. onSwap(step) puts
 // another weapon in a Strike's place, or armor in armor's. onTakeOff takes armor off.
 // onGo(path) goes to a weapon's Strike, or to its line in the gear. onRunes is Runes's onSave. path is where found is now. onSlots(steps)
-// saves several at once. canSwap: a Strike's weapon can be another.
-export default function ItemDialog({ found, step, steps, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, path, check, onChecked, onRemove, onClose }) {
+// saves several at once. onParts(steps) saves a change to one part of a Strike. canSwap: a Strike's weapon can be another.
+export default function ItemDialog({ found, step, steps, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose }) {
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
   const rules = item.universal_monster_ability
   const title = name[0].toUpperCase() + name.slice(1)
-  if (what === 'item' && weaponLink(entry)) return <Runes {...{ title, entry, creature, settled, onGo, onSave: onRunes, onRemove, onClose }} />
+  if (what === 'item' && weaponLink(entry)) return <Runes {...{ entry, creature, settled, onGo, onSave: onRunes, onRemove, onClose }} />
   if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
+  if (found.on) {
+    const Part = what === 'damage' ? EffectForm : TraitForm
+    return (
+      <Popup name={title} onClose={onClose}>
+        <Part {...{ found, creature, settled, onSave: onParts }} />
+        <Remove onRemove={onRemove} />
+        {item.text ? <div className="rules"><Markdown text={item.text} links={item.links} block /></div> : null}
+      </Popup>
+    )
+  }
   const line = canSwap && what === 'Strike' && lineOf(creature, entry)
   const loses = q === null ? [] : swapLoses(creature, steps, found.target, entry, stepLabel)
   return (
