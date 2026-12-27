@@ -179,13 +179,13 @@ export function effectsFor(creature, { attack }) {
   const own = (valueAt(creature, ACTIONS) || []).filter((a) => ['ability', 'affliction'].includes(a.offensive_action_type)).map((a) => a[a.offensive_action_type] || a)
   return { own: [...new Set(own.filter((x) => x.name && !common(x.name)).map((x) => (x.universal_monster_ability ? x.name : lower(x.name))))].filter(lacks), common: COMMON.filter(lacks) }
 }
-const hasAbility = (creature, name) => ['offense/offensive_actions', 'interaction_abilities', 'defense/automatic_abilities', 'defense/reactive_abilities']
-  .some((at) => (valueAt(creature, `/stat_block/${at}`) || []).some((a) => lower(a.name || '') === lower(name)))
+export const abilityNamed = (creature, name) => ['offense/offensive_actions', 'interaction_abilities', 'defense/automatic_abilities', 'defense/reactive_abilities']
+  .flatMap((at) => valueAt(creature, `/stat_block/${at}`) || []).find((a) => lower(a.name || '') === lower(name))
 
 // The steps that give a Strike an effect. row is its published ability, from api/pfsrd2.js, or null. too: the ability
 // goes among the creature's own as well, unless it's there.
 export function effectSteps(creature, section, on, name, row, too) {
-  const both = row && too && !hasAbility(creature, name)
+  const both = row && too && !abilityNamed(creature, name)
   const link = row && { name, alt: name, type: 'link', 'game-obj': row.item['game-obj'], aonid: row.item.aonid }
   const effect = { kind: 'add', params: { section, item: effectItem(name, link), text: `Added ${name} to its ${on}${both ? ' and its abilities' : ''}` } }
   if (!both) return [effect]

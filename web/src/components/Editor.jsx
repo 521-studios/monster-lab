@@ -18,7 +18,7 @@ import { idOf, refOf } from '../ids.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
-import ItemDialog, { Checked, Remove } from './ItemDialog.jsx'
+import ItemDialog, { Checked, RemoveItem } from './ItemDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
@@ -182,7 +182,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (root.current.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || root.current.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
-    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
+    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`) || find(list.replace(/automatic_abilities$/, 'hp')))?.focus() // reactions share a plus, and so does telepathy; the HP line has none
   }, [still])
 
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
@@ -544,7 +544,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
               {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={`${ability ? ability.name : found.on} damage`} fixed={ability && !ability.follows} edition={edition} settled={settled} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
-              {found ? <Remove onRemove={() => remove()} /> : null}
+              {found ? <RemoveItem found={found} creature={block} onRemove={() => remove()} /> : null}
             </NumberDialog>
           ) : finished && editing === ALIGNMENT ? (
             <AlignmentDialog creature={block} settled={settled} onAdd={add} onClose={() => setEditing((e) => (e === opened ? null : e))} />
