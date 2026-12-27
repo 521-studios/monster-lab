@@ -102,6 +102,13 @@ export const templateOn = (steps, name) => steps.some((s) => s.on && s.kind === 
 export function actions(api, id, latest) {
   const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
   const alone = () => { const all = partsIn(changesOf(latest().steps).at(-1) ?? []); return all.length === 1 ? all[0] : undefined } // the last change, if more can go into it
+  // What goes when templates come with a printed option: not one of its own, which another choice in it needs.
+  const clash = (step, templates) => {
+    const { steps } = latest()
+    const other = against(templates)
+    const { group } = steps[place(step)] ?? step
+    return steps.some((s) => group && s.group === group && s.params.name === other) ? undefined : other
+  }
   return {
     // Several steps as one change, at the end or at index.
     addGroup(steps, index) {
@@ -261,7 +268,31 @@ export function actions(api, id, latest) {
     },
     // Puts back the templates that a printed option should have with it, right after it.
     withTemplates(step, templates, find) {
-      return this.press(() => false, against(templates), async () => this.swap(step, async (was) => [...was, ...(await find())]))
+      return this.press(() => false, clash(step, templates), async () => this.swap(step, async (was) => [...was, ...(await find())]))
+    },
+    // Changes a printed option's picks, and the templates that came with it, in one save. asks(was, now) says which templates
+    // the new params need, and which to add: those of the choices just picked, so one that the GM took off stays off.
+    picks(step, change, asks, find) {
+      let action
+      const pick = () => {
+        const { steps } = latest()
+        const mine = steps[place(step)] ?? step
+        const { needs, adds } = asks(mine.params, change(mine.params))
+        const has = (list, name) => list.some((t) => (t.params?.name ?? t.name) === name)
+        const mates = steps.filter((s) => mine.group && s.group === mine.group && s.kind === 'template')
+        const gone = mates.filter((s) => !has(needs, s.params.name))
+        const come = adds.filter((t) => !templateOn(steps, t.name) && !has(mates, t.name))
+        if (!gone.length && !come.length) return this.edit(step, change)
+        return this.press(() => false, mine.on ? clash(step, come) : undefined, async () => this.swap(step, async ([s, ...rest]) => [
+          { ...s, params: change(s.params) },
+          ...rest.filter((x) => !gone.some((g) => g.id === x.id)),
+          ...(await find(come.map((t) => t.name))).map((t) => ({ ...t, on: s.on })),
+        ]))
+      }
+      return {
+        do: () => (action ??= pick()).do(),
+        undo: () => action.undo(),
+      }
     },
     // Puts other steps where a change is, in one save: make(its steps) gives them. The first is the same step in both.
     swap(step, make) {
@@ -272,6 +303,7 @@ export function actions(api, id, latest) {
           if (!now) {
             const mine = latest().steps[place(step)] ?? step
             was = mine.group ? latest().steps.filter((s) => s.group === mine.group) : [mine]
+            if (!was.length) throw Object.assign(new Error('that change is gone'), { status: 404 })
             now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), ...s }))
           }
           return put(now)

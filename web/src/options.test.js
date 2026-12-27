@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { choicesOf, lacking, placesOf, stepOf } from './options.js'
+import { asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from './options.js'
 import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
@@ -59,6 +59,24 @@ test('an option says which printed template it is without', () => {
   assert.deepEqual([stepOf([step], jacks), stepOf([{ ...step, on: false }], jacks)], [step, undefined])
   assert.equal(changeLabel([step, elite]), 'Greater Jacks, with Elite')
   assert.equal(stepLabel({ kind: 'option', params: { option: 'scorpion-tails' } }), 'Scorpion tails')
+})
+
+test('a choice can bring a template of its own', () => {
+  const [Elite, Weak] = [{ name: 'Elite' }, { name: 'Weak' }]
+  const worm = { id: 'brood', name: 'Brood', changes: [{ effects: [{ operation: 'select', selection: { id: 'worm', min: 1, max: 2, options: [{ id: 'azure' }, { id: 'crimson', templates: [Elite] }, { id: 'pale', templates: [Elite, Weak] }] } }] }] }
+  const on = (...worm) => ({ option: 'brood', picks: { worm } })
+  const names = (ts) => ts.map((t) => t.name)
+  assert.deepEqual([names(templatesOf(worm, on('azure'))), names(templatesOf(worm, on('crimson', 'pale')))], [[], ['Elite', 'Weak']])
+  assert.deepEqual(names(templatesOf({ ...worm, templates: [Weak] }, on('crimson'))), ['Weak', 'Elite'])
+  assert.deepEqual(names(asksOf(worm)(on('crimson'), on('azure', 'crimson')).adds), [])
+  assert.deepEqual(names(asksOf(worm)(on('azure'), on('azure', 'crimson')).adds), ['Elite'])
+  // A stored pick without its template says so.
+  const step = { kind: 'option', on: true, params: on('crimson') }
+  assert.deepEqual([lacking([worm], [step], step), lacking([worm], [step], { ...step, params: on('azure') })], [['Elite'], []])
+  // The usual choice counts until the GM says otherwise.
+  const usual = structuredClone(worm)
+  usual.changes[0].effects[0].selection.options[1].default = true
+  assert.deepEqual([names(templatesOf(usual, { option: 'brood' })), names(templatesOf(usual, on()))], [['Elite'], []])
 })
 
 test("what a printed option does to the numbers isn't the GM's own drift", () => {

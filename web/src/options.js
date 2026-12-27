@@ -1,6 +1,7 @@
 // The options a published creature prints in its sidebars (521-architect monster-lab.md section 1): its entry's
-// options, { id, name, sidebars?, templates?, changes }. One is put on by an option step.
+// options, { id, name, sidebars?, templates?, changes }, where a choice can have templates too. One is put on by an option step.
 
+import { picked } from './choices.js'
 import { templateOn } from './history.js'
 
 // What it asks for, as /templates/apply lists it.
@@ -10,10 +11,22 @@ export const choicesOf = (o) =>
 // Its step, if it's on.
 export const stepOf = (steps, o) => steps.find((s) => s.on && s.kind === 'option' && s.params.option === o.id)
 
+const pickedIn = (o, params) => choicesOf(o).flatMap((c) => picked(params, c).map((i) => c.selection.options[i]))
+const templates = (all) => [...new Map(all.flatMap((x) => x.templates ?? []).map((t) => [t.name, t])).values()]
+
+// The templates that print puts on with an option: its own, and those of the choices picked in params.
+export const templatesOf = (o, params) => templates([o, ...pickedIn(o, params)])
+
+// What a change of its params from was to now does to them: those it needs now, and those to add, of the choices just picked.
+export const asksOf = (o) => (was, now) => {
+  const before = pickedIn(o, was)
+  return { needs: templatesOf(o, now), adds: templates(pickedIn(o, now).filter((x) => !before.includes(x))) }
+}
+
 // The templates printed with a step's option that aren't on, by name.
 export function lacking(options, steps, step) {
   const o = step.on && step.kind === 'option' && options.find((x) => x.id === step.params.option)
-  return o ? (o.templates ?? []).map((t) => t.name).filter((name) => !templateOn(steps, name)) : []
+  return o ? templatesOf(o, step.params).map((t) => t.name).filter((name) => !templateOn(steps, name)) : []
 }
 
 // Where the entry prints it: a path of sections for each of its sidebars, from the top one down to it. A plain section

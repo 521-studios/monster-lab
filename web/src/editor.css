@@ -190,6 +190,8 @@ fieldset.picks { padding: 0; border: 0; }
 .picker .kept li button + button { margin-left: 6px; }
 .changes .step-more .parts { margin: 0 0 10px; padding-left: 18px; list-style: disc; }
 .changes .step-more .parts li { display: list-item; border: 0; }
+.changes .step-more .parts.alone { margin: 0; padding: 0; list-style: none; }
+.changes .step-more .parts.alone li { display: block; padding: 0; margin: 0; }
 .keep { display: flex; gap: 8px; align-items: center; min-height: 32px; }
 @media (pointer: coarse) { :is(.keep, button.again) { min-height: 44px; } }
 @media (max-width: 819px) {
