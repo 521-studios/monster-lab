@@ -124,7 +124,7 @@ export const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']
 export const newSpeed = (movement) => SPEEDS.find((s) => !(movement || []).some((m) => (m.movement_type || 'walk') === s)) || 'other'
 export const speedItem = (type, value) => part('speed', { name: type === 'walk' ? `${value} feet` : `${type} ${value} feet`, movement_type: type, value })
 export const defenseItem = (what, { name, value, except }) =>
-  part(what, { name, ...(what === 'immunity' ? {} : { value }), ...(except ? { modifiers: [part('modifier', { name: except })] } : {}) })
+  part(what, { name, ...(what === 'immunity' || value === undefined ? {} : { value }), ...(except ? { modifiers: [part('modifier', { name: except })] } : {}) })
 
 export const ACTION_TYPES = ['One Action', 'Two Actions', 'Three Actions', 'Reaction', 'Free Action']
 export const triggered = (action) => action === 'Reaction' || action === 'Free Action'
