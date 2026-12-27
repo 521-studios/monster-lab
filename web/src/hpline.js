@@ -31,9 +31,9 @@ function written(label, text) {
 }
 const notes = (words) => (words ? [part('modifier', { name: words })] : [])
 
-// Whether an entry's box has a field for them. was is the entry as published, if it was: words that are emptied
-// can be typed again. Without rules of its own, it's the GM's, if it wasn't published.
-export const takesWords = (item, was) => needsAmount(item.name) || Boolean(printed(item) || (was ? printed(was) : !item.universal_monster_ability))
+// Whether an entry's box has a field for them. was is the entry as published: words that are emptied can be typed
+// again. One that wasn't published always has it.
+export const takesWords = (item, was) => needsAmount(item.name) || !was || Boolean(printed(item) || printed(was))
 
 // The step that adds an entry. row is its published ability, from api/pfsrd2.js, or null.
 export function addEntry(section, { name, value, words = '' }, row) {

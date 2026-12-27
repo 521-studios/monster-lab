@@ -29,7 +29,7 @@ export function AddToHPLine({ end, creature, edition, settled, onAdd, onMake }) 
     <form {...form(() => ok && send())}>
       {picked ? <p><b>{capital(picked)}</b></p> : (
         <>
-          <Picks label="Common entries" names={commonFor(creature, end.section, edition).map(capital)} disabled={!settled} onPick={(n) => (needsAmount(n) ? setPicked(n.toLowerCase()) : publish(n.toLowerCase()))} />
+          <Picks label="Common entries" names={commonFor(creature, end.section, edition).map(capital)} disabled={!settled} onPick={(n) => (needsAmount(n) ? setPicked(n.toLowerCase()) : publish(n.toLowerCase(), { words: f.words }))} />
           <Field label="Or your own words"><input value={f.name} maxLength={80} autoCapitalize="none" onChange={put('name')} /></Field>
         </>
       )}
@@ -45,6 +45,6 @@ export function AddToHPLine({ end, creature, edition, settled, onAdd, onMake }) 
 export function Words({ item, target, settled, onChange }) {
   const label = wordsLabel(item)
   const now = wordsOf(item)
-  const field = useTyped(now, settled, (text, from) => { const params = changeWords(target, item, text, from); if (params) onChange(params) })
+  const field = useTyped(now, settled, (text, from) => { const params = changeWords(target, item, text, from); if (!params) return false; onChange(params) })
   return <div className="item-form"><Field label={label} hint={wordsHint(label)}><input {...field.input} maxLength={120} /></Field></div>
 }

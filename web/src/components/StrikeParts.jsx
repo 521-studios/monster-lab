@@ -13,7 +13,7 @@ const lower = (s) => s.toLowerCase()
 // The type of one part of a Strike's or an ability's damage, under its number. fixed: the ability's text can't follow. item is the part, target its own, and name what a change calls it.
 // Both save as they're changed, as the number does.
 export function DamageKind({ item, target, name, fixed, edition, settled, onChange }) {
-  const { text, save, input } = useTyped(item.damage_type || '', settled, (to, was) => onChange(changed(`${target}/damage_type`, name, was, to, 'no type').params))
+  const { text, save, input } = useTyped(item.damage_type || '', settled, (to, was) => { onChange(changed(`${target}/damage_type`, name, was, to, 'no type').params) })
   const persist = (on) => onChange({ ...changed(`${target}/persistent`, name, on ? 'not persistent' : 'persistent', on ? 'persistent' : 'not persistent').params, value: on })
   return (
     <div className="item-form damage-kind">

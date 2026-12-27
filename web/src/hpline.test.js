@@ -76,5 +76,5 @@ test('says which entries have a field for the words', () => {
   assert.ok(takesWords(plain, { ...plain, modifiers: [note('as vampire')] })) // emptied
   assert.ok(takesWords(plain, undefined)) // the GM's own
   assert.ok(!takesWords(plain, plain))
-  assert.ok(!takesWords({ name: 'void healing', universal_monster_ability: uma }, undefined))
+  assert.ok(takesWords({ name: 'void healing', universal_monster_ability: uma }, undefined)) // added, with its rules
 })

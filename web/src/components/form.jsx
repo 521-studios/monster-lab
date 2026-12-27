@@ -10,6 +10,7 @@ export const Send = ({ children, disabled }) => <button type="submit" className=
 export const form = (send) => ({ className: 'item-form', autoComplete: 'off', onSubmit: (e) => { e.preventDefault(); send() } })
 
 // A field that saves as it's left. now is what the stat block has, and settled that nothing is being saved.
+// send returns false if that comes to no change.
 // { text: what it shows, save: send(text) if it isn't what was saved last, or null to drop it; input: its props }.
 export function useTyped(now, settled, send) {
   const [text, setText] = useState(null) // as typed, until it's saved
@@ -19,8 +20,7 @@ export function useTyped(now, settled, send) {
     const was = sent.current ?? now
     setText(null)
     if (to === null || tidy(to) === was) return
-    sent.current = tidy(to)
-    send(tidy(to), was)
+    if (send(tidy(to), was) !== false) sent.current = tidy(to)
   }
   const latest = useRef(null)
   latest.current = () => save(text)
