@@ -160,7 +160,7 @@ export function laterAttacks(creature, id, steps) {
   const said = (c) => attacks(c).find((a) => a.lab_id === id)?.attack.bonus?.bonuses?.map((n) => shown(n, true)).join('/')
   const after = steps.reduce((c, s) => apply(c, { id: 'preview', v: 1, ...s }).creature ?? c, creature)
   const [was, now] = [said(creature), said(after)]
-  return was === now ? `Its attacks stay ${was}.` : `Its attacks go from ${was} to ${now}.`
+  return was === now ? `its attacks stay ${was}.` : `its attacks go from ${was} to ${now}.`
 }
 
 // What a Strike can do as well: the creature's own abilities first, as the book writes them, without what it does already.
@@ -183,7 +183,7 @@ export function effectSteps(creature, section, on, name, row, too) {
   if (!row || !too || hasAbility(creature, name)) return [effect]
   const { license, schema_version, type, ...rules } = row.item
   const ability = part('ability', { name, ability_type: 'offensive', ...(rules.action_type ? { action_type: rules.action_type } : {}), universal_monster_ability: rules })
-  return [{ kind: 'add', params: { section: ACTIONS, item: part('offensive_action', { name, offensive_action_type: 'ability', ability }), text: `Added ability ${name}`, from: refOf(row) } }, effect]
+  return [effect, { kind: 'add', params: { section: ACTIONS, item: part('offensive_action', { name, offensive_action_type: 'ability', ability }), text: `Added ability ${name}`, from: refOf(row) } }]
 }
 export function addDamage(section, on, fields) {
   const item = damageItem(fields)

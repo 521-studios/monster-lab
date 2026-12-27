@@ -7,7 +7,7 @@ import { Field, Picks, Send, form, tidy } from './form.jsx'
 import { TraitSearch } from './TraitSearch.jsx'
 
 const strikeAt = (creature, list) => valueAt(creature, list.replace(/\/attack\/\w+$/, ''))
-const Check = ({ checked, onChange, children }) => <label className="check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {children}</label>
+const Check = ({ checked, onChange, children }) => <label className="checkline"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>
 const lower = (s) => s.toLowerCase()
 
 // The type of one part of the damage, under its number. item is the part, target its own, and name what a change calls it.
@@ -69,10 +69,10 @@ export function TraitForm({ found, creature, settled, onSave }) {
   return (
     <form {...form(() => settled && steps && onSave(steps))}>
       <Field label="Trait"><input value={f.name} maxLength={60} autoCapitalize="none" onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-      <Value name={name} value={f.value} onChange={(value) => setF({ ...f, value })} />
-      {steps && agile(item.name) !== agile(name) ? <p role="status">{laterAttacks(creature, id, steps)}</p> : null}
+      {agile(name) ? null : <Value name={name} value={f.value} onChange={(value) => setF({ ...f, value })} />}
+      {steps && agile(item.name) !== agile(name) ? <p role="status">{agile(name) ? 'With' : 'Without'} agile, {laterAttacks(creature, id, steps)}</p> : null}
       <Send disabled={!settled || !steps}>Save</Send>
-      {agile(item.name) && !steps ? <p>If you remove it: {laterAttacks(creature, id, [{ kind: 'remove', params: { target } }])}</p> : null}
+      {agile(item.name) && !steps ? <p>Without agile, {laterAttacks(creature, id, [{ kind: 'remove', params: { target } }])}</p> : null}
     </form>
   )
 }
@@ -93,7 +93,7 @@ export function AddStrikeTrait({ end, creature, edition, settled, onAdd }) {
   return (
     <form {...form(() => settled && onAdd(step))}>
       <p><b>{row.name}</b></p>
-      {agile(row.name) ? <p>{laterAttacks(creature, strike.lab_id, [step])}</p> : <Value name={row.name} value={value} onChange={setValue} />}
+      {agile(row.name) ? <p>With agile, {laterAttacks(creature, strike.lab_id, [step])}</p> : <Value name={row.name} value={value} onChange={setValue} />}
       <Send disabled={!settled}>Add it</Send>
     </form>
   )
