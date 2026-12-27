@@ -1,0 +1,65 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { apply, tag } from './engine.js'
+import { printed, readRunes, runeSteps, runedName } from './runes.js'
+
+const known = { property: ['Flaming', 'Wounding', 'Ghost Touch', 'Returning'], material: ['Cold Iron Weapon', 'Silver Weapon'] }
+const link = (type, name) => ({ type: 'link', 'game-obj': type, name, alt: name, aonid: 1 })
+const line = (name, weapon = 'longsword', ...more) => ({ name, links: [...more, link('Weapons', weapon)] })
+const strike = (weapon, traits = []) => ({ name: 'Melee', offensive_action_type: 'attack', attack: { name: 'Melee', attack_type: 'melee', weapon, bonus: { bonuses: [11, 6, 1] }, damage: [{ formula: '1d8+4', damage_type: 'slashing' }], traits: traits.map((name) => ({ name, type: 'trait' })) } })
+const make = (gear, ...strikes) => tag({ 'game-id': 'g', schema_version: '1.4', edition: 'remastered', stat_block: { creature_type: { level: 2, traits: [] }, statistics: { str: 3, dex: 2 }, gear: [gear], offense: { offensive_actions: strikes } } }, 'base')
+const run = (creature, steps) => steps.reduce((c, s, i) => {
+  const r = apply(c, { id: `S${i}`, v: 1, ...s })
+  assert.equal(r.status, 'applied', r.reason)
+  return tag(r.creature, `S${i}`)
+}, creature)
+
+test('a printed name is read, and written back in the order the engine reads', () => {
+  const same = (name, weapon) => assert.equal(runedName(readRunes(line(name, weapon), known)), name)
+  for (const n of ['longsword', '+1 longsword', '+1 striking longsword', '+3 major striking greater flaming ghost touch longsword', '+1 striking low-grade cold iron longsword', 'silver longsword']) same(n)
+  same('+1 striking spiked longsword') // a word that isn't a rune stays
+  same('+1 crossbow with 10 bolts', 'crossbow')
+  same('+1 daggers', 'dagger')
+  assert.deepEqual(readRunes(line('+2 greater striking wounding greater flaming cold iron longsword'), known), { potency: 2, striking: 'greater striking', property: ['wounding', 'greater flaming'], material: 'cold iron', other: '', base: 'longsword' })
+  assert.equal(runedName(readRunes(line('returning striking dagger', 'dagger'), known)), 'striking returning dagger')
+  assert.equal(readRunes(line('+1 longsword'), { property: [], material: [] }).potency, 1)
+  assert.equal(readRunes({ name: '+1 fancy blade' }, known).base, 'fancy blade')
+  assert.deepEqual(['Flaming (Greater)', 'Silver Weapon (Low-Grade)', 'Cold Iron Weapon', 'Ghost Touch'].map(printed), ['greater flaming', 'low-grade silver', 'cold iron', 'ghost touch'])
+})
+
+test('naming runes changes the line and the Strikes with it, but no number', () => {
+  const c = make(line('longsword'), strike('longsword', ['versatile P']), strike('longsword'), strike('claw'))
+  const [entry] = c.stat_block.gear
+  const from = readRunes(entry, known)
+  const to = { ...from, potency: 1, striking: 'striking', property: ['flaming'] }
+  const after = run(c, runeSteps(c, entry, from, to, { striking: link('Equipment', 'Striking'), flaming: link('Equipment', 'Flaming') }))
+  const [gear] = after.stat_block.gear
+  assert.equal(gear.name, '+1 striking flaming longsword')
+  assert.deepEqual(gear.links.map((l) => l.name).sort(), ['flaming', 'longsword', 'striking'])
+  const attacks = after.stat_block.offense.offensive_actions.map((a) => a.attack)
+  assert.deepEqual(attacks.map((a) => a.traits.map((t) => t.name)), [['versatile P', 'magical'], ['magical'], []])
+  for (const a of attacks) assert.deepEqual([a.bonus.bonuses, a.damage[0].formula], [[11, 6, 1], '1d8+4'])
+
+  const back = run(after, runeSteps(after, gear, readRunes(gear, known), from))
+  assert.equal(back.stat_block.gear[0].name, 'longsword')
+  assert.deepEqual(back.stat_block.gear[0].links.map((l) => l.name), ['longsword'])
+  assert.deepEqual(back.stat_block.offense.offensive_actions.map((a) => a.attack.traits.map((t) => t.name)), [['versatile P'], [], []])
+})
+
+test('a material alone is not magical, and nothing to change is no step', () => {
+  const c = make(line('longsword'), strike('longsword'))
+  const [entry] = c.stat_block.gear
+  const from = readRunes(entry, known)
+  assert.deepEqual(runeSteps(c, entry, from, from), [])
+  assert.deepEqual(runeSteps(c, entry, from, { ...from, material: 'silver' }).map((s) => s.kind), ['set'])
+})
+
+test('the engine takes named runes off when the weapon is swapped', () => {
+  const c = make(line('longsword'), strike('longsword'))
+  const [entry] = c.stat_block.gear
+  const from = readRunes(entry, known)
+  const named = run(c, runeSteps(c, entry, from, { ...from, potency: 1 }))
+  const club = { name: 'Club', 'game-obj': 'Weapons', aonid: 2, stat_block: { traits: [], offense: { weapon_modes: [{ subtype: 'melee', damage: [{ formula: '1d6', die_size: 6, damage_type: 'bludgeoning' }] }] } } }
+  const r = apply(named, { id: 'X', v: 1, kind: 'equip', params: { item: club, replaces: named.stat_block.offense.offensive_actions[0].lab_id } })
+  assert.equal(r.creature.stat_block.offense.offensive_actions[0].attack.bonus.bonuses[0], 10)
+})

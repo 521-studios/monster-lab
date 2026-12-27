@@ -5,7 +5,7 @@ import { endAt, itemAt, writtenBy } from './items.js'
 import { marksOn } from './marks.js'
 import { numberAt } from './numbers.js'
 import { replay, stepLabel } from './replay.js'
-import { ACTIONS, NEW_STRIKE, bestBonus, fieldsFrom, ownStrike, previewStrike, strikeFields, strikeStep, strikeText, swappable, weaponStep } from './strikes.js'
+import { ACTIONS, NEW_STRIKE, bestBonus, damageItem, effectItem, fieldsFrom, lostBySwap, ownStrike, previewStrike, strikeFields, strikeStep, strikeText, swappable, weaponStep } from './strikes.js'
 
 const strike = (weapon, bonuses, formula, traits = []) => ({
   name: 'Melee', offensive_action_type: 'attack',
@@ -83,4 +83,31 @@ test('what the form refuses, and what it starts with', () => {
   for (const bad of [{ name: ' ' }, { bonus: 'x' }, { bonus: '' }, { damage: '2d' }, { kind: 'ranged', range: 'far' }, { kind: 'ranged', range: '0' }]) assert.equal(strikeStep(ACTIONS, { ...ok, ...bad }), null, JSON.stringify(bad))
   assert.deepEqual([bestBonus(creature, 'melee'), bestBonus(creature, 'ranged')], ['+11', ''])
   assert.deepEqual(fieldsFrom(bow), { name: 'longbow', kind: 'ranged', bonus: '', damage: '1d8', type: 'piercing', traits: 'volley 30 feet', range: '100' })
+})
+
+test('damage and an effect join a Strike, and a swap says which changes it loses', async () => {
+  const [sword] = creature.stat_block.offense.offensive_actions
+  const S = `${ACTIONS}/@${sword.lab_id}`
+  const D = `${S}/attack/damage`
+  const first = creature.stat_block.offense.offensive_actions[0].attack.damage[0].lab_id
+  const steps = [
+    { kind: 'add', params: { section: D, item: damageItem({ formula: '1d6', type: 'bleed', persistent: true }) } },
+    { kind: 'add', params: { section: D, item: effectItem('Grab') } },
+    { kind: 'set', params: { target: `${D}/@${first}/damage_type`, value: 'fire' } },
+    { kind: 'bonus', params: { target: `${D}/@${first}/formula`, amount: 2, on: 'value' } },
+    { kind: 'bonus', params: { target: `${S}/attack/bonus/bonuses/0`, amount: 1, on: 'value' } },
+  ]
+  const { creature: c, rows } = await run(...steps)
+  for (const r of rows) assert.ok(r.after, r.error?.message || r.waiting)
+  assert.deepEqual(c.stat_block.offense.offensive_actions[0].attack.damage.map((d) => [d.formula, d.damage_type, d.persistent, d.effect]), [['1d8+5', 'fire', undefined, undefined], ['1d6', 'bleed', true, undefined], [undefined, undefined, undefined, 'Grab']])
+  const on = steps.map((s) => ({ ...s, on: true }))
+  assert.deepEqual(lostBySwap(on, S, sword), on.slice(0, 3))
+  assert.deepEqual(lostBySwap(on, `${ACTIONS}/@base.other.0`, sword), [])
+  assert.deepEqual(lostBySwap(on.map((s) => ({ ...s, on: false })), S, sword), [])
+  const more = { on: true, kind: 'bonus', params: { target: `${D}/@S0.bleed.0/formula`, amount: 1, on: 'value' } }
+  assert.deepEqual(lostBySwap([more], S, sword), [more]) // added damage goes, so a change to it does too
+
+  // It's true of the engine: only the numbers come through.
+  const after = (await run(...steps, weaponStep(row, creature.stat_block.offense.offensive_actions[0]))).creature.stat_block.offense.offensive_actions[0].attack
+  assert.deepEqual([after.bonus.bonuses[0], after.damage.map((d) => [d.formula, d.damage_type])], [12, [['1d6+5', 'piercing']]])
 })
