@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
@@ -22,12 +24,13 @@ import (
 // "aura" also adds an item, and "copy" one with the same lab_id. The template "no" is refused, and so is the base "gone". "broken" makes it fail,
 // and "hopeless" always does.
 type fakeRules struct {
-	down  bool
-	slow  time.Duration
-	fixed bool // "broken" works, "gone" is there
-	ill   bool // everything is a 500 with an error, as when its database is away
-	calls int
-	build string // of its data, if it says. The goblin is level 7 in "fixed"
+	down    bool
+	slow    time.Duration
+	fixed   bool // "broken" works, "gone" is there
+	ill     bool // everything is a 500 with an error, as when its database is away
+	calls   int
+	unready bool   // no entry is there, as while data is being published
+	build   string // of its data, if it says. The goblin is level 7 in "fixed"
 }
 
 func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +53,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/entries/") {
+		if f.unready {
+			writeJSON(w, 404, map[string]string{"error": "not found"})
+			return
+		}
 		if strings.Contains(r.URL.Path, "gone") && !f.fixed {
 			writeJSON(w, 404, map[string]string{"error": "not found"})
 			return
@@ -243,11 +250,62 @@ func TestReplayAfterTheRulesDataChanges(t *testing.T) {
 	// It's kept while the new data can't be had, and then follows it once.
 	c.rules.build, c.rules.ill = "fixed", true
 	read(3, 1)
-	c.rules.ill = false
+	c.rules.ill, c.rules.unready = false, true
+	read(3, 1)
+	c.rules.unready = false
 	read(8, 3)
 	read(8, 0)
-	c.rules.down = true // so the build is the last one known
+	c.rules.build = "first" // from an instance that's behind
 	read(8, 0)
+	c.rules.build = "third"
+	read(3, 3)
+	c.rules.build = "fixed"
+	read(3, 0)
+	c.rules.down = true // so the build is the last one known
+	read(3, 0)
+
+	made := lab.Creature{}
+	made.Finished = lab.Finished{Key: replay.Key(&made), Data: "first"}
+	if !replay.New(replay.NewRules("http://127.0.0.1:0")).Current(t.Context(), &made) {
+		t.Fatal("not current when the build isn't known")
+	}
+}
+
+func TestReplayKeepsWhatNewDataLosesForNow(t *testing.T) {
+	c := newClient(t)
+	c.rules.build, c.rules.fixed = "first", true
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("broken"), 201)
+	c.do("POST", p+"/steps", tmpl("hopeless"), 201).check(t, "done", "broken", 3, "applied failed") // so each read tries again
+	c.rules.build, c.rules.fixed = "fixed", false
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
+	c.rules.fixed = true
+	c.do("GET", p, "", 200).check(t, "done", "broken", 8, "applied failed")
+	c.rules.build = "first"
+	c.do("GET", p, "", 200).check(t, "done", "broken", 8, "applied failed")
+
+	// A change made by a server that's behind is redone from the new data.
+	got := c.do("POST", p+"/steps", tmpl("a"), 201)
+	got.check(t, "done", "brokena", 4, "applied failed applied")
+	c.rules.build = "fixed"
+	c.do("GET", p, "", 200).check(t, "done", "brokena", 9, "applied failed applied")
+}
+
+func TestBuildOutlivesACancelledRequest(t *testing.T) {
+	srv := httptest.NewServer(&fakeRules{build: "first"})
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rules := replay.NewRules(srv.URL)
+	if got := rules.Build(ctx); got != "first" {
+		t.Fatalf("build %q", got)
+	}
+	// A server that's behind doesn't make a newer copy worth replaying.
+	made := lab.Creature{}
+	made.Finished = lab.Finished{Key: replay.Key(&made), Data: "second", Past: "first"}
+	if !replay.New(rules).Current(t.Context(), &made) {
+		t.Fatal("a newer copy isn't current")
+	}
 }
 
 func TestReplayWhileTheRulesServiceIsDown(t *testing.T) {

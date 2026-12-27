@@ -64,7 +64,7 @@ func (r *Rules) Build(ctx context.Context) string {
 		return b.id
 	}
 	b.asked = time.Now()
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second) // the answer is for later requests too
 	defer cancel()
 	var status struct {
 		ID string `json:"local_etag"`
