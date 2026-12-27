@@ -31,9 +31,9 @@ export function DamageKind({ item, target, name, fixed, edition, settled, onChan
   return (
     <div className="item-form damage-kind">
       <Field label="Type"><input value={text ?? sent.current ?? now} maxLength={60} autoCapitalize="none" onChange={(e) => setText(e.target.value)} onBlur={() => save(text)} onKeyDown={(e) => e.key === 'Enter' && save(text)} /></Field>
+      {fixed ? <p className="mute">Its text can't follow a new type or persistence: the words stay as they are.</p> : null}
       <Picks label="Common types" names={typesFor(edition).filter((t) => t !== (text ?? now))} onPick={save} />
       <Check checked={Boolean(item.persistent)} onChange={persist}>Persistent</Check>
-      {fixed ? <p className="mute">Its text can't follow a new type or persistence: the words stay as they are.</p> : null}
     </div>
   )
 }
