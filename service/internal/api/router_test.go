@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/521studios/monster-lab/internal/auth"
+	"github.com/521studios/monster-lab/internal/replay"
 	"github.com/521studios/monster-lab/internal/store"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/go-chi/chi/v5"
@@ -112,7 +113,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		db := &fakeDynamo{rows: map[string]map[string]types.AttributeValue{}}
-		router := NewRouter(v, store.New(db, "lab"), nil)
+		router := NewRouter(v, store.New(db, "lab"), replay.New(replay.NewRules("http://127.0.0.1:0")))
 		seen := 0
 		_ = chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 			op := method + " " + route

@@ -37,10 +37,50 @@ func (r Refused) Error() string { return r.Reason }
 type Rules struct {
 	url  string
 	http *http.Client
+
+	Recheck time.Duration // how long to go by a build before asking again
+	build   chan build    // whoever has received it owns it
+}
+
+type build struct {
+	id    string
+	asked time.Time
 }
 
 func NewRules(url string) *Rules {
-	return &Rules{url: strings.TrimSuffix(url, "/"), http: &http.Client{Timeout: 8 * time.Second}}
+	r := &Rules{url: strings.TrimSuffix(url, "/"), http: &http.Client{Timeout: 8 * time.Second}, Recheck: time.Minute, build: make(chan build, 1)}
+	r.build <- build{}
+	return r
+}
+
+// Build identifies the rules data now served: it changes each time data is published. It's the last one known if the
+// rules API can't say, or "".
+// ponytail: for some minutes after a publish, the rules API's instances can name different builds, and creatures are replayed
+// each time the answer changes. They end up right, as entries are read from storage whichever index finds them, except that an
+// old index finds the old file of an entry whose name was corrected. If that's ever seen, have each reply carry its build.
+func (r *Rules) Build(ctx context.Context) string {
+	b := <-r.build
+	defer func() { r.build <- b }()
+	if !b.asked.IsZero() && time.Since(b.asked) < r.Recheck {
+		return b.id
+	}
+	b.asked = time.Now()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second) // the answer is for later requests too
+	defer cancel()
+	var status struct {
+		ID string `json:"local_etag"`
+	}
+	res, err := r.do(ctx, http.MethodGet, "/db/status", nil)
+	if err == nil {
+		defer func() { _ = res.Body.Close() }()
+		err = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&status)
+	}
+	if err != nil || status.ID == "" {
+		slog.Warn("replay: the rules data's build isn't known", "last", b.id, "err", err)
+		return b.id
+	}
+	b.id = status.ID
+	return b.id
 }
 
 // Licence gets a published entry's licence, with the credits in it. "null" if it has none.

@@ -46,6 +46,7 @@ type Replayer struct {
 	// cache holds states by the hash of everything that led to them: both ids of an entry, as either can have found it. Whoever has
 	// received the map owns it.
 	cache chan map[string]state
+	build string // of the rules data, during a run
 }
 
 func New(rules *Rules) *Replayer {
@@ -55,10 +56,19 @@ func New(rules *Rules) *Replayer {
 }
 
 // Key identifies a creature's base and steps. A stored result is current when it
-// has the creature's key.
+// has the creature's key, and was made from the rules data now served (Current).
 func Key(c *lab.Creature) string {
 	b, _ := json.Marshal([]any{version, engine.Sum, c.Base, c.Steps}) // can't fail: params were checked on the way in
 	return hash(string(b))
+}
+
+// Current reports whether c's stored result is what a replay would give now.
+func (r *Replayer) Current(ctx context.Context, c *lab.Creature) bool {
+	if c.Finished.Key != Key(c) || c.Finished.Retry {
+		return false
+	}
+	build := r.rules.Build(ctx)
+	return build == "" || build == c.Finished.Data
 }
 
 // Run replays c and returns the result. ctx limits how long it may take. If the rules service can't be reached,
@@ -85,6 +95,7 @@ func (r *Replayer) Row(ctx context.Context, c *lab.Creature, i int) (row Row, do
 }
 
 func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finished, last Row, done bool) {
+	r = &Replayer{r.rules, r.cache, r.rules.Build(ctx)} // one build for the whole run
 	f.Results = []lab.Result{}
 	done = true
 	var doc json.RawMessage
@@ -174,7 +185,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
-		f.Key, f.JSON, f.Brought = Key(c), doc, c.Brought(f.Results)
+		f.Key, f.Data, f.JSON, f.Brought = Key(c), r.build, doc, c.Brought(f.Results)
 		f.Level, _ = level(doc) // the engine refuses a step that breaks it
 	}
 	return f, last, done
@@ -364,6 +375,7 @@ func ours(ctx context.Context, err error) error {
 
 // cached returns the state at key, or makes and keeps it.
 func (r *Replayer) cached(key string, make func() (state, error)) (state, error) {
+	key = hash(r.build, key)
 	m := <-r.cache
 	s, ok := m[key]
 	r.cache <- m
