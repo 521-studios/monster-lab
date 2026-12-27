@@ -10,3 +10,10 @@ test("a printed option's choice has no description, so its heading says how many
   assert.equal(html.match(/Choose/g).length, 1)
   assert.match(html, /checked=""\/>Beta/)
 })
+
+test("a choice's own words head it, with how many below", () => {
+  const selection = { description: '- Pick a shape', min: 1, max: 1, options: [{ name: 'Alpha' }, { name: 'Beta' }] }
+  const html = renderToStaticMarkup(<Choices step={{ params: {} }} row={{ choices: [{ id: 'x', selection }] }} />)
+  assert.match(html, /<legend>.*Pick a shape.*<\/legend>/s)
+  assert.match(html, /Choose 1</)
+})
