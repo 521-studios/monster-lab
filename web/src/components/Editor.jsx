@@ -317,7 +317,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   }
   const damage = number?.formula ? valueAt(block, editing) : null
   const ability = damage && abilityDamage(block, editing)
-  const words = found?.what === 'HP entry' && takesWords(found.item, valueAt(start, found.target)) ? <Words key={found.target} item={found.item} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
+  const published = found?.what === 'HP entry' ? valueAt(start, found.target) : undefined
+  const words = found?.what === 'HP entry' && takesWords(found.item, published) ? <Words key={found.target} item={found.item} was={published} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
   const remove = () => {
     closed()
     next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus

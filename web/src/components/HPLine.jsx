@@ -41,10 +41,10 @@ export function AddToHPLine({ end, creature, edition, settled, onAdd, onMake }) 
   )
 }
 
-// Saves as the field is left. onChange(params).
-export function Words({ item, target, settled, onChange }) {
-  const label = wordsLabel(item)
-  const now = wordsOf(item)
-  const field = useTyped(now, settled, (text, from) => { const params = changeWords(target, item, text, from); if (!params) return false; onChange(params) })
+// Saves as the field is left. was is the entry as published, if it was. onChange(params).
+export function Words({ item, was, target, settled, onChange }) {
+  const label = wordsLabel(item, was)
+  const now = wordsOf(item, was)
+  const field = useTyped(now, settled, (text, from) => { const params = changeWords(target, item, text, was, from); if (!params) return false; onChange(params) })
   return <div className="item-form"><Field label={label} hint={wordsHint(label)}><input {...field.input} maxLength={120} /></Field></div>
 }

@@ -55,12 +55,12 @@ test('changes the words in brackets, empties them and brings them back', async (
   assert.equal(changeWords(at, item, 'deactivated by fire'), null)
   const acid = { kind: 'set', params: changeWords(at, item, 'acid') }
   assert.equal(stepLabel(acid), 'Changed regeneration (deactivated by fire) → (deactivated by acid)')
-  const none = { kind: 'set', params: changeWords(at, item, '', 'acid') }
+  const none = { kind: 'set', params: changeWords(at, item, '', item, 'acid') }
   assert.equal(stepLabel(none), 'Changed regeneration (deactivated by acid) → no brackets')
   const [emptied] = valueAt(await run(acid, none), BODY)
   assert.deepEqual([words(emptied), wordsOf(emptied), emptied.value], [[], '', 15])
   // Back to what it was before the last save has landed.
-  assert.equal(changeWords(at, item, 'fire', 'acid').now, '(deactivated by fire)')
+  assert.equal(changeWords(at, item, 'fire', item, 'acid').now, '(deactivated by fire)')
 })
 
 test('a phrase of another kind is kept whole', () => {
@@ -68,6 +68,12 @@ test('a phrase of another kind is kept whole', () => {
   assert.deepEqual([wordsLabel(item), wordsOf(item)], ['In brackets', 'reduced by 4 for each missing limb'])
   assert.equal(changeWords('/x', item, 'reduced by 5').now, '(reduced by 5)')
   assert.equal(wordsLabel({ name: 'fast healing' }), 'Only when')
+  // Emptied, or given the usual words, it's still typed whole, so the printed words can come back.
+  const emptied = { name: 'regeneration', value: 20 }
+  assert.equal(wordsLabel(emptied, item), 'In brackets')
+  assert.equal(changeWords('/x', emptied, wordsOf(item), item).now, '(reduced by 4 for each missing limb)')
+  const usual = { ...item, modifiers: [note('deactivated by fire')] }
+  assert.deepEqual([wordsLabel(usual, item), wordsOf(usual, item)], ['In brackets', 'deactivated by fire'])
 })
 
 test('says which entries have a field for the words', () => {

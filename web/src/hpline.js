@@ -13,16 +13,16 @@ export const entryNamed = (creature, list, name) => (valueAt(creature, list) || 
 export const commonFor = (creature, list, edition) => ['fast healing', 'regeneration', edition === 'legacy' ? 'negative healing' : 'void healing'].filter((n) => !entryNamed(creature, list, n))
 export const needsAmount = (name) => ['fast healing', 'regeneration'].includes(lower(name))
 
-// The words in brackets. A regeneration's say what stops it, so only that is typed.
+// The words in brackets. A regeneration's say what stops it, so only that is typed, unless it has or was published with
+// another phrase, which has to be typed whole. was is the entry as published, if it was.
 const STOPS = /^deactivated by(\s+|$)/i
 const printed = ({ modifiers = [] }) => modifiers.map((m) => m.name).join(', ')
-export function wordsLabel(item) {
-  const now = printed(item)
-  if (lower(item.name) === 'regeneration' && (!now || STOPS.test(now))) return 'Deactivated by'
+export function wordsLabel(item, was = {}) {
+  if (lower(item.name) === 'regeneration' && [item, was].map(printed).every((words) => !words || STOPS.test(words))) return 'Deactivated by'
   return lower(item.name) === 'fast healing' ? 'Only when' : 'In brackets'
 }
 export const wordsHint = (label) => ({ 'Deactivated by': 'optional, such as “fire or acid”', 'Only when': 'optional, such as “while underwater”' }[label] || 'optional')
-export const wordsOf = (item) => (wordsLabel(item) === 'Deactivated by' ? printed(item).replace(STOPS, '') : printed(item))
+export const wordsOf = (item, was) => (wordsLabel(item, was) === 'Deactivated by' ? printed(item).replace(STOPS, '') : printed(item))
 function written(label, text) {
   const words = text.trim().replace(/\s+/g, ' ').replace(/^\(([^()]*)\)$/, '$1').trim()
   if (label !== 'Deactivated by') return words
@@ -31,8 +31,7 @@ function written(label, text) {
 }
 const notes = (words) => (words ? [part('modifier', { name: words })] : [])
 
-// Whether an entry's box has a field for them. was is the entry as published: words that are emptied can be typed
-// again. One that wasn't published always has it.
+// Whether an entry's box has a field for them. Words that are emptied can be typed again. One that wasn't published always has it.
 export const takesWords = (item, was) => needsAmount(item.name) || !was || Boolean(printed(item) || printed(was))
 
 // The step that adds an entry. row is its published ability, from api/pfsrd2.js, or null.
@@ -42,8 +41,8 @@ export function addEntry(section, { name, value, words = '' }, row) {
   return { kind: 'add', params: { section, item, ...(row ? { from: refOf(row) } : {}) } }
 }
 // The params that change its words, or null if they're as they were. from is what the field had last, which may not be on item yet.
-export function changeWords(target, item, text, from = wordsOf(item)) {
-  const [was, now] = [from, text].map((t) => written(wordsLabel(item), t))
+export function changeWords(target, item, text, was, from = wordsOf(item, was)) {
+  const [old, now] = [from, text].map((t) => written(wordsLabel(item, was), t))
   const say = (words) => (words ? `(${words})` : 'no brackets')
-  return was === now ? null : { target: `${target}/modifiers`, name: item.name, was: say(was), now: say(now), value: notes(now) }
+  return old === now ? null : { target: `${target}/modifiers`, name: item.name, was: say(old), now: say(now), value: notes(now) }
 }
