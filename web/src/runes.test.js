@@ -38,7 +38,7 @@ test('naming runes changes the line and the Strikes with it, but no number', () 
   assert.equal(gear.name, '+1 striking flaming longsword')
   assert.deepEqual(gear.links.map((l) => l.name).sort(), ['flaming', 'longsword', 'striking'])
   const attacks = after.stat_block.offense.offensive_actions.map((a) => a.attack)
-  assert.deepEqual(attacks.map((a) => a.traits.map((t) => t.name)), [['versatile P', 'magical'], ['magical'], []])
+  assert.deepEqual(attacks.map((a) => a.traits.map((t) => t.name)), [['magical', 'versatile P'], ['magical'], []])
   for (const a of attacks) assert.deepEqual([a.bonus.bonuses, a.damage[0].formula], [[11, 6, 1], '1d8+4'])
 
   // The run above named its steps S0 and on.
@@ -84,7 +84,7 @@ test('a swap says what it takes away: the runes, and changes the new Strike woul
     { id: 'C', on: true, params: { target: `${S}/attack/damage/@A.fire.0/formula` } },
     { id: 'D', on: true, params: { target: `${S}/attack/bonus/bonuses/0` } },
   ]
-  assert.deepEqual(swapLoses(c, steps, S, s, (x) => x.id), ['what is on its +1 striking longsword', 'C'])
+  assert.deepEqual(swapLoses(c, steps, S, s, (x) => x.id), ['what is on its +1 striking longsword', '“C”'])
   const two = make(line('+1 dagger', 'dagger'), strike('dagger'), strike('dagger'))
   assert.deepEqual(swapLoses(two, [], S, two.stat_block.offense.offensive_actions[0], (x) => x.id), ['what is on its +1 dagger (its other Strike keeps it)'])
   const bare = make(line('longsword'), strike('longsword'))

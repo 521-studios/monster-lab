@@ -1,6 +1,6 @@
 // Strikes: worked out from a published weapon, which the engine bases on the creature's
 // own Strikes, or written by the GM.
-import { apply } from './engine.js'
+import { apply, tag } from './engine.js'
 import { parse, parseFormula, shown, valueAt } from './numbers.js'
 import { part } from './items.js'
 import { refOf } from './ids.js'
@@ -101,6 +101,15 @@ export function ownStrike({ section, item }) {
     return false
   }
 }
+// The Strike's id if it changes when a step with this id adds now instead of was, as [[old, new]]: it's made from its
+// kind, and the later changes to the Strike must follow.
+export function movedIds(was, now, id) {
+  const [a, b] = [was, now].map((x) => tag({ x: [x] }, id).x[0])
+  return a.lab_id === b.lab_id ? [] : [[a.lab_id, b.lab_id]]
+}
+// A step's params with those ids moved.
+export const withIds = (params, moved) =>
+  JSON.parse(moved.reduce((s, [a, b]) => s.replace(new RegExp(`(?<=[@"])${a.replaceAll('.', '\\.')}(?=[/"])`, 'g'), b), JSON.stringify(params)))
 // What strikeStep was given, from the step.
 export function strikeFields({ item: { attack: a } }) {
   const range = a.traits.find((t) => t.name === 'Range')
@@ -109,6 +118,86 @@ export function strikeFields({ item: { attack: a } }) {
     traits: a.traits.filter((t) => t !== range).map((t) => t.name).join(', '), range: /\d+/.exec(range?.value)?.[0] || '',
   }
 }
+
+// The parts of a Strike that can be changed one by one. on is its weapon, for the words a change is told in.
+const words = (...all) => all.filter(Boolean).join(' ')
+export const strikeName = ({ attack }) => lower(attack.weapon || attack.name || 'Strike')
+export const traitText = ({ name, value }) => words(lower(name), value)
+export const damageText = ({ formula, effect, persistent, splash, damage_type }) => effect || words(formula, persistent && 'persistent', splash && 'splash', damage_type, 'damage')
+
+// Traits that say how much, or of what kind, and the values printed most.
+const VALUES = {
+  reach: ['10 feet', '15 feet', '20 feet'], thrown: ['10 feet', '20 feet', '30 feet'], range: ['increment 30 feet', 'increment 60 feet', 'increment 120 feet'],
+  versatile: ['B', 'P', 'S'], deadly: ['d8', 'd10', 'd12'], fatal: ['d8', 'd10', 'd12'], 'two-hand': ['d8', 'd10', 'd12'], volley: ['20 feet', '30 feet', '50 feet'],
+  reload: ['0', '1', '2'], jousting: ['d6'], scatter: ['5 feet', '10 feet'], capacity: ['3', '5'], modular: ['B, P, or S'],
+}
+export const valuesFor = (name) => VALUES[lower(name)]
+// "reach 10 feet" as { name, value }. Only the traits above are split.
+export function splitTrait(text) {
+  const name = Object.keys(VALUES).find((n) => lower(text).startsWith(`${n} `))
+  return name ? { name: text.slice(0, name.length), value: text.slice(name.length + 1).trim() } : { name: text, value: '' }
+}
+// row is a trait from api/pfsrd2.js, or only a name. Its rules text stays behind, as for a creature's own.
+const strikeTrait = ({ name, entry_id, game_id, aonid, edition }, value) => ({
+  name, ...(value ? { value } : {}), type: 'trait', ...(game_id ? { 'game-obj': 'Traits', ...(entry_id ? { 'entry-id': entry_id } : {}), 'game-id': game_id, aonid, edition } : {}),
+})
+export function addTrait(section, on, row, value) {
+  const item = strikeTrait(row, value)
+  return { kind: 'add', params: { section, item, text: `Added ${traitText(item)} to its ${on}` } }
+}
+// The steps for a trait's new name and value, or null if they're as they were. target is the trait's. Another name is
+// another trait, with other rules, so it goes and the new one comes.
+export function changeTrait(target, on, was, name, value) {
+  if (lower(name) === lower(was.name)) return value === (was.value ?? '') ? null : [changed(`${target}/value`, words(on, lower(name)), was.value, value, 'no value')]
+  const { params } = addTrait(target.replace(/\/@[^/]+$/, ''), on, { name }, value)
+  return [{ kind: 'remove', params: { target, name: traitText(was) } }, { kind: 'add', params: { ...params, text: `Changed ${on} ${traitText(was)} → ${traitText(params.item)}` } }]
+}
+// The same for an effect. A published one's link is to its own rules, so another name is another effect.
+export function changeEffect({ target, on, item }, name) {
+  if (!item.links?.length) return [changed(`${target}/effect`, `${on} effect`, item.effect, name)]
+  return [{ kind: 'remove', params: { target, name: item.effect } }, { kind: 'add', params: { section: target.replace(/\/@[^/]+$/, ''), item: effectItem(name), text: `Changed ${on} effect ${item.effect} → ${name}` } }]
+}
+// Whether a Strike has a trait that it can only have once. One with a value, such as versatile, can come twice.
+export const hasOnce = ({ attack }, name) => !valuesFor(name) && (attack.traits || []).some((t) => lower(t.name) === lower(name))
+// A set step that says what it was: "Changed claw damage slashing → fire".
+export const changed = (target, name, was, value, none) => ({ kind: 'set', params: { target, name, was: was || none, now: value || none, value } })
+
+// What steps do to the attacks after a Strike's first, in words. The engine knows agile's rule.
+export function laterAttacks(creature, id, steps) {
+  const said = (c) => attacks(c).find((a) => a.lab_id === id)?.attack.bonus?.bonuses?.map((n) => shown(n, true)).join('/')
+  const after = steps.reduce((c, s) => apply(c, { id: 'preview', v: 1, ...s }).creature ?? c, creature)
+  const [was, now] = [said(creature), said(after)]
+  return was === now ? `its attacks stay ${was}.` : `its attacks go from ${was} to ${now}.`
+}
+
+// What a Strike can do as well: the creature's own abilities first, as the book writes them, without what it does already.
+export const COMMON = ['Grab', 'Improved Grab', 'Knockdown', 'Improved Knockdown', 'Push']
+export function effectsFor(creature, { attack }) {
+  const has = (attack.damage || []).map((d) => d.effect && lower(d.effect))
+  const lacks = (name) => !has.includes(lower(name))
+  const common = (name) => COMMON.some((c) => lower(c) === lower(name))
+  const own = (valueAt(creature, ACTIONS) || []).filter((a) => ['ability', 'affliction'].includes(a.offensive_action_type)).map((a) => a[a.offensive_action_type] || a)
+  return { own: [...new Set(own.filter((x) => x.name && !common(x.name)).map((x) => (x.universal_monster_ability ? x.name : lower(x.name))))].filter(lacks), common: COMMON.filter(lacks) }
+}
+const hasAbility = (creature, name) => ['offense/offensive_actions', 'interaction_abilities', 'defense/automatic_abilities', 'defense/reactive_abilities']
+  .some((at) => (valueAt(creature, `/stat_block/${at}`) || []).some((a) => lower(a.name || '') === lower(name)))
+
+// The steps that give a Strike an effect. row is its published ability, from api/pfsrd2.js, or null. too: the ability
+// goes among the creature's own as well, unless it's there.
+export function effectSteps(creature, section, on, name, row, too) {
+  const both = row && too && !hasAbility(creature, name)
+  const link = row && { name, alt: name, type: 'link', 'game-obj': row.item['game-obj'], aonid: row.item.aonid }
+  const effect = { kind: 'add', params: { section, item: effectItem(name, link), text: `Added ${name} to its ${on}${both ? ' and its abilities' : ''}` } }
+  if (!both) return [effect]
+  const { license, schema_version, type, ...rules } = row.item
+  const ability = part('ability', { name, ability_type: 'offensive', ...(rules.action_type ? { action_type: rules.action_type } : {}), universal_monster_ability: rules })
+  return [effect, { kind: 'add', params: { section: ACTIONS, item: part('offensive_action', { name, offensive_action_type: 'ability', ability }), text: `Added ability ${name}`, from: refOf(row) } }]
+}
+export function addDamage(section, on, fields) {
+  const item = damageItem(fields)
+  return { kind: 'add', params: { section, item, text: `Added ${damageText(item)} to its ${on}` } }
+}
+export const typesFor = (edition) => ['bludgeoning', 'piercing', 'slashing', 'fire', 'cold', 'acid', 'electricity', 'sonic', 'poison', 'mental', 'bleed', 'force', ...(edition === 'legacy' ? ['negative', 'positive', 'evil', 'good'] : ['void', 'vitality', 'spirit'])]
 
 // One part of a Strike's damage: more dice, or something it does as well, such as Grab.
 export const damageItem = ({ formula, type, persistent }) => part('attack_damage', { formula, ...(type ? { damage_type: type } : {}), ...(persistent ? { persistent: true } : {}) })

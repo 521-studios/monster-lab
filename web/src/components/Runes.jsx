@@ -21,7 +21,7 @@ const plain = (name) => printed(name).replace(/^(low|standard|high)-grade /, '')
 // Names the runes and material of a weapon on the Items line, as the book prints them. It changes
 // no numbers (521-architect, h1hn.58). Closing it any way saves the name. onSave(make): make(steps)
 // gives the steps, with what the creature's steps are by then. onGo(path) goes to one of its Strikes.
-export default function Runes({ title, entry, creature, settled, onGo, onSave, onRemove, onClose }) {
+export default function Runes({ entry, creature, settled, onGo, onSave, onRemove, onClose }) {
   const link = weaponLink(entry)
   const [all, setAll] = useState(null) // the catalog's for this weapon
   const [error, setError] = useState(null)
@@ -85,7 +85,7 @@ export default function Runes({ title, entry, creature, settled, onGo, onSave, o
   const grade = now && (/^(low|standard|high)-grade /.exec(now.material)?.[1] ?? '')
   const left = now && all.property.filter((r) => !now.property.some((p) => p === plain(r.name) || p.endsWith(` ${plain(r.name)}`)))
   return (
-    <Popup name={title} onFlush={flush} onClose={onClose}>
+    <Popup name="Runes and material" onFlush={flush} onClose={onClose}>
       {now ? <p className="rune-name" role="status">{runedName(now)}</p> : null}
       <p className="runes-about">
         {strikes.length ? <>

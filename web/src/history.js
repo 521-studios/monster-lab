@@ -1,6 +1,7 @@
 import { GEAR } from './gear.js'
 import { TRAITS } from './items.js'
 import { newName } from './roadmaps.js'
+import { movedIds, withIds } from './strikes.js'
 import { ulid } from './store.js'
 
 // Undo and redo for one creature, in memory only (monster-lab.md §1). An action is
@@ -68,11 +69,16 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
 // The steps as changes: a list for each, of one step or of a group's.
 export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
 
+// A Strike's trait or effect that another took the place of.
+const renamed = ([gone, come, ...more]) => !more.length && gone?.kind === 'remove' && come?.kind === 'add' && /\/attack\/(traits|damage)$/.test(come.params.section) && gone.params.target.startsWith(`${come.params.section}/@`)
+
 // The parts of a change, without what comes with a borrowed part: a weapon's line among the items, and the
 // removal of the trait that one took the place of. Naming a weapon's runes is the new name.
 export function partsIn(steps) {
   const named = steps.find((s) => s.params.target?.startsWith(`${GEAR}/`) && s.params.target.endsWith('/name'))
   if (named) return [named]
+  if (renamed(steps)) return [steps[1]]
+  if (steps.length === 2 && steps[0].params.section?.endsWith('/attack/damage') && steps[1].params.item?.ability) return [steps[0]] // Grab, and its ability
   const borrowed = steps.some((s) => s.params.from && s.params.section === TRAITS)
   const parts = steps.filter((s) => !(s.params.section === GEAR && s.params.from) && !(borrowed && s.kind === 'remove' && s.params.target?.startsWith(`${TRAITS}/`)))
   return parts.length ? parts : steps
@@ -148,7 +154,9 @@ export function actions(api, id, latest) {
         do: () => {
           const last = alone()
           const inside = last?.params.item?.spells?.spell_list && params.target.includes('/spell_list/') // of a whole entry it added
-          const mine = !inside && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const part = /^(.*\/attack\/(?:traits|damage))\/@[^/]+$/.exec(params.target)?.[1] // of a Strike, which more than this part can have come with
+          const whence = part && (last?.group || last?.params.section !== part)
+          const mine = !inside && !whence && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind, params })
           return action.do()
         },
@@ -168,6 +176,39 @@ export function actions(api, id, latest) {
           return api.editStep(id, step.id, { params: change(before) })
         },
         undo: () => api.editStep(id, step.id, { params: before }),
+      }
+    },
+    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none.
+    rewrite(step, change) {
+      let all
+      return {
+        do: async () => {
+          if (!all) {
+            const { steps } = latest()
+            const was = steps[place(step)]?.params ?? step.params
+            const now = change(was)
+            const moved = was.item?.attack && now.item?.attack ? movedIds(was.item, now.item, step.id) : []
+            const follow = moved.length ? steps.filter((s) => s.id !== step.id && JSON.stringify(withIds(s.params, moved)) !== JSON.stringify(s.params)) : []
+            all = [this.edit(step, () => now), ...follow.map((s) => this.edit(s, (p) => withIds(p, moved)))]
+          }
+          const tried = []
+          try {
+            let c
+            for (const a of all) {
+              tried.unshift(a)
+              c = await a.do()
+            }
+            return c
+          } catch (e) {
+            for (const a of tried) await a.undo().catch(() => {})
+            throw e
+          }
+        },
+        undo: async () => {
+          let c
+          for (const a of [...all].reverse()) c = await a.undo()
+          return c
+        },
       }
     },
     // Adds by to a number. Several in a row to one number are one step, which goes
@@ -228,14 +269,22 @@ export function actions(api, id, latest) {
     // Changes a damage formula's dice, which a bonus can't. Several in a row are one step.
     // under(steps) is the formula the last of them changed, or undefined if not known.
     formula(target, name, to, under) {
+      return this.put({ target, name, value: to }, (last, steps) => under(steps) === to)
+    },
+    // Sets something else, in the words of was and now.
+    change(params) {
+      return this.put(params, (last) => last.was === params.now)
+    },
+    // Several in a row to one target are one step, which goes when back(its params, the steps) says it comes to nothing.
+    put(params, back) {
       let action
       return {
         do: () => {
           const last = alone()
-          const same = last?.kind === 'set' && last.on && last.params.target === target
-          if (!same) action ??= this.add({ kind: 'set', params: { target, name, value: to } })
-          else if (under(latest().steps) === to) action ??= this.remove(last)
-          else action ??= this.edit(last, (params) => ({ ...params, value: to }))
+          const same = last?.kind === 'set' && last.on && last.params.target === params.target
+          if (!same) action ??= this.add({ kind: 'set', params })
+          else if (back(last.params, latest().steps)) action ??= this.remove(last)
+          else action ??= this.edit(last, (was) => ({ ...was, ...params, ...(was.was ? { was: was.was } : {}) }))
           return action.do()
         },
         undo: () => action.undo(),

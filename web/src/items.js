@@ -2,9 +2,9 @@
 // items, Speeds, defenses,
 // abilities. The display library names one by its position, and a list's end by "/-"; a
 // step names a list or an item by lab_id.
-import { part, targetAt, valueAt } from './numbers.js'
+import { numberAt, part, targetAt, valueAt } from './numbers.js'
 import { LANGUAGES, SENSES, TELEPATHY, senseText } from './senses.js'
-import { ownStrike } from './strikes.js'
+import { damageText, ownStrike, strikeName, traitText } from './strikes.js'
 import { spellAt } from './spells.js'
 
 const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
@@ -23,6 +23,8 @@ const LISTS = [
   ['/stat_block/interaction_abilities', 'ability', 'Add an ability'],
   ['/stat_block/defense/(?:automatic|reactive)_abilities', 'ability', 'Add an ability to the defenses'],
   [ACTIONS_LIST, 'ability', 'Add an ability to the offense'],
+  [`${ACTIONS_LIST}/\\d+/attack/traits`, 'Strike trait', 'Add a trait'],
+  [`${ACTIONS_LIST}/\\d+/attack/damage`, 'damage', 'Add to its damage'],
   [`${ACTIONS_LIST}/\\d+/spells/spell_list`, 'rank', 'Add a spell'],
   [`${ACTIONS_LIST}/\\d+/spells/spell_list/\\d+/spells`, 'spell', 'Add a spell'],
 ].map(([path, what, label]) => ({ re: new RegExp(`^${path}$`), what, label }))
@@ -49,6 +51,10 @@ export function itemAt(creature, path) {
   const found = list && listOf(list)
   const entry = found && valueAt(creature, `${list}/${i}`)
   if (!entry?.lab_id || (list === TELEPATHY && entry.name !== 'telepathy')) return null // not yet "tongues" and the like
+  if (found.what === 'Strike trait' || found.what === 'damage') {
+    if (entry.formula && !numberAt(creature, path)) return null // a template's "+2"
+    return { list, entry, what: found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item: entry, name: itemText(found.what, entry), on: strikeName(valueAt(creature, list.replace(/\/attack\/\w+$/, ''))) }
+  }
   const type = entry.offensive_action_type
   const item = (type && entry[type]) || entry
   return { list, entry, what: ACTIONS[type] || found.what, target: `${targetAt(creature, list)}/@${entry.lab_id}`, item, name: (type === 'attack' && item.weapon) || item.name, ...(found.what === 'spell' ? { rank: spellAt(creature, path).rank } : {}) }
@@ -57,6 +63,8 @@ export function itemAt(creature, path) {
 // An item in words, after "Added" or "Removed": "fly Speed 20 feet", "weakness cold iron 5".
 export function itemText(what, item) {
   if (what === 'Speed') return item.movement_type === 'walk' ? `Speed ${item.name}` : item.value === undefined ? `Speed ${item.name}` : `${item.movement_type} Speed ${item.value} feet`
+  if (what === 'Strike trait') return traitText(item)
+  if (what === 'damage') return damageText(item)
   const name = item.weapon || item.name || item.ability?.name || ''
   if (what === 'sense' || what === 'telepathy') return senseText(item)
   if (what === 'item' || what === 'language') return name
@@ -108,7 +116,7 @@ export function traitStep(creature, section, trait) {
   return { kind: 'set', params: { target: `${section}/@${old.lab_id}`, name: slot, was: old.name, value: trait } }
 }
 // What a step that removes an item is stored with. Without its rarity, a creature is Common.
-export const removeParams = ({ target, what, item, rank }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: rank ? `${item.name} (${rank})` : what === 'spells' ? item.name : itemText(what, item) }) })
+export const removeParams = ({ target, what, item, rank, on }) => ({ target, ...(what === 'trait' && slotOf(item) === 'rarity' ? { name: 'rarity', was: item.name, now: 'Common' } : { name: on ? `${itemText(what, item)} from its ${on}` : rank ? `${item.name} (${rank})` : what === 'spells' ? item.name : itemText(what, item) }) })
 export const hasTrait = (creature, name) => (valueAt(creature, '/stat_block/creature_type/traits') || []).some((t) => t.name.toLowerCase() === name.toLowerCase())
 
 export const SPEEDS = ['walk', 'fly', 'swim', 'climb', 'burrow']

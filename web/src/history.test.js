@@ -487,3 +487,45 @@ test("naming a weapon's runes is told by the new name, whatever comes with it", 
   assert.deepEqual(partsIn([name, link]), [name])
   assert.deepEqual(partsIn([link]), [link])
 })
+
+test("a part of a Strike comes off alone, whatever the Strike came with", async () => {
+  const { h, act, steps } = setup()
+  const list = '/stat_block/offense/offensive_actions'
+  await h.run(act.add({ id: 'a', kind: 'add', params: { section: list, item: {} } }))
+  await h.run(act.drop({ target: `${list}/@a.melee.0/attack/traits/@a.agile.0` }))
+  assert.deepEqual(steps().map((s) => s.kind), ['add', 'remove'])
+  await h.run(act.add({ id: 'b', kind: 'add', params: { section: `${list}/@a.melee.0/attack/traits`, item: {} } }))
+  await h.run(act.drop({ target: `${list}/@a.melee.0/attack/traits/@b.magical.0` }))
+  assert.equal(steps().length, 2)
+})
+
+test('a type changed several times in a row is one step, which goes when it is back', async () => {
+  const { h, act, steps } = setup()
+  const to = (was, now) => h.run(act.change({ target: 't', name: 'claw damage', was, now, value: now }))
+  await to('slashing', 'fire')
+  await to('fire', 'cold')
+  assert.deepEqual(steps().map((s) => [s.params.was, s.params.now, s.params.value]), [['slashing', 'cold', 'cold']])
+  await h.undo()
+  assert.equal(steps()[0].params.value, 'fire')
+  await to('fire', 'slashing')
+  assert.equal(steps().length, 0)
+})
+
+test('a Strike written again and the changes that follow it are one undo, all or none', async () => {
+  const { h, act, api, steps, errors } = setup()
+  const item = (name) => ({ name, attack: { damage: [] } })
+  await h.run(act.add({ id: 'a', kind: 'add', params: { section: 's', item: item('Melee') } }))
+  await h.run(act.add({ id: 'b', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.fire.0/persistent', value: true } }))
+  await h.run(act.add({ id: 'c', kind: 'set', params: { target: '/@a.melee.0/attack/weapon', value: 'x' } }))
+  const was = structuredClone(steps())
+  const cold = () => act.rewrite(steps()[0], (p) => ({ ...p, item: item('Ranged') }))
+  await h.run(cold())
+  assert.deepEqual([steps()[0].params.item, steps()[1].params.target, steps()[2].params], [item('Ranged'), '/@a.ranged.0/attack/damage/@a.fire.0/persistent', { ...was[2].params, target: '/@a.ranged.0/attack/weapon' }])
+  await h.undo(); assert.deepEqual(steps(), was)
+  await h.redo(); assert.match(steps()[1].params.target, /a\.ranged\.0/)
+  await h.undo()
+  const edit = api.editStep
+  api.editStep = async (x, id, more) => { if (id === 'b') throw new Error('offline'); return edit(x, id, more) }
+  await h.run(cold())
+  assert.deepEqual([steps(), errors], [was, ['offline']])
+})

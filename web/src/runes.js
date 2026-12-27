@@ -99,5 +99,5 @@ export function swapLoses(creature, steps, target, strike, label) {
   const runes = named && Boolean(named.potency || named.striking || named.other)
   const naming = new Set(steps.filter((s) => s.group && line && s.params.target === `${GEAR}/@${line.lab_id}/name`).map((s) => s.group))
   const shared = line && strikesOf(creature, line).length > 1 // then the line stays, for its other Strike
-  return [...(runes ? [`what is on its ${line.name}${shared ? ' (its other Strike keeps it)' : ''}`] : []), ...lostBySwap(steps, target, strike).filter((s) => !naming.has(s.group)).map(label)]
+  return [...(runes ? [`what is on its ${line.name}${shared ? ' (its other Strike keeps it)' : ''}`] : []), ...lostBySwap(steps, target, strike).filter((s) => !naming.has(s.group)).map((s) => `“${label(s)}”`)]
 }

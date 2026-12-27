@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
-import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, isAlignment, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
+import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse, valueAt } from '../numbers.js'
 import { KINDS } from '../borrow.js'
-import { idOf } from '../ids.js'
 import Popup, { dismiss } from './Popup.jsx'
 import { GearSearch } from './Gear.jsx'
 import { AddLanguage, AddSense } from './Senses.jsx'
 import { AddSpell, AddSpells } from './Spells.jsx'
 import { AddStrike } from './Strike.jsx'
-import { Editions, Field, OtherEdition, Picks, Send, form, tidy, useSearch } from './form.jsx'
+import { AddDamage, AddStrikeTrait } from './StrikeParts.jsx'
+import { Field, Picks, Send, form, tidy } from './form.jsx'
+import { TraitSearch } from './TraitSearch.jsx'
 
 const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death effects', 'critical hits', 'precision']
 
@@ -17,7 +18,7 @@ const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death eff
 // form: what a search starts with, and where else it can send the GM. onBorrow goes to
 // borrowing one of these instead.
 export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onBorrow, onClose, ...more }) {
-  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells }[end.what] || Defense
+  const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, 'Strike trait': AddStrikeTrait, damage: AddDamage, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
       <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
@@ -45,44 +46,18 @@ export const AlignmentDialog = ({ creature, settled, onAdd, onClose }) => (
 // Waits until creature is settled, as what it has decides what a new trait replaces. A shared
 // creature can take the other edition's traits: only the name goes on it, not a book's text.
 function Trait({ end, creature, edition, settled, onAdd }) {
-  const [q, setQ] = useState('')
-  const text = tidy(q)
-  const [from, setFrom] = useState(edition)
-  const { found, error } = useSearch('traits', text, from)
   const pick = (trait) => onAdd(traitStep(creature, end.section, traitItem(trait, edition)))
   const lacking = (names) => names.filter((name) => !hasTrait(creature, name))
-  const rows = text ? found.rows.filter((t) => !hasTrait(creature, t.name) && !(from === 'remastered' && isAlignment(t.name))) : []
-  const same = (name) => name.toLowerCase() === text.toLowerCase()
   const fixed = [...SIZES, ...RARITIES, ...(edition === 'legacy' ? ['Lawful', 'Chaotic', 'Good', 'Evil', 'Neutral'] : [])]
-  const own = fixed.find(same) || text
+  const spelled = (text) => fixed.find((name) => name.toLowerCase() === text.toLowerCase()) || text
   return (
-    <div className="picker">
-      <input type="search" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} placeholder="Find a trait, or type your own" aria-label="Find a trait, or type your own" />
-      <Editions own={edition} value={from} onChange={setFrom} />
-      {error ? <p className="error" role="alert">{error}</p> : null}
-      {text ? (
-        <ul>
-          {rows.map((t) => (
-            <li key={idOf(t)}>
-              <button type="button" disabled={!settled} onClick={() => pick(t)}>
-                <b>{t.name}</b> <OtherEdition own={edition} value={from} /> <small className="about">{t.about}</small>
-              </button>
-            </li>
-          ))}
-          {hasTrait(creature, text) ? <li><p>It already has “{text}”.</p></li> : found.q === text && rows.some((t) => same(t.name)) ? null : (
-            <li><button type="button" disabled={!settled} onClick={() => pick({ name: own })}>Add “{own}”</button></li>
-          )}
-        </ul>
-      ) : (
-        <>
-          <p className="mute">Size: replaces the one it has</p>
-          <Picks label="Size" names={lacking(SIZES)} disabled={!settled} onPick={(name) => pick({ name })} />
-          <p className="mute">Rarity</p>
-          <Picks label="Rarity" names={lacking(RARITIES)} disabled={!settled} onPick={(name) => pick({ name })} />
-          {edition === 'legacy' ? <><p className="mute">Alignment: replaces the one it has</p><Alignments creature={creature} settled={settled} onAdd={onAdd} /></> : null}
-        </>
-      )}
-    </div>
+    <TraitSearch edition={edition} settled={settled} has={(name) => hasTrait(creature, name)} spelled={spelled} onPick={pick}>
+      <p className="mute">Size: replaces the one it has</p>
+      <Picks label="Size" names={lacking(SIZES)} disabled={!settled} onPick={(name) => pick({ name })} />
+      <p className="mute">Rarity</p>
+      <Picks label="Rarity" names={lacking(RARITIES)} disabled={!settled} onPick={(name) => pick({ name })} />
+      {edition === 'legacy' ? <><p className="mute">Alignment: replaces the one it has</p><Alignments creature={creature} settled={settled} onAdd={onAdd} /></> : null}
+    </TraitSearch>
   )
 }
 
