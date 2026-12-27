@@ -4,7 +4,7 @@ import { apply, tag } from './engine.js'
 import { endAt, itemAt, removeParams, writtenBy } from './items.js'
 import { partsIn } from './history.js'
 import { changeLabel } from './replay.js'
-import { ACTIONS, addDamage, addTrait, changeTrait, changed, effectSteps, effectsFor, laterAttacks, lostBySwap, movedIds, splitTrait, strikeStep, withIds } from './strikes.js'
+import { ACTIONS, addDamage, addTrait, changeEffect, changeTrait, changed, effectSteps, effectsFor, hasOnce, laterAttacks, lostBySwap, movedIds, splitTrait, strikeStep, withIds } from './strikes.js'
 
 const strike = {
   name: 'Melee', offensive_action_type: 'attack',
@@ -97,4 +97,17 @@ test('a Strike written again as another kind takes the later changes to it along
   const a = attack(run(c, ...more.map((s) => ({ ...s, params: withIds(s.params, moved) }))))
   assert.deepEqual([a.damage.length, a.damage[0].persistent, a.traits.length], [2, true, 1])
   assert.deepEqual(withIds({ replaces: 'x.melee.0', target: '/@x.melee.01/a' }, moved), { replaces: 'x.ranged.0', target: '/@x.melee.01/a' })
+})
+
+test('a published effect given another name loses its link, as one change', () => {
+  const on = { target: `${S}/attack/damage/@base.grab.0`, on: 'pincer', item: { effect: 'Grab' } }
+  assert.deepEqual(changeEffect(on, 'pull').map((s) => s.kind), ['set'])
+  const steps = changeEffect({ ...on, item: { effect: 'Grab', links: [{}] } }, 'pull')
+  const last = attack(run(creature, ...steps)).damage.at(-1)
+  assert.deepEqual([last.effect, last.links, changeLabel(steps)], ['pull', undefined, 'Changed pincer effect Grab → pull'])
+})
+
+test('only a trait with a value can come twice', () => {
+  const strike = creature.stat_block.offense.offensive_actions[0]
+  assert.deepEqual(['magical', 'deadly', 'agile'].map((n) => hasOnce(strike, n)), [true, false, false])
 })

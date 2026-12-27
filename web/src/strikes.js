@@ -152,6 +152,13 @@ export function changeTrait(target, on, was, name, value) {
   const { params } = addTrait(target.replace(/\/@[^/]+$/, ''), on, { name }, value)
   return [{ kind: 'remove', params: { target, name: traitText(was) } }, { kind: 'add', params: { ...params, text: `Changed ${on} ${traitText(was)} → ${traitText(params.item)}` } }]
 }
+// The same for an effect. A published one's link is to its own rules, so another name is another effect.
+export function changeEffect({ target, on, item }, name) {
+  if (!item.links?.length) return [changed(`${target}/effect`, `${on} effect`, item.effect, name)]
+  return [{ kind: 'remove', params: { target, name: item.effect } }, { kind: 'add', params: { section: target.replace(/\/@[^/]+$/, ''), item: effectItem(name), text: `Changed ${on} effect ${item.effect} → ${name}` } }]
+}
+// Whether a Strike has a trait that it can only have once. One with a value, such as versatile, can come twice.
+export const hasOnce = ({ attack }, name) => !valuesFor(name) && (attack.traits || []).some((t) => lower(t.name) === lower(name))
 // A set step that says what it was: "Changed claw damage slashing → fire".
 export const changed = (target, name, was, value, none) => ({ kind: 'set', params: { target, name, was: was || none, now: value || none, value } })
 

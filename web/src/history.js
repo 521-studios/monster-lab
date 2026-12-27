@@ -69,8 +69,8 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
 // The steps as changes: a list for each, of one step or of a group's.
 export const changesOf = (steps) => steps.reduce((all, s) => (s.group && all.at(-1)?.[0].group === s.group ? all.at(-1).push(s) : all.push([s]), all), [])
 
-// A Strike's trait that another took the place of.
-const renamed = ([gone, come, ...more]) => !more.length && gone?.kind === 'remove' && come?.kind === 'add' && /\/attack\/traits$/.test(come.params.section) && gone.params.target.startsWith(`${come.params.section}/@`)
+// A Strike's trait or effect that another took the place of.
+const renamed = ([gone, come, ...more]) => !more.length && gone?.kind === 'remove' && come?.kind === 'add' && /\/attack\/(traits|damage)$/.test(come.params.section) && gone.params.target.startsWith(`${come.params.section}/@`)
 
 // The parts of a change, without what comes with a borrowed part: a weapon's line among the items, and the
 // removal of the trait that one took the place of. Naming a weapon's runes is the new name.
@@ -177,7 +177,8 @@ export function actions(api, id, latest) {
         undo: () => api.editStep(id, step.id, { params: before }),
       }
     },
-    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none.
+    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none. But a
+    // damage type set later gives way to a new one here, or it would hide it.
     rewrite(step, change) {
       let all
       return {
@@ -188,7 +189,7 @@ export function actions(api, id, latest) {
             const now = change(was)
             const moved = was.item?.attack && now.item?.attack ? movedIds(was.item, now.item, step.id) : []
             const follow = moved.length ? steps.filter((s) => s.id !== step.id && JSON.stringify(withIds(s.params, moved)) !== JSON.stringify(s.params)) : []
-            all = [this.edit(step, () => now), ...follow.map((s) => this.edit(s, (p) => withIds(p, moved)))]
+            all = [this.edit(step, () => now), ...follow.map((s) => (moved.some(([id]) => s.params.target?.endsWith(`/attack/damage/@${id}/damage_type`)) ? this.remove(s) : this.edit(s, (p) => withIds(p, moved))))]
           }
           const tried = []
           try {

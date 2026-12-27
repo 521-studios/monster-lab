@@ -541,7 +541,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             >
               {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
-              {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={found ? `${found.on} damage` : `${valueAt(block, editing.replace(/\/damage\/\d+$/, '/name')) ?? 'ability'} damage`} edition={edition} prose={!found} onChange={(params) => save(act.change(params))} /> : null}
+              {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={found ? `${found.on} damage` : `${valueAt(block, editing.replace(/\/damage\/\d+$/, '/name')) ?? 'ability'} damage`} edition={edition} settled={settled} prose={!found} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
               {found ? <Remove onRemove={() => remove()} /> : null}
             </NumberDialog>

@@ -529,3 +529,17 @@ test('a Strike written again and the changes that follow it are one undo, all or
   await h.run(cold())
   assert.deepEqual([steps(), errors], [was, ['offline']])
 })
+
+test("a Strike's new damage type in its form takes the place of one set later", async () => {
+  const { h, act, steps } = setup()
+  const item = (damage_type) => ({ name: 'Melee', attack: { damage: [{ formula: '1d6', damage_type }] } })
+  await h.run(act.add({ id: 'a', kind: 'add', params: { section: 's', item: item('slashing') } }))
+  await h.run(act.add({ id: 'b', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.slashing.0/damage_type', value: 'fire' } }))
+  await h.run(act.add({ id: 'c', kind: 'set', params: { target: '/@a.melee.0/attack/damage/@a.slashing.0/persistent', value: true } }))
+  const was = structuredClone(steps())
+  await h.run(act.rewrite(steps()[0], (p) => ({ ...p, item: item('cold') })))
+  assert.deepEqual(steps().map((s) => s.id), ['a', 'c'])
+  assert.match(steps()[1].params.target, /a\.cold\.0/)
+  await h.undo(); assert.deepEqual(steps(), was)
+  await h.redo(); assert.deepEqual(steps().map((s) => s.id), ['a', 'c'])
+})

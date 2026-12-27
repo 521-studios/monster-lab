@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { parseFormula, valueAt } from '../numbers.js'
-import { COMMON, addDamage, addTrait, changeTrait, changed, effectSteps, effectsFor, laterAttacks, splitTrait, strikeName, typesFor, valuesFor } from '../strikes.js'
+import { COMMON, addDamage, addTrait, changeEffect, changeTrait, changed, effectSteps, effectsFor, hasOnce, laterAttacks, splitTrait, strikeName, typesFor, valuesFor } from '../strikes.js'
 import { Field, Picks, Send, form, tidy } from './form.jsx'
 import { TraitSearch } from './TraitSearch.jsx'
 
@@ -12,11 +12,11 @@ const lower = (s) => s.toLowerCase()
 
 // The type of one part of the damage, under its number. item is the part, target its own, and name what a change calls it.
 // Both save as they're changed, as the number does. prose: an ability's words, which don't follow.
-export function DamageKind({ item, target, name, edition, prose, onChange }) {
+export function DamageKind({ item, target, name, edition, prose, settled, onChange }) {
   const [text, setText] = useState(null) // as typed, until it's saved
   const sent = useRef(null) // saved, but maybe not shown yet
   const now = item.damage_type || ''
-  useEffect(() => { sent.current = null }, [now])
+  useEffect(() => { if (settled) sent.current = null }, [settled, now]) // shown by now, or it failed
   const save = (to) => {
     const was = sent.current ?? now
     setText(null)
@@ -44,7 +44,7 @@ export function EffectForm({ found, settled, onSave }) {
   const name = tidy(f)
   const ok = settled && name && name !== found.item.effect
   return (
-    <form {...form(() => ok && onSave([changed(`${found.target}/effect`, `${found.on} effect`, found.item.effect, name)]))}>
+    <form {...form(() => ok && onSave(changeEffect(found, name)))}>
       <Field label="Effect"><input value={f} maxLength={120} autoCapitalize="none" onChange={(e) => setF(e.target.value)} /></Field>
       <Send disabled={!ok}>Save</Send>
     </form>
@@ -64,12 +64,15 @@ export function TraitForm({ found, creature, settled, onSave }) {
   const { item, target, on, list } = found
   const [f, setF] = useState({ name: lower(item.name), value: item.value ?? '' })
   const name = tidy(f.name)
-  const steps = name ? changeTrait(target, on, item, name, tidy(f.value)) : null
-  const id = strikeAt(creature, list).lab_id
+  const strike = strikeAt(creature, list)
+  const twice = lower(name) !== lower(item.name) && hasOnce(strike, name)
+  const steps = name && !twice ? changeTrait(target, on, item, name, agile(name) ? '' : tidy(f.value)) : null
+  const id = strike.lab_id
   return (
     <form {...form(() => settled && steps && onSave(steps))}>
       <Field label="Trait"><input value={f.name} maxLength={60} autoCapitalize="none" onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       {agile(name) ? null : <Value name={name} value={f.value} onChange={(value) => setF({ ...f, value })} />}
+      {twice ? <p role="status">It already has {lower(name)}.</p> : null}
       {steps && agile(item.name) !== agile(name) ? <p role="status">{agile(name) ? 'With' : 'Without'} agile, {laterAttacks(creature, id, steps)}</p> : null}
       <Send disabled={!settled || !steps}>Save</Send>
       {agile(item.name) && !steps ? <p>Without agile, {laterAttacks(creature, id, [{ kind: 'remove', params: { target } }])}</p> : null}
@@ -82,13 +85,12 @@ export function AddStrikeTrait({ end, creature, edition, settled, onAdd }) {
   const on = strikeName(strike)
   const [row, setRow] = useState(null) // chosen, if it needs a value or a word about the attacks
   const [value, setValue] = useState('')
-  const has = (name) => !valuesFor(name) && (strike.attack.traits || []).some((t) => lower(t.name) === lower(name)) // versatile can come twice
   const pick = (row, text) => {
     if (!valuesFor(row.name) && !agile(row.name)) return onAdd(addTrait(end.section, on, row))
     setValue(splitTrait(text).value)
     setRow(row)
   }
-  if (!row) return <TraitSearch edition={edition} settled={settled} has={has} nameOf={(text) => splitTrait(text).name} onPick={pick} />
+  if (!row) return <TraitSearch edition={edition} settled={settled} has={(name) => hasOnce(strike, name)} nameOf={(text) => splitTrait(text).name} onPick={pick} />
   const step = addTrait(end.section, on, row, tidy(value))
   return (
     <form {...form(() => settled && onAdd(step))}>
