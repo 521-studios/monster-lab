@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { actions, changesOf, createHistory, partsIn } from './history.js'
+import { asksOf } from './options.js'
 
 // A stand-in for the Lab API that keeps steps the way the server does.
 function setup() {
@@ -638,17 +639,16 @@ test('an option is ticked and pressed against what is saved by then', async () =
 test("a printed option's templates follow what is picked in it", async () => {
   const T = (name) => ({ kind: 'template', params: { name } })
   const find = async (names) => names.map(T)
-  const BRING = { crimson: ['Elite'], red: ['Elite'], frail: ['Weak'] }
-  const named = (picks) => picks.flatMap((p) => BRING[p] ?? []).map((name) => ({ name }))
-  const asks = (was, now) => ({ needs: named(now.picks), adds: named(now.picks.filter((p) => !was.picks.includes(p))) })
+  const bring = (id, ...names) => ({ id, templates: names.map((name) => ({ name })) })
+  const asks = asksOf({ changes: [{ effects: [{ operation: 'select', selection: { id: 'worm', max: 3, options: [{ id: 'azure' }, bring('crimson', 'Elite'), bring('red', 'Elite'), bring('frail', 'Weak')] } }] }] })
   const made = async (...picks) => {
     const t = setup()
     await t.h.run(t.act.add(T('Ghoul')))
     await t.h.run(t.act.option({ id: 'brood', name: 'Brood' }, async () => []))
-    const pick = (...to) => t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: to }), asks, find))
-    await t.h.run(t.act.edit(t.steps()[0], (p) => ({ ...p, picks: [] })))
+    const pick = (...to) => t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: { worm: to } }), asks, find))
+    await t.h.run(t.act.edit(t.steps()[0], (p) => ({ ...p, picks: { worm: [] } })))
     if (picks.length) await pick(...picks)
-    return { ...t, pick, order: () => t.steps().map((s) => (s.params.picks ? `Brood(${s.params.picks})` : s.params.name) + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ') }
+    return { ...t, pick, order: () => t.steps().map((s) => (s.params.picks ? `Brood(${s.params.picks.worm})` : s.params.name) + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ') }
   }
 
   let t = await made('azure')
@@ -690,11 +690,26 @@ test("a printed option's templates follow what is picked in it", async () => {
   await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson)-* Elite-* Ghoul')
   await t.pick('red'); assert.equal(t.order(), 'Brood(red)-* Elite-* Ghoul')
 
+  // The GM's Weak stays then, as Elite comes in off.
+  await t.pick('azure'); await t.h.run(t.act.add(T('Weak')))
+  await t.pick('crimson'); assert.equal(t.order(), 'Brood(crimson)-* Elite-* Ghoul Weak')
+  await t.h.undo(); await t.h.undo(); await t.pick('crimson')
+
   // Quick picks each build on the last.
   await t.h.run(t.act.toggle(t.steps()[0]))
   await Promise.all([t.pick('azure'), t.pick('crimson'), t.pick('azure')]); assert.equal(t.order(), 'Brood(azure) Ghoul')
 
+  // Two choices that need both keep both.
+  await t.pick('frail'); await t.pick('frail', 'crimson'); assert.equal(t.order(), 'Brood(frail,crimson)* Weak* Elite* Ghoul')
+  await t.pick('azure')
+
   // The template can't be looked up: the pick isn't saved without it.
-  await t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: ['crimson'] }), asks, async () => { throw new Error('offline') }))
+  await t.h.run(t.act.picks(t.steps()[0], (p) => ({ ...p, picks: { worm: ['crimson'] } }), asks, async () => { throw new Error('offline') }))
   assert.deepEqual([t.order(), t.errors], ['Brood(azure) Ghoul', ['offline']])
+
+  // The change is deleted while the pick waits: it says so.
+  await t.pick('crimson')
+  const [step] = t.steps()
+  await t.h.run(t.act.remove(step)); await t.h.run(t.act.picks(step, (p) => ({ ...p, picks: { worm: ['red'] } }), asks, find))
+  assert.deepEqual([t.order(), t.errors.at(-1)], ['Ghoul', 'that change is gone'])
 })

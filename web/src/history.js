@@ -276,8 +276,8 @@ export function actions(api, id, latest) {
         const gone = mates.filter((s) => !has(needs, s.params.name))
         const come = adds.filter((t) => !templateOn(steps, t.name) && !has(mates, t.name))
         if (!gone.length && !come.length) return this.edit(step, change)
-        const other = against(come)
-        return this.press(() => false, has(gone, other) ? undefined : other, async () => this.swap(step, async ([s, ...rest]) => [
+        const other = mine.on && against(come)
+        return this.press(() => false, other && !has(mates, other) ? other : undefined, async () => this.swap(step, async ([s, ...rest]) => [
           { ...s, params: change(s.params) },
           ...rest.filter((x) => !gone.some((g) => g.id === x.id)),
           ...(await find(come.map((t) => t.name))).map((t) => ({ ...t, on: s.on })),
@@ -297,6 +297,7 @@ export function actions(api, id, latest) {
           if (!now) {
             const mine = latest().steps[place(step)] ?? step
             was = mine.group ? latest().steps.filter((s) => s.group === mine.group) : [mine]
+            if (!was.length) throw Object.assign(new Error('that change is gone'), { status: 404 })
             now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), ...s }))
           }
           return put(now)

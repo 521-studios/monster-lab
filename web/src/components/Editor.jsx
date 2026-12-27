@@ -13,7 +13,7 @@ import { ACTIONS } from '../strikes.js'
 import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
-import { choicesOf, justPicked, lacking, placesOf, stepOf, templatesOf } from '../options.js'
+import { asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from '../options.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, published, refOf } from '../ids.js'
@@ -396,7 +396,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const editStep = (s, change) => {
     const o = s.kind === 'option' && printed.find((x) => x.id === s.params.option)
     if (!o) return history.run(s.kind === 'roadmap' ? act.roadMap(s, change) : act.edit(s, change))
-    return history.run(act.picks(s, change, (was, now) => ({ needs: templatesOf(o, now), adds: justPicked(o, was, now) }), findTemplates))
+    return history.run(act.picks(s, change, asksOf(o), findTemplates))
   }
   // The first section that prints it, unfolded, or null.
   function sectionOf(o) {

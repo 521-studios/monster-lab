@@ -112,7 +112,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     <input type="checkbox" checked={s.on} onChange={() => onToggle(s)} aria-label={`Use the ${label}`} />
                   </label>
                 )}
-                <button type="button" className="step" aria-expanded={open} onClick={() => onSelect(open ? null : group.at(-1).id)}>
+                <button type="button" className="step" aria-expanded={open} onClick={() => onSelect(open ? null : s.id)}>
                   <span className="step-name">
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}

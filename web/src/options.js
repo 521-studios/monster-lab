@@ -17,10 +17,10 @@ const templates = (all) => [...new Map(all.flatMap((x) => x.templates ?? []).map
 // The templates that print puts on with an option: its own, and those of the choices picked in params.
 export const templatesOf = (o, params) => templates([o, ...pickedIn(o, params)])
 
-// Only those of the choices that now has and was hasn't.
-export const justPicked = (o, was, now) => {
+// What a change of its params from was to now does to them: those it needs now, and those to add, of the choices just picked.
+export const asksOf = (o) => (was, now) => {
   const before = pickedIn(o, was)
-  return templates(pickedIn(o, now).filter((x) => !before.includes(x)))
+  return { needs: templatesOf(o, now), adds: templates(pickedIn(o, now).filter((x) => !before.includes(x))) }
 }
 
 // The templates printed with a step's option that aren't on, by name.

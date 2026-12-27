@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { choicesOf, justPicked, lacking, placesOf, stepOf, templatesOf } from './options.js'
+import { asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from './options.js'
 import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
@@ -68,8 +68,8 @@ test('a choice can bring a template of its own', () => {
   const names = (ts) => ts.map((t) => t.name)
   assert.deepEqual([names(templatesOf(worm, on('azure'))), names(templatesOf(worm, on('crimson', 'pale')))], [[], ['Elite', 'Weak']])
   assert.deepEqual(names(templatesOf({ ...worm, templates: [Weak] }, on('crimson'))), ['Weak', 'Elite'])
-  assert.deepEqual(names(justPicked(worm, on('crimson'), on('azure', 'crimson'))), [])
-  assert.deepEqual(names(justPicked(worm, on('azure'), on('azure', 'crimson'))), ['Elite'])
+  assert.deepEqual(names(asksOf(worm)(on('crimson'), on('azure', 'crimson')).adds), [])
+  assert.deepEqual(names(asksOf(worm)(on('azure'), on('azure', 'crimson')).adds), ['Elite'])
   // A stored pick without its template says so.
   const step = { kind: 'option', on: true, params: on('crimson') }
   assert.deepEqual([lacking([worm], [step], step), lacking([worm], [step], { ...step, params: on('azure') })], [['Elite'], []])
