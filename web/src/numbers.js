@@ -1,6 +1,6 @@
 // The numbers on a stat block that can be changed. The display library names one by
 // its position; a step names it by lab_id, so it still means the same item later.
-import { apply, calculatedLevel, levelInputs, proseSpan } from './engine.js'
+import { apply, calculatedLevel, damageWordsSpan, levelInputs, proseSpan } from './engine.js'
 import { templateLabel } from './ids.js'
 
 const SAVES = { fort: 'Fortitude', ref: 'Reflex', will: 'Will' }
@@ -124,6 +124,14 @@ export function isSigned(creature, target) {
 export function spanAt(creature, path) {
   const up = path.split('/').slice(0, -2).join('/')
   return new RegExp(`^${ABILITY}$`).test(up) ? proseSpan(valueAt(creature, up), valueAt(creature, path)) : null
+}
+
+// The ability whose damage is at path: { name, follows: whether its text changes with the damage's type and
+// persistence }. null for a Strike's.
+export function abilityDamage(creature, path) {
+  const up = path.split('/').slice(0, -2).join('/')
+  const ability = new RegExp(`^${ABILITY}$`).test(up) && valueAt(creature, up)
+  return ability ? { name: ability.name, follows: Boolean(damageWordsSpan(ability, valueAt(creature, path))) } : null
 }
 
 export const signed = (n) => (n < 0 ? `−${-n}` : `+${n}`)

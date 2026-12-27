@@ -10,9 +10,9 @@ const strikeAt = (creature, list) => valueAt(creature, list.replace(/\/attack\/\
 const Check = ({ checked, onChange, children }) => <label className="checkline"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>
 const lower = (s) => s.toLowerCase()
 
-// The type of one part of the damage, under its number. item is the part, target its own, and name what a change calls it.
+// The type of one part of a Strike's or an ability's damage, under its number. fixed: the ability's text can't follow. item is the part, target its own, and name what a change calls it.
 // Both save as they're changed, as the number does.
-export function DamageKind({ item, target, name, edition, settled, onChange }) {
+export function DamageKind({ item, target, name, fixed, edition, settled, onChange }) {
   const [text, setText] = useState(null) // as typed, until it's saved
   const sent = useRef(null) // saved, but maybe not shown yet
   const now = item.damage_type || ''
@@ -33,6 +33,7 @@ export function DamageKind({ item, target, name, edition, settled, onChange }) {
       <Field label="Type"><input value={text ?? sent.current ?? now} maxLength={60} autoCapitalize="none" onChange={(e) => setText(e.target.value)} onBlur={() => save(text)} onKeyDown={(e) => e.key === 'Enter' && save(text)} /></Field>
       <Picks label="Common types" names={typesFor(edition).filter((t) => t !== (text ?? now))} onPick={save} />
       <Check checked={Boolean(item.persistent)} onChange={persist}>Persistent</Check>
+      {fixed ? <p className="mute">Its text can't follow a new type or persistence: the words stay as they are.</p> : null}
     </div>
   )
 }
