@@ -85,7 +85,7 @@ func readLevel(id string, doc json.RawMessage) *int {
 
 // finish replays c if it needs it, and reports whether that worked. If the rules
 // service is down the last block stays, marked behind unless it matches the steps. It also stays, for
-// up to holdTime, if a replay loses something that may be back, as while rules data is being published.
+// up to holdTime for each build of the data, if a replay loses something that may be back, as while rules data is being published.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	if h.replay.Current(ctx, c) {
 		if c.Finished.Brought == nil { // stored before it was kept
@@ -100,13 +100,16 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if !done {
 			return false
 		}
-		if f.Retry && was.Lost(f) && (was.Held.IsZero() || time.Since(was.Held) < holdTime) {
-			slog.Warn("replay: kept the last copy, as a new one has lost something", "creature", c.ID, "error", f.Error, "results", f.Results)
-			if !was.Held.IsZero() {
-				return false
+		if f.Retry && was.Lost(f) {
+			first := was.Held.IsZero() || was.HeldFor != f.Data
+			keep := first || time.Since(was.Held) < holdTime
+			slog.Warn("replay: lost something", "creature", c.ID, "build", f.Data, "kept_last", keep, "error", f.Error, "results", f.Results)
+			if first {
+				was.Held, was.HeldFor = time.Now().UTC(), f.Data
 			}
-			was.Held = time.Now().UTC()
-			return true
+			if keep {
+				return first // to be stored
+			}
 		}
 	}
 	if !done {

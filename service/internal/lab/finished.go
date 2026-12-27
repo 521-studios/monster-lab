@@ -10,10 +10,11 @@ import (
 // (replay.Key).
 type Finished struct {
 	Key     string          `json:"key"`
-	Data    string          `json:"data,omitempty"` // the build of the rules data it was made from, if known
-	Held    time.Time       `json:"held,omitzero"`  // since when a replay has come out with less than this
-	JSON    json.RawMessage `json:"json"`           // the finished block, or null
-	Level   *int            `json:"level"`          // the block's level
+	Data    string          `json:"data,omitempty"`     // the build of the rules data it was made from, if known
+	Held    time.Time       `json:"held,omitzero"`      // since when a replay has come out with less than this
+	HeldFor string          `json:"held_for,omitempty"` // the build it did so from
+	JSON    json.RawMessage `json:"json"`               // the finished block, or null
+	Level   *int            `json:"level"`              // the block's level
 	Results []Result        `json:"results"`
 	Brought []string        `json:"brought,omitempty"` // the published content in JSON, by Step.brings
 	Retry   bool            `json:"retry,omitempty"`   // something was refused that might not be next time

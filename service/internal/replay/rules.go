@@ -56,8 +56,8 @@ func NewRules(url string) *Rules {
 // Build identifies the rules data now served: it changes each time data is published. It's the last one known if the
 // rules API can't say, or "".
 // ponytail: for some minutes after a publish, the rules API's instances can name different builds, and creatures are replayed
-// each time the answer changes. They end up right, as entries are read from storage whichever index finds them. If an
-// entry's place in storage ever changes under one version, have each reply carry its build.
+// each time the answer changes. They end up right, as entries are read from storage whichever index finds them, except that an
+// old index finds the old file of an entry whose name was corrected. If that's ever seen, have each reply carry its build.
 func (r *Rules) Build(ctx context.Context) string {
 	b := <-r.build
 	defer func() { r.build <- b }()

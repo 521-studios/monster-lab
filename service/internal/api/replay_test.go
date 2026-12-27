@@ -290,6 +290,15 @@ func TestReplayKeepsWhatNewDataLosesForNow(t *testing.T) {
 	c.rules.fixed = true
 	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
 
+	// Each build gets its own time.
+	c.rules.build, c.rules.fixed = "fourth", false
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
+	c.rules.build = "fifth"
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
+	c.do("GET", p, "", 200).check(t, "done", "", 2, "failed failed")
+	c.rules.fixed = true
+	c.do("GET", p, "", 200).check(t, "done", "broken", 3, "applied failed")
+
 	// A change made by a server that's behind is redone from the new data.
 	got := c.do("POST", p+"/steps", tmpl("a"), 201)
 	got.check(t, "done", "brokena", 4, "applied failed applied")
