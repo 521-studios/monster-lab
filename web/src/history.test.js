@@ -701,6 +701,8 @@ test("a printed option's templates follow what is picked in it", async () => {
 
   // Two choices that need both keep both.
   await t.pick('frail'); await t.pick('frail', 'crimson'); assert.equal(t.order(), 'Brood(frail,crimson)* Weak* Elite* Ghoul')
+  await t.h.run(t.act.template('Elite', 'Weak')); assert.equal(t.order(), 'Brood(frail,crimson)* Weak* Ghoul')
+  await t.h.run(t.act.withTemplates(t.steps()[0], [{ name: 'Elite' }], () => find(['Elite']))); assert.equal(t.order(), 'Brood(frail,crimson)* Weak* Elite* Ghoul')
   await t.pick('azure')
 
   // The template can't be looked up: the pick isn't saved without it.
