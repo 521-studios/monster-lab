@@ -158,8 +158,8 @@ resource "aws_lambda_function_url" "api" {
 }
 
 # ─── Alarms (production) ─────────────────────────────────────────────────────
-# A table the API can't read or write shows up here too, as a 5xx. They email
-# nobody: they only show in CloudWatch.
+# A table the API can't read or write shows up here too, as a 5xx. They go to
+# the topic for every alarm in the account, which is 521-infra's (modules/alarms).
 resource "aws_cloudwatch_metric_alarm" "api" {
   for_each = var.env == "production" ? {
     Url5xxCount = { threshold = 5, description = "The API failed 5 requests in 5 minutes. Its log, /aws/lambda/${local.name}, has the errors." }
@@ -177,6 +177,7 @@ resource "aws_cloudwatch_metric_alarm" "api" {
   threshold           = each.value.threshold
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
+  alarm_actions       = ["arn:aws:sns:${var.aws_region}:${data.aws_caller_identity.current.account_id}:521studios-${var.env}-alarms"]
   tags                = local.tags
 }
 
