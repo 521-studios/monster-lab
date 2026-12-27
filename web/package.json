@@ -9,7 +9,7 @@
     "test": "sh test/run.sh"
   },
   "dependencies": {
-    "@521studios/pfsrd2-display": "git+https://github.com/521-studios/pfsrd2-display.git#efce1ebb735359f4cdbd6b366bfc4468b1e19a64",
+    "@521studios/pfsrd2-display": "git+https://github.com/521-studios/pfsrd2-display.git#421e0b8cdda65b574147fcab6ab70d31f2a02eb0",
     "oidc-client-ts": "^3.1.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
