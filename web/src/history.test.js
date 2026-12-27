@@ -597,3 +597,32 @@ test('a printed option goes first with its template, which can come off and go b
   await h.run(act.add(T('Elite'))); await h.run(act.toggle(steps()[1]))
   await h.run(act.option(jacks, find)); assert.equal(order(), 'Greater* Elite* Ghoul Elite-')
 })
+
+test('an option is ticked and pressed against what is saved by then', async () => {
+  const T = (name) => ({ kind: 'template', params: { name } })
+  const jacks = { id: 'greater', name: 'Greater', templates: [{ name: 'Elite' }] }
+  const find = async () => [T('Elite')]
+  const order = (steps) => steps().map((s) => s.params.name + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ')
+
+  // Ticked while Elite is still saving.
+  let { h, act, api, steps, errors } = setup()
+  await h.run(act.option(jacks, find)); await h.run(act.toggle(steps()[0])); assert.equal(order(steps), 'Greater-* Elite-*')
+  await Promise.all([h.run(act.template('Elite', 'Weak', async () => T('Elite'))), h.run(act.toggle(steps()[0]))])
+  assert.equal(order(steps), 'Greater Elite')
+  await h.undo(); assert.equal(order(steps), 'Greater-* Elite-* Elite')
+  await h.redo(); assert.equal(order(steps), 'Greater Elite')
+
+  // Weak is taken off but the reply is lost: it goes back to its place.
+  ;({ h, act, api, steps, errors } = setup())
+  await h.run(act.add(T('Ghoul'))); await h.run(act.add(T('Weak')))
+  const { removeStep } = api
+  api.removeStep = async (...args) => { api.removeStep = removeStep; await removeStep(...args); throw new Error('offline') }
+  await h.run(act.option(jacks, find)); assert.equal(order(steps), 'Ghoul Weak')
+
+  // The templates can't be looked up: nothing is written.
+  await h.run(act.option({ ...jacks, templates: [] }, async () => []))
+  let calls = 0
+  for (const c of ['addStep', 'addGroup', 'editStep', 'removeStep']) { const real = api[c]; api[c] = (...args) => { calls++; return real(...args) } }
+  await h.run(act.withTemplates(steps()[0], jacks.templates, async () => { throw new Error('offline') }))
+  assert.deepEqual([calls, errors.length, order(steps)], [0, 2, 'Greater Ghoul Weak'])
+})

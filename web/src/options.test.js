@@ -35,6 +35,7 @@ test('a choice in an option is kept by id, and sent by place', () => {
   const cleared = toggled(none, m, 2)
   assert.deepEqual([picked(cleared, m), option({ options: [usual] }, cleared).selections], [[], [{ id: 'c1/e1', option_indices: [] }]])
   assert.deepEqual(option(hydra, { option: 'skymetal', picks: null }).selections, [])
+  assert.deepEqual(option({ options: [usual] }, { ...none, picks: { metal: null } }).selections, []) // as picked() has it
 })
 
 test('an option is applied from the entry as published, and one with a pick that is gone can be chosen again', async () => {

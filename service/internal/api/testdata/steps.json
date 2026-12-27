@@ -58,6 +58,7 @@
       { "op": "again", "at": [1, 2], "replaces": 1, "want": "a (b c) d" },
       { "op": "again", "at": [1, 2], "replaces": 1, "want": "a (b c) d" },
       { "op": "group", "steps": ["f"], "replaces": 9, "want": 404 },
+      { "op": "group", "steps": ["f", "g"], "replaces": -1, "want": 404 },
       { "op": "group", "steps": ["f"], "replaces": 0, "index": 0, "want": 400 },
       { "op": "group", "steps": ["f", "g"], "replaces": 0, "want": "(f g) (b c) d" }
     ] },

@@ -58,11 +58,11 @@ const blank = (edition = 'remastered') => ({
 export function option(entry, { option: id, picks }) {
   const found = entry?.options?.find((o) => o.id === id);
   if (!found) return { reason: `the published creature has no option “${id}”` };
-  const left = new Map(Object.entries(picks ?? {}));
+  const left = new Map(Object.entries(picks ?? {}).filter(([, ids]) => ids));
   const selections = [];
   for (const [c, change] of (found.changes ?? []).entries()) for (const [e, { operation, selection }] of (change.effects ?? []).entries()) {
     if (operation !== 'select' || !left.has(selection?.id)) continue;
-    const option_indices = (left.get(selection.id) ?? []).map((pick) => selection.options.findIndex((o) => o.id === pick));
+    const option_indices = left.get(selection.id).map((pick) => selection.options.findIndex((o) => o.id === pick));
     if (option_indices.includes(-1)) break; // it stays in left
     left.delete(selection.id);
     if (option_indices.length || selection.options.some((o) => o.default)) selections.push({ id: `c${c}/e${e}`, option_indices });

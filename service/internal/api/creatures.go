@@ -400,20 +400,20 @@ func (h creatures) addGroup(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Steps    []newStep `json:"steps"`
 		Index    *int      `json:"index"`
-		Replaces string    `json:"replaces"`
+		Replaces *string   `json:"replaces"`
 	}
 	if readJSON(w, r, &in) {
 		steps := make([]lab.Step, len(in.Steps))
 		for i, s := range in.Steps {
 			steps[i] = lab.Step(s)
 		}
-		if in.Replaces != "" && in.Index != nil {
+		if in.Replaces != nil && in.Index != nil {
 			writeError(w, http.StatusBadRequest, "invalid_request", "send index or replaces, not both")
 			return
 		}
 		h.update(w, r, http.StatusCreated, func(c *lab.Creature) error {
-			if in.Replaces != "" {
-				return c.Replace(in.Replaces, steps)
+			if in.Replaces != nil {
+				return c.Replace(*in.Replaces, steps)
 			}
 			return c.AddGroup(steps, in.Index)
 		})

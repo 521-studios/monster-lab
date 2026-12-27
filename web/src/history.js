@@ -174,13 +174,20 @@ export function actions(api, id, latest) {
     },
     // A printed option comes back on without a template that's on by now, as when it's added.
     toggle(step) {
-      const { steps } = latest()
-      const all = steps.filter((s) => step.group && s.group === step.group)
-      const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(steps, s.params.name)) : []
-      if (twice.length) return this.swap(step, (was) => was.filter((s) => !twice.some((t) => t.id === s.id)).map((s) => ({ ...s, on: true })))
+      let action
+      const pick = () => {
+        const { steps } = latest()
+        const all = steps.filter((s) => step.group && s.group === step.group)
+        const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(steps, s.params.name)) : []
+        if (twice.length) return this.swap(step, (was) => was.filter((s) => !twice.some((t) => t.id === s.id)).map((s) => ({ ...s, on: true })))
+        return {
+          do: () => api.editStep(id, step.id, { on: !step.on }),
+          undo: () => api.editStep(id, step.id, { on: step.on }),
+        }
+      }
       return {
-        do: () => api.editStep(id, step.id, { on: !step.on }),
-        undo: () => api.editStep(id, step.id, { on: step.on }),
+        do: () => (action ??= pick()).do(),
+        undo: () => action.undo(),
       }
     },
     // change(params) returns the new params.
@@ -267,7 +274,7 @@ export function actions(api, id, latest) {
           }
           return put(now)
         },
-        undo: () => put(was),
+        undo: async () => (now ? put(was) : undefined), // if make() failed there is nothing to undo
       }
     },
     // Takes a step off. A template that came with a printed option goes alone: the option stays.

@@ -91,7 +91,9 @@ func TestStepCases(t *testing.T) {
 					path = at + "/groups"
 					if o.Repl != nil {
 						body["replaces"] = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
-						if *o.Repl < len(now.Steps) {
+						if *o.Repl < 0 {
+							body["replaces"] = ""
+						} else if *o.Repl < len(now.Steps) {
 							body["replaces"] = now.Steps[*o.Repl].ID
 						}
 					}

@@ -20,7 +20,7 @@ for (const { about, do: ops } of JSON.parse(readFileSync(new URL('../../service/
         edit: () => store.editStep('', id, { on, index, params: to && step(to).params }),
         remove: () => store.removeStep('', id),
         rename: () => store.rename('', name),
-      }[op] ?? (() => (op === 'group' || all.length > 1 || replaces !== undefined ? store.addGroup('', { steps: all, index, ...(replaces === undefined ? {} : { replaces: now.steps[replaces]?.id ?? 'gone' }) }) : store.addStep('', { ...all[0], index }))))()
+      }[op] ?? (() => (op === 'group' || all.length > 1 || replaces !== undefined ? store.addGroup('', { steps: all, index, ...(replaces === undefined ? {} : { replaces: replaces < 0 ? '' : now.steps[replaces]?.id ?? 'gone' }) }) : store.addStep('', { ...all[0], index }))))()
       if (typeof want === 'number') {
         await assert.rejects(call, { status: want }, `${i} ${op}`)
         assert.equal(await store.get(), now)
