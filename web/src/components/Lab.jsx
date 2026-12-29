@@ -17,9 +17,10 @@ export { alignmentStep } from '../items.js' // for an app that turns changes of 
 // onChange: see ../host.js. onRefused(record, message): the server or onChange refused a change, so the
 // editor went back to record, { name, base, steps }: the last finished one that onChange took, or
 // value. No finished report comes for the changes since. Both are called after it has closed too, if a
-// change was still on its way. onClose: for its Done button. children: the
+// change was still on its way. onClose: for its Done button. start: 'template' opens it on the search for a
+// template, in view. Read once. children: the
 // app's own line, between the bar and the stat block.
-export default function Lab({ value, was, gear, onChange, onRefused, onClose, children }) {
+export default function Lab({ value, was, gear, onChange, onRefused, onClose, start, children }) {
   const told = useRef()
   told.current = { onChange, onRefused }
   const open = (record, refusal) => ({
@@ -27,5 +28,5 @@ export default function Lab({ value, was, gear, onChange, onRefused, onClose, ch
     store: hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current.onChange(r), onRefused: (last, why) => { setNow(open(last, why)); told.current.onRefused?.(last, why) } }),
   })
   const [{ store, refusal }, setNow] = useState(() => open(value))
-  return <Editor api={store} id="" was={was} gear={gear} refusal={refusal} inRow={{ onClose, slot: children }} />
+  return <Editor api={store} id="" was={was} gear={gear} refusal={refusal} inRow={{ onClose, slot: children, start }} />
 }
