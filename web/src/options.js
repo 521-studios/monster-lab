@@ -1,7 +1,7 @@
 // The options a published creature prints in its sidebars (521-architect monster-lab.md section 1): its entry's
 // options, { id, name, sidebars?, templates?, changes }, where a choice can have templates too. One is put on by an option step.
 
-import { picked } from './choices.js'
+import { optionName, picked } from './choices.js'
 import { templateOn } from './history.js'
 
 // What it asks for, as /templates/apply lists it.
@@ -13,6 +13,21 @@ export const stepOf = (steps, o) => steps.find((s) => s.on && s.kind === 'option
 
 const pickedIn = (o, params) => choicesOf(o).flatMap((c) => picked(params, c).map((i) => c.selection.options[i]))
 const templates = (all) => [...new Map(all.flatMap((x) => x.templates ?? []).map((t) => [t.name, t])).values()]
+
+// The names of the choices picked in an option's step.
+export const picksIn = (options, step) => {
+  const o = options.find((x) => x.id === step.params.option)
+  return o ? pickedIn(o, step.params).map(optionName) : []
+}
+
+// Which other option has a choice of this step's picked already, by name: some creatures offer one list in several options.
+// If both have it, only the option put on last says so, and that one is first in steps.
+export const alreadyIn = (options, steps, step) => (choice) => {
+  const has = (s) => s.on && s.kind === 'option' && options.some((o) => o.id === s.params.option && pickedIn(o, s.params).some((x) => x.id === choice.id && optionName(x) === optionName(choice)))
+  const at = steps.findIndex((s) => s.id === step.id)
+  const other = steps.find((s, i) => i !== at && has(s) && (i > at || !has(step)))
+  return other && options.find((o) => o.id === other.params.option).name
+}
 
 // The templates that print puts on with an option: its own, and those of the choices picked in params.
 export const templatesOf = (o, params) => templates([o, ...pickedIn(o, params)])

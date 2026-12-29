@@ -6,8 +6,8 @@ import SpellSwaps from './SpellSwaps.jsx'
 const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 'Medicine', 'Nature', 'Occultism', 'Performance', 'Religion', 'Society', 'Survival']
 
 // The choices a template leaves to the GM. Each answer saves as it's made. row is what
-// the step did: the creature before it, and what its template asks for.
-export default function Choices({ step, row, edition, onAnswer }) {
+// the step did: the creature before it, and what its template asks for. already(option) names another of the book's options that has it on.
+export default function Choices({ step, row, edition, already, onAnswer }) {
   const at = useId() // a printed option's choices are shown twice, and radio buttons of one name are one set
   const list = row?.choices || row?.patches?.selections || []
   return list.map((c) => {
@@ -31,14 +31,14 @@ export default function Choices({ step, row, edition, onAnswer }) {
         ) : kind === 'spells' ? (
           <SpellSwaps creature={row.before} trait={c.selection.constraint} edition={edition} value={pickedSwaps(step.params, c)} onSave={(change) => onAnswer((params) => answered(params, c.id, { spell_swaps: change(pickedSwaps(params, c)) }))} />
         ) : (
-          <Options bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
+          <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
         )}
       </fieldset>
     )
   })
 }
 
-function Options({ bare, name, selection, value, onPick }) {
+function Options({ already, bare, name, selection, value, onPick }) {
   const one = onlyOne(selection)
   const full = value.length >= selection.max
   return (
@@ -46,6 +46,7 @@ function Options({ bare, name, selection, value, onPick }) {
       {bare ? null : <p className="mute">{howMany(selection)}</p>}
       {selection.options.map((o, i) => {
         const on = value.includes(i)
+        const from = already?.(o)
         return (
           <label key={i}>
             <input
@@ -55,8 +56,11 @@ function Options({ bare, name, selection, value, onPick }) {
               disabled={!one && !on && full}
               onChange={() => onPick(i)}
             />
-            {optionName(o)}
-            {o.default ? <span className="mute"> (usual)</span> : null}
+            <span>
+              {optionName(o)}
+              {o.default ? <span className="mute"> (usual)</span> : null}
+              {from ? <span className="mute"> (already on from {from})</span> : null}
+            </span>
           </label>
         )
       })}
