@@ -60,6 +60,8 @@ export function fieldsFrom(item) {
   const m = modes[0]
   const damage = m.damage?.[0] || {}
   const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].filter((t) => !RARITY.includes(lower(t.name))).map((t) => [lower(t.name), feet(t.value)].filter(Boolean).join(' '))
+  const { value: reload, unit } = m.reload ?? {}
+  if (RANGED(m) && Number.isInteger(reload) && reload >= 0) traits.push(`reload ${reload}${!unit || unit === 'action' ? '' : ` ${unit}`}`) // as the engine writes it
   return { ...NEW_STRIKE, name: lower(item.name), kind: RANGED(m) ? 'ranged' : 'melee', damage: damage.formula || '', type: damage.damage_type || '', traits: [...new Set(traits)].join(', '), range: String(m.range?.range ?? '') }
 }
 
