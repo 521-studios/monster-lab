@@ -45,16 +45,16 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
 // was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
-// inRow: { onClose, slot } in another app: a bar of its own instead of titleActions, with the
-// app's slot under it, and the changes folded up where there's no room beside the block.
+// inRow: { onClose, slot, start } in another app: a bar of its own instead of titleActions, with the
+// app's slot under it, and the changes folded up where there's no room beside the block. start: what is open at first, as adding has it.
 export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
   const [shown, setShown] = useState(null) // { creature, rows, steps, dressed, worn }: the last replay, and with the app's gear on
   const [selected, setSelected] = useState(null) // a step's id
-  const [unfolded, setUnfolded] = useState(false) // the changes, in a narrow row
-  const [adding, setAdding] = useState(null) // 'template', 'skill' or 'borrow'
+  const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row
+  const [adding, setAdding] = useState(inRow?.start ?? null) // 'template', 'skill' or 'borrow'
   const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
@@ -66,6 +66,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
   const borrowing = useRef(null) // parts chosen in the borrow box, kept while it's closed
+  const starting = useRef(inRow?.start) // until that is open
   const next = useRef(null) // where the focus goes once a list has changed: { list, i: a place in it, 'new', 'end', or the id of the step that made the item, plus: a list in that item, for its plus }
   const choosing = useRef(null) // an option whose first choice gets the focus, once it's on
   const cache = useRef(new Map())
@@ -174,6 +175,23 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!opening.current || !shown?.creature || shown.rows.some((r) => r.error && !ruledOut(r.error))) return
     setDiffers(shown.steps === creature.steps && !saving && !history.canUndo() ? changedNumbers(opening.current, shown.creature) : [])
     opening.current = null
+  }, [shown])
+
+  useEffect(() => {
+    if (!starting.current || !shown?.creature) return
+    starting.current = null
+    const find = (s) => root.current.querySelector(s)
+    const [row, picker] = [find('.panel .row'), find('.picker')]
+    if (!picker?.offsetParent) return // folded up by now
+    const narrow = find('.fold').offsetParent
+    const bar = () => find('.bar-buttons').getBoundingClientRect().bottom
+    if (!narrow && row.getBoundingClientRect().top > bar() && picker.getBoundingClientRect().top < window.innerHeight / 2) return // it has room
+    const el = narrow ? row : find('.both')
+    const up = () => el.scrollIntoView({ block: 'start', behavior: 'instant' })
+    up() // now the bars are where they stay
+    el.style.scrollMarginTop = `${bar() + 8 - el.getBoundingClientRect().top}px`
+    up()
+    el.style.scrollMarginTop = ''
   }, [shown])
 
   const still = !saving && shown && shown.steps === creature?.steps && shown.worn === worn
@@ -477,8 +495,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       {adding === 'borrow' && finished && block ? (
         <Borrow {...borrow} onClose={() => setAdding(null)} />
       ) : null}
-      {adding === 'template' ? (
+      {adding === 'template' && shown?.creature ? (
         <TemplatePicker
+          quiet={Boolean(starting.current) && window.matchMedia('(pointer: coarse)').matches}
           key={edition} // it starts on this one
           edition={edition}
           toSharing={toSharing}
