@@ -60,6 +60,8 @@ export function fieldsFrom(item) {
   const m = modes[0]
   const damage = m.damage?.[0] || {}
   const traits = [...(item.stat_block.traits || []), ...(m.traits || [])].filter((t) => !RARITY.includes(lower(t.name))).map((t) => [lower(t.name), feet(t.value)].filter(Boolean).join(' '))
+  const { value: reload, unit } = m.reload ?? {}
+  if (RANGED(m) && Number.isInteger(reload) && reload >= 0) traits.push(`reload ${reload}${!unit || unit === 'action' ? '' : ` ${unit}`}`) // as the engine writes it
   return { ...NEW_STRIKE, name: lower(item.name), kind: RANGED(m) ? 'ranged' : 'melee', damage: damage.formula || '', type: damage.damage_type || '', traits: [...new Set(traits)].join(', '), range: String(m.range?.range ?? '') }
 }
 
@@ -78,6 +80,9 @@ export function strikeStep(section, f, from) {
   if (!weapon || bonus === null || damage === null || range === null) return null
   const traits = list(f.traits)
   const less = traits.some((t) => lower(t) === 'agile') ? 4 : 5
+  const reload = traits.findIndex((t) => /^reload\b/i.test(t)) // print has it after the range
+  const at = reload < 0 ? traits.length : reload
+  const trait = (t) => ({ name: t, type: 'trait' })
   const name = f.kind === 'ranged' ? 'Ranged' : 'Melee'
   const attack = part('attack', {
     name,
@@ -86,12 +91,12 @@ export function strikeStep(section, f, from) {
     action_type: part('action_type', { name: 'One Action' }),
     bonus: part('attack_bonus', { bonuses: [bonus, bonus - less, bonus - 2 * less] }),
     damage: [part('attack_damage', { formula: String(damage), ...(f.type.trim() ? { damage_type: f.type.trim() } : {}) })],
-    traits: [...traits.map((t) => ({ name: t, type: 'trait' })), ...(range ? [{ name: 'Range', value: `increment ${range} feet`, type: 'trait' }] : [])],
+    traits: [...traits.slice(0, at).map(trait), ...(range ? [{ name: 'Range', value: `increment ${range} feet`, type: 'trait' }] : []), ...traits.slice(at).map(trait)],
   })
   return { kind: 'add', params: { section, item: part('offensive_action', { name, offensive_action_type: 'attack', attack }), ...(from ? { from: refOf(from) } : {}) } }
 }
-const sorted = (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
-const plain = (v) => JSON.stringify(v, sorted) // whatever order its keys were stored in
+const sorted = (k, v) => (k === 'traits' ? v.map((t) => JSON.stringify(t, sorted)).sort() : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)
+const plain = (v) => JSON.stringify(v, sorted) // whatever order its keys and traits were stored in: Reload was once before the range
 // Whether the form wrote a stored Strike. One made through the API may hold more than the
 // form does, which saving it there would lose.
 export function ownStrike({ section, item }) {

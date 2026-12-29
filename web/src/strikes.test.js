@@ -83,6 +83,20 @@ test('what the form refuses, and what it starts with', () => {
   for (const bad of [{ name: ' ' }, { bonus: 'x' }, { bonus: '' }, { damage: '2d' }, { kind: 'ranged', range: 'far' }, { kind: 'ranged', range: '0' }]) assert.equal(strikeStep(ACTIONS, { ...ok, ...bad }), null, JSON.stringify(bad))
   assert.deepEqual([bestBonus(creature, 'melee'), bestBonus(creature, 'ranged')], ['+11', ''])
   assert.deepEqual(fieldsFrom(bow), { name: 'longbow', kind: 'ranged', bonus: '', damage: '1d8', type: 'piercing', traits: 'volley 30 feet', range: '100' })
+  // Reload is what the engine gives the same weapon's Strike.
+  const archer = tag({ ...raw, stat_block: { ...raw.stat_block, offense: { offensive_actions: [{ ...strike('shortbow', [9, 4, -1], '1d6'), attack: { ...strike('shortbow', [9, 4, -1], '1d6').attack, attack_type: 'ranged' } }] } } }, 'base')
+  for (const [reload, want] of [[{ value: 0, unit: 'action' }, 'reload 0'], [{ value: 1, unit: 'action' }, 'reload 1'], [{ value: 2, unit: null }, 'reload 2'], [{ value: 1, unit: 'minute' }, 'reload 1 minute'], [{ value: null }, ''], [undefined, '']]) {
+    const w = weapon('Bow', { subtype: 'ranged', range: { range: 60 }, damage: [{ formula: '1d8', die_size: 8, damage_type: 'piercing' }], ...(reload ? { reload } : {}) })
+    const f = fieldsFrom(w)
+    assert.equal(f.traits, want)
+    assert.equal(/reload.*/.exec(previewStrike(archer, w).lines[0])?.[0] ?? '', want)
+    const item = strikeStep(ACTIONS, { ...f, bonus: '9' }).params.item
+    assert.ok(ownStrike({ section: ACTIONS, item }) && strikeFields({ item }).traits === want)
+    assert.deepEqual(item.attack.traits.map((t) => t.name), want ? ['Range', want] : ['Range'])
+    const before = structuredClone(item) // one saved with its Reload first
+    before.attack.traits.reverse()
+    assert.ok(ownStrike({ section: ACTIONS, item: before }))
+  }
 })
 
 test('damage and an effect join a Strike, and a swap says which changes it loses', async () => {
