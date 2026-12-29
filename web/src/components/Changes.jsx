@@ -119,7 +119,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}
                   </span>
-                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{all === NEEDS && group.some((x) => x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
                 </button>
                 {open ? (
                   <div className="step-more">

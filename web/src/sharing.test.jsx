@@ -5,6 +5,7 @@ import Sharing from './components/Sharing.jsx'
 import CreatureList from './components/CreatureList.jsx'
 import RoadMap from './components/RoadMap.jsx'
 import { Editions } from './components/form.jsx'
+import { GEAR } from './gear.js'
 import { booksIn, broughtBy, licencesIn, unfitIn } from './licence.js'
 
 test('offers what the creature allows', () => {
@@ -33,9 +34,15 @@ test("what doesn't fit is what's under another licence, whatever its edition", (
   const template = (id) => ({ id, kind: 'template', params: { game_id: id } })
   const steps = [template('orc'), template('ogl'), { id: 'mine', kind: 'bonus', params: {} }, template('off'), template('unread'), { id: 'part', kind: 'add', params: { from: { game_id: 'ogl' } } }]
   const results = steps.map(({ id }) => ({ step: id, status: id === 'off' ? 'off' : 'applied' }))
+  const from = { game_id: 'ogl' }
+  const add = (group, id, section, more) => { steps.push({ id, group, kind: 'add', params: { section, ...more } }); results.push({ step: id, status: 'applied' }) }
+  add('w', 'line', GEAR, { from }) // a borrowed Strike goes into the items too, as one part
+  add('w', 'strike', '/stat_block/offense/offensive_actions', { from })
+  add('g', 'grab', '/stat_block/offense/offensive_actions/@a/attack/damage', { item: {} }) // the GM's own, and its published ability
+  add('g', 'ability', '/stat_block/offense/offensive_actions', { item: { ability: {} }, from })
   const items = { orc: { edition: 'legacy', license: orc }, ogl: { edition: 'remastered', license: ogl }, off: { license: ogl } }
   const unfit = (license) => unfitIn({ json: { license }, steps, results }, items).map((s) => s.id)
-  assert.deepEqual(unfit({ ...orc, sections: [ogl] }), ['ogl', 'part'])
+  assert.deepEqual(unfit({ ...orc, sections: [ogl] }), ['ogl', 'part', 'strike', 'ability'])
   assert.deepEqual(unfit({ ...ogl, sections: [orc] }), ['orc'])
 })
 

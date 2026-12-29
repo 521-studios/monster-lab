@@ -63,7 +63,6 @@ export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
   // As the API decides it: templates and printed options are published, so they aren't the GM's.
   const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && !published(creature.steps.find((s) => s.id === r.step)))
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
-  // Why it's mixed.
   const [own, ...more] = [...new Set(licencesIn(license))]
   const both = more.length ? `content under both the ${own} and the ${list(more)}` : null // else the rules service couldn't say
   const others = both ? unfitIn(creature, items) : []
