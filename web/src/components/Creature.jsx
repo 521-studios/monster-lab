@@ -14,9 +14,9 @@ const toSharing = () => {
 export default function Creature({ id, titleActions, onChanged, onDeleted, onOpenShared }) {
   return (
     <Editor api={lab} {...{ id, titleActions, onChanged, toSharing }}>
-      {({ creature, edition, fix, quietly, onError }) => (
+      {({ creature, fix, quietly, onError }) => (
         <>
-          <Sharing creature={creature} edition={edition} onFix={fix} onShare={(author) => quietly(() => lab.share(id, author))} onStop={() => quietly(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
+          <Sharing creature={creature} onFix={fix} onShare={(author) => quietly(() => lab.share(id, author))} onStop={() => quietly(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
           <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => onError(`Couldn't delete it: ${errorMessage(e)}`))} />
         </>
       )}

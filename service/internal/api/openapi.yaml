@@ -566,7 +566,7 @@ components:
         level: { type: [integer, "null"], description: "The finished block's level. Null if there is no block. Creatures last saved before 2026-12-23 may also have null here until they're saved or searched for." }
         traits: { type: array, items: { type: string } }
         size: { type: string, description: "Such as `Large`, or empty" }
-        mixed: { type: boolean, description: "It has both remastered (ORC) and legacy (OGL) content, or new content whose licence couldn't be worked out yet. It can't be shared, and if it already is, only its owner can find or read it." }
+        mixed: { type: boolean, description: "It has content under both the ORC License and the OGL, or new content whose licence couldn't be worked out yet. It can't be shared, and if it already is, only its owner can find or read it." }
         share: { $ref: "#/components/schemas/Share", description: "In your own list, if it was ever shared" }
         author_name: { type: string, description: "With `scope=community`: who it's credited to" }
     Share:

@@ -150,6 +150,7 @@ fieldset.picks { padding: 0; border: 0; }
 .tick { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
 .tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--change); }
 .step { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; padding: 6px 4px; text-align: left; }
+.step:has(.todo) { flex-wrap: wrap; } /* so it doesn't read as part of a long label */
 .effect { flex: none; font-size: 14px; color: var(--muted); }
 .selected .step-name { font-weight: 700; }
 .effect.to-check { font-style: italic; }

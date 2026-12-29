@@ -5,7 +5,7 @@ import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
-import { alreadyIn } from '../options.js'
+import { alreadyIn, picksIn } from '../options.js'
 import { changeLabel, stepLabel } from '../replay.js'
 import { published, sameEntry } from '../ids.js'
 import Choices from './Choices.jsx'
@@ -119,7 +119,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}
                   </span>
-                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{all}</span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{all === NEEDS && group.some((x) => x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
                 </button>
                 {open ? (
                   <div className="step-more">

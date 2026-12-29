@@ -6,11 +6,11 @@ import (
 	"slices"
 )
 
-// A creature may mix remastered (ORC) and legacy (OGL) content, but then only its owner
-// may have it (521-architect monster-lab.md §5; Devon, 2026-12-24).
+// A creature may have both ORC and OGL content, but then only its owner may have it (521-architect monster-lab.md §5;
+// Devon, 2026-12-24). It goes by the licence each book prints, not by edition.
 var (
-	ErrMixed    = errors.New("this creature mixes Remastered (ORC) and Legacy (OGL) content, so it can't be shared")
-	ErrWouldMix = errors.New("this creature is shared, and that would mix Remastered (ORC) and Legacy (OGL) content in it: stop sharing it first")
+	ErrMixed    = errors.New("this creature has content under both the ORC License and the Open Game License, so it can't be shared")
+	ErrWouldMix = errors.New("this creature is shared, and that would put content under both the ORC License and the Open Game License in it: stop sharing it first")
 	ErrUnsure   = errors.New("what this creature's licence would be couldn't be worked out just now, so it can't be shared yet: try again")
 )
 

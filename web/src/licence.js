@@ -7,6 +7,14 @@ export const licencesIn = (licence) => (licence ? [...(licence.license ? [NAMES[
 // The published content a step brings in under its own licence, as { entry_id, game_id, version }.
 export const broughtBy = ({ kind, params }) => (kind === 'add' ? params.from : ['template', 'equip'].includes(kind) ? params : null) || null
 
+// The steps whose content is under another licence than the creature's own, which is the outer one. items is their published
+// content by game_id: one that isn't there yet is left out.
+export function unfitIn({ json, steps = [], results }, items) {
+  const [own] = licencesIn(json?.license)
+  const applied = (s) => (results || []).some((r) => r.step === s.id && r.status === 'applied')
+  return steps.filter((s) => applied(s) && ![undefined, own].includes(licencesIn(items[broughtBy(s)?.game_id]?.license)[0]))
+}
+
 // The books a creature's licence credits. An ORC notice has them under Attribution, the
 // OGL at the top, and a licence can hold another whole.
 const NOTICES = ['Attributing us', 'Reserved Material', 'Expressly Designated Licensed Material']

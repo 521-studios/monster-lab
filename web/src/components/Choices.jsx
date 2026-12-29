@@ -47,6 +47,7 @@ function Options({ already, bare, name, selection, value, onPick }) {
       {selection.options.map((o, i) => {
         const on = value.includes(i)
         const from = already?.(o)
+        const brings = (o.templates ?? []).map((t) => t.name).join(' and ')
         return (
           <label key={i}>
             <input
@@ -59,6 +60,7 @@ function Options({ already, bare, name, selection, value, onPick }) {
             <span>
               {optionName(o)}
               {o.default ? <span className="mute"> (usual)</span> : null}
+              {brings ? <span className="mute"> (with {brings})</span> : null}
               {from ? <span className="mute"> (already on from {from})</span> : null}
             </span>
           </label>
