@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { CreatureStatBlock, creatureLevel, mergePatches } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
+import { untagItems } from '../engine.js'
 import { errorMessage } from '../api/errors.js'
 import { AGAINST, actions, changesOf, createHistory, levelStep, templateOn } from '../history.js'
 import { focusTitle } from '../focus.js'
@@ -136,14 +137,15 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!from) return
     let alive = true
     setBaseError(null)
-    pfsrd2.entry(from).then(
+    const { options, ...json } = from.json ? untagItems(from.json) : {} // only a published creature has printed options
+    ;(from.json ? Promise.resolve(json) : pfsrd2.entry(from)).then(
       (b) => alive && setBase(b),
       (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
     )
     return () => {
       alive = false
     }
-  }, [from && idOf(from), from?.version, tries])
+  }, [from && (from.json ?? idOf(from)), from?.version, tries])
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
@@ -223,6 +225,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   if (!creature) return error ? <p className="error" role="alert">{error}</p> : <p className="mute">Loading…</p>
 
   const scratch = !creature.base
+  const own = Boolean(creature.base?.json) // the app's, not a published one
   const edition = base ? base.edition : editionOf(creature.steps)
   const road = scratch && shown?.steps[0]?.kind === 'roadmap' ? shown.steps[0] : null
   const start = scratch ? shown?.rows[0]?.after : shown?.base // what the changes are made to
@@ -453,7 +456,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           ) : (
             <b>Level {minus(creatureLevel(shown.creature) ?? '?')}</b>
           )}
-          {base ? <span className="mute">{base.name} is level {minus(creatureLevel(base) ?? '?')} in the book</span> : null}
+          {base ? <span className="mute">{base.name} {own ? 'started at' : 'is'} level {minus(creatureLevel(base) ?? '?')}{own ? '' : ' in the book'}</span> : null}
         </p>
       ) : null}
       {gap ? (
@@ -610,7 +613,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               number={number}
               creature={block}
               base={start}
-              from={scratch ? 'to start with' : undefined}
+              from={scratch || own ? 'to start with' : undefined}
               steps={[...(road ? shown.steps.slice(1) : shown.steps), ...shown.worn]}
               rows={[...(road ? shown.rows.slice(1) : shown.rows), ...shown.dressed.rows]}
               sent={sent.current}

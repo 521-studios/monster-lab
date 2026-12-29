@@ -20,6 +20,9 @@ test('another app can install the package and use it in plain Node', () => {
       const base = tag({ name: 'Goblin', stat_block: { creature_type: { level: 1 }, senses: { perception: { value: 5 } } } }, 'base')
       const r = apply(base, { id: 'A', kind: 'set', on: true, v: 1, params: { target: '/name', value: 'Boss' } })
       console.log(JSON.stringify([r.status, r.creature.name, diff(base, r.creature).length, untagItems(r.creature).name]))`), ['applied', 'Boss', 1, 'Boss'])
+    assert.deepEqual(host(`
+      import { missingNumbers } from '@521studios/monster-lab/whole'
+      console.log(JSON.stringify(missingNumbers({ stat_block: { creature_type: { level: 1 } } })))`), ['AC', 'HP', 'Perception', 'saves', 'attribute modifiers'])
     // The editor needs what the app has already.
     const mods = join(dir, 'node_modules')
     mkdirSync(join(mods, '@521studios'), { recursive: true })

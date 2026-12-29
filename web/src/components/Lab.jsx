@@ -6,7 +6,8 @@ import Editor from './Editor.jsx'
 export { alignmentStep } from '../items.js' // for an app that turns changes of its own into steps
 
 // The editor in another app, which keeps the creature (521-architect labs.md section 4).
-// value: { name, base, steps }, read once: give it a key for each creature.
+// value: { name, base, steps }, read once: give it a key for each creature. base: a published creature's ids, { json: a whole
+// creature of the app's own } (../whole.js says what one lacks), or null for one built from scratch.
 // was: the finished creature (json) that the app has for value, without its gear, if it may not be
 // what the Lab makes of it. The editor says which numbers differ. Read once.
 // gear: { steps, onOpen } if the app keeps the creature's equipment, so that items aren't changed here.

@@ -7,12 +7,14 @@
     ".": "./dist/lab.js",
     "./style.css": "./dist/lab.css",
     "./engine": "./web/src/engine.js",
+    "./whole": "./web/src/whole.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "web/package.json",
-    "web/src/engine.js"
+    "web/src/engine.js",
+    "web/src/whole.js"
   ],
   "scripts": {
     "prepare": "node web/build-package.mjs"

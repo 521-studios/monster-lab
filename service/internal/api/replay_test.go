@@ -394,7 +394,7 @@ func TestOption(t *testing.T) {
 	}
 	scratch := "/" + c.do("POST", "", `{}`, 201).ID
 	c.do("POST", scratch+"/steps", roadmap, 201)
-	if got := c.do("POST", scratch+"/steps", `{"kind":"option","params":{"option":"skymetal"}}`, 201); got.Results[1].Reason != "a creature built from scratch has no printed options" {
+	if got := c.do("POST", scratch+"/steps", `{"kind":"option","params":{"option":"skymetal"}}`, 201); got.Results[1].Reason != "only a published creature has printed options" {
 		t.Errorf("from scratch: %+v", got.Results)
 	}
 	if got := c.do("POST", "", `{"base":{"game_id":"condition","version":"1.0"}}`, 201); !strings.HasSuffix(got.ReplayError, ": it isn't a creature") {

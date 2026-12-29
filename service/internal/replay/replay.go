@@ -55,7 +55,7 @@ func New(rules *Rules) *Replayer {
 	return r
 }
 
-// Key identifies a creature's base and steps. A stored result is current when it
+// Key identifies a creature's base and steps, but not a custom base: those creatures aren't stored. A stored result is current when it
 // has the creature's key, and was made from the rules data now served (Current).
 func Key(c *lab.Creature) string {
 	b, _ := json.Marshal([]any{version, engine.Sum, c.Base, c.Steps}) // can't fail: params were checked on the way in
@@ -100,6 +100,18 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 	done = true
 	var doc json.RawMessage
 	key := ""
+	cached := r.cached
+	if c.Custom != nil { // anyone can send one, so nothing made from it is kept
+		cached = func(_ string, make func() (state, error)) (state, error) { return make() }
+		d, err := engine.UntagItems(ctx, c.Custom)
+		if err == nil {
+			doc, err = engine.TagItems(ctx, d, "base")
+		}
+		if err != nil {
+			slog.Error("replay: custom base", "err", err)
+			f.Error, done = broke, false
+		}
+	}
 	if c.Base != nil {
 		key = hash("base", c.Base.EntryID, c.Base.GameID, c.Base.Version)
 		s, err := r.cached(key, func() (state, error) {
@@ -138,7 +150,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		default:
 			next := hash(key, s.Kind, s.ID, string(s.Params)) // its id is in the lab_ids it adds
 			before := doc
-			st, err := r.cached(next, func() (state, error) {
+			st, err := cached(next, func() (state, error) {
 				switch s.Kind {
 				case "template":
 				case "option":
@@ -236,7 +248,7 @@ func (r *Replayer) entry(ctx context.Context, b lab.Base) (json.RawMessage, erro
 // so what it adds gets the step's id, and its licence is there already.
 func (r *Replayer) option(ctx context.Context, base *lab.Base, doc json.RawMessage, s lab.Step) (state, error) {
 	if base == nil {
-		return state{}, Refused{Reason: "a creature built from scratch has no printed options"}
+		return state{}, Refused{Reason: "only a published creature has printed options"}
 	}
 	entry, err := r.entry(ctx, *base)
 	if err != nil {

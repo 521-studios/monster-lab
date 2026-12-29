@@ -43,6 +43,13 @@ test('a ref to a published creature gets no json, and a creature with no block h
   }
 })
 
+test("an app's own creature stays its base, and its ref is the finished json", async () => {
+  const base = { json: { name: 'Marsh Hag', stat_block: {} } }
+  const t = host({ from: { ...value, base }, replay: async () => ({ replay: 'done', json: { name: 'Elite Marsh Hag' }, ref: {} }) })
+  await t.name('A')
+  assert.deepEqual([t.full[1].base, t.full[1].ref], [base, { json: { name: 'Elite Marsh Hag' } }])
+})
+
 test('an answer that a later change overtook is not reported', async () => {
   const answers = []
   const t = host({ replay: (r) => { const d = later(); answers.push([r, d]); return d.promise } })
