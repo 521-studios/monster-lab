@@ -495,7 +495,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       {adding === 'borrow' && finished && block ? (
         <Borrow {...borrow} onClose={() => setAdding(null)} />
       ) : null}
-      {adding === 'template' && shown?.creature ? (
+      {adding === 'template' && (shown?.creature || !starting.current) ? (
         <TemplatePicker
           quiet={Boolean(starting.current) && window.matchMedia('(pointer: coarse)').matches}
           key={edition} // it starts on this one
