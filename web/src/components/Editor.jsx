@@ -137,7 +137,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!from) return
     let alive = true
     setBaseError(null)
-    ;(from.json ? Promise.resolve(untagItems(from.json)) : pfsrd2.entry(from)).then(
+    const { options, ...json } = from.json ? untagItems(from.json) : {} // only a published creature has printed options
+    ;(from.json ? Promise.resolve(json) : pfsrd2.entry(from)).then(
       (b) => alive && setBase(b),
       (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
     )
@@ -400,7 +401,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (!t) throw Object.assign(new Error(`there is no ${name} template for this edition`), { status: 404 })
     return templateStep(t)
   }
-  const printed = own ? [] : base?.options ?? []
+  const printed = base?.options ?? []
   const optionOn = (o) => (saving ? pressed[`option ${o.id}`] : undefined) ?? Boolean(stepOf(creature.steps, o))
   const findTemplates = (names) => Promise.all(names.map(findTemplate))
   // from the panel, choices are made in the sidebar that has the rules for them.

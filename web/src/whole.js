@@ -15,6 +15,6 @@ const NUMBERS = [
 export const missingNumbers = (creature) =>
   NUMBERS.flatMap(({ all, ...group }) => {
     const names = Object.keys(group)
-    const gone = names.filter((n) => !Number.isInteger(group[n](creature?.stat_block ?? {})))
+    const gone = names.filter((n) => !Number.isSafeInteger(group[n](creature?.stat_block ?? {})))
     return all && gone.length === names.length ? [all] : gone
   })

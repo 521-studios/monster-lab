@@ -25,14 +25,14 @@ var numbers = []struct {
 	{"attribute modifiers", []string{"Str", "Dex", "Con", "Int", "Wis", "Cha"}, []string{"statistics.str", "statistics.dex", "statistics.con", "statistics.int", "statistics.wis", "statistics.cha"}},
 }
 
-// Missing names the numbers that a creature lacks, or none. Each must be a whole number.
+// Missing names the numbers that a creature lacks, or none. Each must be a whole number that a float64 and JavaScript hold exactly.
 func Missing(creature any) []string {
 	var all []string
 	for _, n := range numbers {
 		var gone []string
 		for i, path := range n.paths {
 			v, ok := at(creature, "stat_block."+path).(float64)
-			if !ok || v != math.Trunc(v) {
+			if !ok || v != math.Trunc(v) || math.Abs(v) >= 1<<53 {
 				gone = append(gone, n.names[i])
 			}
 		}

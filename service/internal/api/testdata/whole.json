@@ -3,6 +3,7 @@
   { "about": "0 and less count", "set": { "creature_type.level": -1, "defense.hitpoints.0.hp": 0, "senses.perception.value": 0, "statistics.int": -5 }, "missing": [] },
   { "about": "one of each kind", "set": { "creature_type.level": null, "defense.saves.ref.value": null, "statistics.dex": null, "statistics.cha": null }, "missing": ["level", "Ref", "Dex", "Cha"] },
   { "about": "text, a fraction and true aren't whole numbers", "set": { "defense.ac.value": "15", "defense.hitpoints.0.hp": 1.5, "senses.perception.value": true }, "missing": ["AC", "HP", "Perception"] },
+  { "about": "too big to hold exactly", "set": { "creature_type.level": 1e21, "defense.ac.value": -9007199254740992, "statistics.str": 9007199254740991 }, "missing": ["level", "AC"] },
   { "about": "whole groups", "set": { "defense.saves": null, "statistics": null }, "missing": ["saves", "attribute modifiers"] },
   { "about": "other shapes", "set": { "defense": 3, "statistics": [1], "senses": "none" }, "missing": ["AC", "HP", "Perception", "saves", "attribute modifiers"] },
   { "about": "no hit points in the list", "set": { "defense.hitpoints": [] }, "missing": ["HP"] },

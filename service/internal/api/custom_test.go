@@ -155,7 +155,9 @@ func TestReplayCustomBase(t *testing.T) {
 			t.Errorf("%q, want %q", a.Desc, tc.want)
 		}
 	}
-	run("Marsh Hag", own(map[string]any{"schema_version": 1.0}), "", 200)
+	if a := run("Marsh Hag", own(map[string]any{"schema_version": 1.0}), elite, 200); a.Results[0].Status != lab.Applied {
+		t.Errorf("an older format: %+v", a)
+	}
 	run("Marsh Hag", own(nil), strings.Replace(roadmap, "{", `{"id":"`+id("E1")+`","v":1,"on":true,`, 1), 400)
 	b, _ := json.Marshal(map[string]any{"name": "X", "base": own(nil)})
 	c.at("ann", "POST", "/api/ml/creatures", string(b), 400) // the Lab keeps none
