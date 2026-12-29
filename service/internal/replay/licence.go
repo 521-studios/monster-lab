@@ -61,6 +61,12 @@ func credit(doc, from json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
+// CanCredit reports whether what a step brings can be credited in doc's licence.
+func CanCredit(doc json.RawMessage) bool {
+	_, err := credit(doc, orc)
+	return err == nil
+}
+
 func (l *licence) merge(parts []licence) {
 	for _, p := range parts {
 		if i := slices.IndexFunc(l.Sections, func(s licence) bool { return s.Name == p.Name }); i >= 0 {

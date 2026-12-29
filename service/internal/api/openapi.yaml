@@ -232,7 +232,10 @@ paths:
               required: [name]
               properties:
                 name: { $ref: "#/components/schemas/Name" }
-                base: { $ref: "#/components/schemas/Base" }
+                base:
+                  oneOf:
+                    - $ref: "#/components/schemas/Base"
+                    - $ref: "#/components/schemas/CustomBase"
                 steps: { type: array, items: { $ref: "#/components/schemas/Step" }, description: A group's steps are next to each other }
       responses:
         "200":
@@ -520,6 +523,26 @@ components:
         entry_id: { type: string, minLength: 1, maxLength: 200, description: "The entry's permanent id. The entry is looked up by it first, and by game_id, which two entries can share, if it isn't found." }
         game_id: { type: string, minLength: 1, maxLength: 200 }
         version: { type: string, minLength: 1, maxLength: 200, examples: ["1.4"] }
+    CustomBase:
+      type: object
+      description: |
+        A whole creature of the app's own, in the shape of a pfsrd2 entry. If `name` is the same as its name,
+        the applied templates go in front of it in the finished `json` ("Elite Marsh Hag"). Its `license` is kept, and what the
+        steps bring is added to it. `ref` comes back empty: keep `{json}`.
+      additionalProperties: false
+      required: [json]
+      properties:
+        json:
+          type: object
+          description: |
+            It also needs these whole numbers in its `stat_block`, or it's a 400 that names what is missing: level, AC, HP, Perception,
+            the three saves and the six attribute modifiers.
+          required: [name, edition, schema_version, stat_block]
+          properties:
+            name: { type: string }
+            edition: { type: string, enum: [remastered, legacy] }
+            schema_version: { type: number, maximum: 1.4 }
+            stat_block: { type: object }
     NewCreature:
       type: object
       additionalProperties: false

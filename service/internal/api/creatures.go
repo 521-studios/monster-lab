@@ -281,7 +281,7 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, ref, nil)
 }
 
-// refTo is c's ContentRef without its json. was is the name of the block c.Name replaced.
+// refTo is c's ContentRef without its json, so it's empty for a creature that is all json. was is the name of the block c.Name replaced.
 func refTo(c lab.Creature, v creatureView, was string) contentRef {
 	if c.Base == nil {
 		return contentRef{}
@@ -319,8 +319,11 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name  string    `json:"name"`
-		Base  *lab.Base `json:"base"`
+		Name string `json:"name"`
+		Base *struct {
+			lab.Base
+			JSON json.RawMessage `json:"json"`
+		} `json:"base"`
 		Steps []struct {
 			lab.Step
 			On *bool `json:"on"` // left out, it would read as off
@@ -337,13 +340,31 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 		}
 		steps[i], steps[i].On = s.Step, *s.On
 	}
-	c, err := lab.Restore(in.Name, in.Base, steps)
+	var base *lab.Base
+	var custom json.RawMessage
+	switch {
+	case in.Base == nil:
+	case in.Base.JSON == nil:
+		base = &in.Base.Base
+	case in.Base.Base != lab.Base{}:
+		writeError(w, http.StatusBadRequest, "invalid_request", "base is a published creature's ids or a whole creature in json, not both")
+		return
+	default:
+		custom = in.Base.JSON
+	}
+	c, err := lab.Restore(in.Name, base, steps)
+	if err == nil && custom != nil {
+		if err = c.StartFrom(custom); err == nil && !replay.CanCredit(custom) {
+			err = lab.InvalidError("base.json's license isn't in a form the Lab can add to")
+		}
+	}
 	if err != nil {
 		reply(w, 0, nil, err)
 		return
 	}
 	c.ID = recordID
 	h.finish(r.Context(), &c)
+	c.NameTemplates()
 	var block struct {
 		Name string `json:"name"`
 	}

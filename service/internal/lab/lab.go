@@ -39,6 +39,9 @@ type Creature struct {
 	Share   *Share    `json:"share"` // nil = never shared
 
 	Finished Finished `json:"-"` // stored and returned apart from the rest
+
+	Custom     json.RawMessage `json:"-"` // a whole creature to start from in place of Base, which only another app keeps
+	customName string
 }
 
 type Summary struct {
@@ -335,7 +338,7 @@ func (s Step) edition() string {
 // as the first step of a creature with no base.
 func (c *Creature) checkRoadmap() error {
 	for i, s := range c.Steps {
-		if s.Kind == "roadmap" && (i != 0 || c.Base != nil) {
+		if s.Kind == "roadmap" && (i != 0 || c.Base != nil || c.Custom != nil) {
 			return invalid("roadmap must be the first step of a creature built from scratch")
 		}
 	}
