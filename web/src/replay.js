@@ -125,7 +125,7 @@ export function stepLabel(s, printed = []) {
   if (s.kind === 'template') return templateLabel(s.params)
   if (s.kind === 'option') {
     const picks = picksIn(printed, s)
-    return `${s.params.name || nameOf(s.params.option)}${picks.length ? `: ${list.format(picks)}` : ''}`
+    return `${s.params.name || nameOf(s.params.option)}${picks.length ? `: ${picks.map((names) => list.format(names)).join('; ')}` : ''}`
   }
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`

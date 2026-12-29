@@ -14,18 +14,18 @@ export const stepOf = (steps, o) => steps.find((s) => s.on && s.kind === 'option
 const pickedIn = (o, params) => choicesOf(o).flatMap((c) => picked(params, c).map((i) => c.selection.options[i]))
 const templates = (all) => [...new Map(all.flatMap((x) => x.templates ?? []).map((t) => [t.name, t])).values()]
 
-// The names of the choices picked in an option's step.
+// The names of the choices picked in an option's step, a list for each thing it asks.
 export const picksIn = (options, step) => {
   const o = options.find((x) => x.id === step.params.option)
-  return o ? pickedIn(o, step.params).map(optionName) : []
+  return o ? choicesOf(o).map((c) => picked(step.params, c).map((i) => optionName(c.selection.options[i]))).filter((names) => names.length) : []
 }
 
 // Which other option has a choice of this step's picked already, by name: some creatures offer one list in several options.
 // If both have it, only the option put on last says so, and that one is first in steps.
 export const alreadyIn = (options, steps, step) => (choice) => {
-  const has = (s) => s.on && s.kind === 'option' && options.some((o) => o.id === s.params.option && pickedIn(o, s.params).some((x) => x.id === choice.id && optionName(x) === optionName(choice)))
+  const has = (s) => s.on && s.kind === 'option' && options.some((o) => o.id === s.params.option && pickedIn(o, s.params).some((x) => x.id === choice.id))
   const at = steps.findIndex((s) => s.id === step.id)
-  const other = steps.find((s, i) => i !== at && has(s) && (i > at || !has(step)))
+  const other = steps.find((s, i) => has(s) && (i > at || !has(step)))
   return other && options.find((o) => o.id === other.params.option).name
 }
 

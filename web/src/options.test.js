@@ -62,6 +62,11 @@ test('an option says which printed template it is without', () => {
   const metals = (...metal) => ({ kind: 'option', on: true, params: { option: 'skymetal', name: 'Skymetal', picks: { metal } } })
   assert.equal(changeLabel([metals('djezet'), elite], [skymetal]), 'Skymetal: Djezet, with Elite')
   assert.deepEqual([metals('abysium', 'noqual'), metals(), metals('gone')].map((s) => stepLabel(s, [skymetal])), ['Skymetal: Abysium and Noqual', 'Skymetal', 'Skymetal'])
+  const two = structuredClone(skymetal) // one that asks two things
+  two.changes.push({ effects: [{ operation: 'select', selection: { id: 'type', min: 0, max: 1, options: [{ id: 'fire', name: 'Fire' }] } }] })
+  const both = metals('abysium', 'noqual')
+  both.params.picks.type = ['fire']
+  assert.equal(stepLabel(both, [two]), 'Skymetal: Abysium and Noqual; Fire')
 })
 
 test('a choice that another option has on already says so, once', () => {
