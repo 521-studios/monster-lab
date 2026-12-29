@@ -5,6 +5,7 @@ import { errorMessage } from '../api/errors.js'
 import { needsChoice } from '../choices.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
+import { alreadyIn } from '../options.js'
 import { changeLabel, stepLabel } from '../replay.js'
 import { published, sameEntry } from '../ids.js'
 import Choices from './Choices.jsx'
@@ -62,12 +63,12 @@ function takenBy(steps, rows, s) {
 }
 
 // What became of one step, and what it still asks for. by: the change that took away what it changes.
-function Detail({ step: s, row, by, lastRow, edition, onEdit }) {
+function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }) {
   return (
     <>
       {row?.refused ? <p role="alert">{refused(s, row.error)}</p> : row?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(row.error)}</p> : null}
-      {row?.waiting ? <p>{by ? `Waiting because of ${stepLabel(by)}, which takes that off the creature.` : `${row.waiting}.`} This applies again when it's back.</p> : null}
-      <Choices step={s} row={lastRow(s)} edition={edition} onAnswer={(change) => onEdit(s, change)} />
+      {row?.waiting ? <p>{by ? `Waiting because of ${stepLabel(by, printed)}, which takes that off the creature.` : `${row.waiting}.`} This applies again when it's back.</p> : null}
+      <Choices step={s} row={lastRow(s)} edition={edition} already={already} onAnswer={(change) => onEdit(s, change)} />
       {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : null}
       {row?.choices ? <button type="button" onClick={() => onEdit(s, ({ selections, picks, ...rest }) => rest)}>Clear its choices</button> : null}
     </>
@@ -76,10 +77,11 @@ function Detail({ step: s, row, by, lastRow, edition, onEdit }) {
 
 // The change stack, newest first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
 // doing: a sentence on a change that's being saved, if that can take long.
+// printed: the options its book has for it.
 // bare(step) is the names of the templates that a printed option should have with it and hasn't, which onPutBack(step) adds.
 // lastRow(step) is its row from the last replay that finished, so the choices its
 // template asks for stay put while a new one runs.
-export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, bare, onSelect, onToggle, onEdit, onMove, onRemove, onPutBack }) {
+export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bare, onSelect, onToggle, onEdit, onMove, onRemove, onPutBack }) {
   const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = changes.length - road
@@ -104,7 +106,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
             const open = group.some((x) => x.id === selected)
             const bad = group.some((x) => rows?.[placeOf(x)]?.error || rows?.[placeOf(x)]?.waiting)
             const lacks = bare(s)
-            const label = changeLabel(group) + (lacks.length ? `, without ${lacks.join(' and ')}` : '')
+            const label = changeLabel(group, printed) + (lacks.length ? `, without ${lacks.join(' and ')}` : '')
             return (
               <li key={s.id} className={`${s.on ? '' : 'off'} ${bad ? 'failed' : ''} ${open ? 'selected' : ''}`}>
                 {s.kind === 'roadmap' ? <span /> : (
@@ -125,9 +127,9 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     <ul className={group.length > 1 ? 'parts' : 'parts alone'} role={group.length > 1 ? undefined : 'presentation'}>
                       {group.map((x, k) => (
                         <li key={x.id}>
-                          {group.length > 1 ? stepLabel(x).replace(/^Borrowed (.*) from .*$/, '$1') : null}
+                          {group.length > 1 ? stepLabel(x, printed).replace(/^Borrowed (.*) from .*$/, '$1') : null}
                           {group.length > 1 && did[k] && s.on ? <span className="mute"> · {did[k]}</span> : null}
-                          <Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} {...{ lastRow, edition, onEdit }} />
+                          <Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} already={x.kind === 'option' ? alreadyIn(printed, steps, x) : undefined} {...{ lastRow, edition, printed, onEdit }} />
                         </li>
                       ))}
                     </ul>

@@ -7,6 +7,7 @@ import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
 import { published, templateLabel } from './ids.js'
 import { addedText } from './items.js'
+import { picksIn } from './options.js'
 import { signed, valueAt } from './numbers.js'
 import { weaponLabel } from './strikes.js'
 import { roadMapName } from './roadmaps.js'
@@ -109,18 +110,23 @@ function nameOf(target) {
 // Whether the rules said no to a step, so that trying again can't help.
 export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
 
-// A change of one or more steps. Parts borrowed together are from one creature.
-export function changeLabel(all) {
+// A change of one or more steps. Parts borrowed together are from one creature. printed: the creature's options, which
+// name the choices picked in one.
+export function changeLabel(all, printed) {
   const steps = partsIn(all)
   const from = steps[0].params.from?.name
-  if (steps[0].kind === 'option' && steps.length > 1) return `${stepLabel(steps[0])}, with ${steps.slice(1).map((s) => s.params.name).join(' and ')}`
-  if (steps.length === 1) return stepLabel(steps[0])
+  if (steps[0].kind === 'option' && steps.length > 1) return `${stepLabel(steps[0], printed)}, with ${steps.slice(1).map((s) => s.params.name).join(' and ')}`
+  if (steps.length === 1) return stepLabel(steps[0], printed)
   return from && steps.every((s) => s.params.from?.name === from) ? `Borrowed ${steps.length} parts from ${from}` : `${stepLabel(steps[0])} and ${steps.length - 1} more`
 }
 
-export function stepLabel(s) {
+const list = new Intl.ListFormat('en-GB')
+export function stepLabel(s, printed = []) {
   if (s.kind === 'template') return templateLabel(s.params)
-  if (s.kind === 'option') return s.params.name || nameOf(s.params.option)
+  if (s.kind === 'option') {
+    const picks = picksIn(printed, s)
+    return `${s.params.name || nameOf(s.params.option)}${picks.length ? `: ${picks.map((names) => list.format(names)).join('; ')}` : ''}`
+  }
   if (s.kind === 'roadmap') return `${roadMapName(s.params.road_map)} road map, level ${String(s.params.level).replace('-', '−')}`
   if (s.kind === 'level') return `Level ${signed(s.params.by)}, numbers ${s.params.mode === 'move' ? 'moved' : 'kept'}`
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')

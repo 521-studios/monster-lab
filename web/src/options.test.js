@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from './options.js'
+import { alreadyIn, asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from './options.js'
 import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
@@ -59,6 +59,25 @@ test('an option says which printed template it is without', () => {
   assert.deepEqual([stepOf([step], jacks), stepOf([{ ...step, on: false }], jacks)], [step, undefined])
   assert.equal(changeLabel([step, elite]), 'Greater Jacks, with Elite')
   assert.equal(stepLabel({ kind: 'option', params: { option: 'scorpion-tails' } }), 'Scorpion tails')
+  const metals = (...metal) => ({ kind: 'option', on: true, params: { option: 'skymetal', name: 'Skymetal', picks: { metal } } })
+  assert.equal(changeLabel([metals('djezet'), elite], [skymetal]), 'Skymetal: Djezet, with Elite')
+  assert.deepEqual([metals('abysium', 'noqual'), metals(), metals('gone')].map((s) => stepLabel(s, [skymetal])), ['Skymetal: Abysium and Noqual', 'Skymetal', 'Skymetal'])
+  const two = structuredClone(skymetal) // one that asks two things
+  two.changes.push({ effects: [{ operation: 'select', selection: { id: 'type', min: 0, max: 1, options: [{ id: 'fire', name: 'Fire' }] } }] })
+  const both = metals('abysium', 'noqual')
+  both.params.picks.type = ['fire']
+  assert.equal(stepLabel(both, [two]), 'Skymetal: Abysium and Noqual; Fire')
+})
+
+test('a choice that another option has on already says so, once', () => {
+  const two = [skymetal, { ...skymetal, id: 'more', name: 'More metal' }]
+  const step = (option, ...metal) => ({ id: option, kind: 'option', on: true, params: { option, picks: { metal } } })
+  const [abysium] = choicesOf(skymetal)[0].selection.options
+  const says = (steps) => steps.map((s) => alreadyIn(two, steps, s)(abysium))
+  assert.deepEqual(says([step('more'), step('skymetal', 'abysium')]), ['Skymetal', undefined])
+  assert.deepEqual(says([step('more', 'abysium'), step('skymetal')]), [undefined, 'More metal'])
+  assert.deepEqual(says([step('more', 'abysium'), step('skymetal', 'abysium')]), ['Skymetal', undefined]) // the last one put on is first
+  assert.deepEqual(says([step('more'), { ...step('skymetal', 'abysium'), on: false }]), [undefined, undefined])
 })
 
 test('a choice can bring a template of its own', () => {

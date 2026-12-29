@@ -526,6 +526,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         onToggle={(s) => history.run(act.toggle(s))}
         onMove={(s, by) => history.run(act.move(s, by))}
         onRemove={(s) => history.run(act.remove(s))}
+        printed={printed}
         bare={(s) => lacking(printed, creature.steps, s)}
         onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
@@ -543,7 +544,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         <>
           {row?.after ? (
             <p className="notice">
-              Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked)}.{' '}
+              Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked, printed)}.{' '}
               <button type="button" onClick={() => setSelected(null)}>Show the finished creature</button>
             </p>
           ) : null}
@@ -560,12 +561,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           ) : null}
           {failed.length ? (
             <p className="notice" role="alert">
-              Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map(stepLabel).join(', ')}. {again}
+              Shown without {failed.length === 1 ? 'a change' : `${failed.length} changes`} that couldn't be applied: {failed.map((s) => stepLabel(s, printed)).join(', ')}. {again}
             </p>
           ) : null}
           {against.map(({ s, error, noTable }) => (
             <p className="notice" role="alert" key={s.id}>
-              Shown without {s.kind === 'template' ? 'the ' : ''}{stepLabel(s)}: {noTable === undefined ? errorMessage(error) : `no book table for level ${minus(noTable)}`}.{' '}
+              Shown without {s.kind === 'template' ? 'the ' : ''}{stepLabel(s, printed)}: {noTable === undefined ? errorMessage(error) : `no book table for level ${minus(noTable)}`}.{' '}
               {noTable === undefined ? (
                 <button type="button" onClick={() => fix(s)}>See the change</button>
               ) : (
@@ -602,7 +603,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 editing={opened?.line ? null : editing}
                 sectionEnd={(section) => {
                   const here = finished ? printed.filter((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section)) : []
-                  return here.map((o) => <PrintedOption key={o.id} option={o} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={editStep} />)
+                  return here.map((o) => <PrintedOption key={o.id} option={o} printed={printed} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={editStep} />)
                 }}
               />
             </Guard>
