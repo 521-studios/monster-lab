@@ -92,6 +92,10 @@ test('what the form refuses, and what it starts with', () => {
     assert.equal(/reload.*/.exec(previewStrike(archer, w).lines[0])?.[0] ?? '', want)
     const item = strikeStep(ACTIONS, { ...f, bonus: '9' }).params.item
     assert.ok(ownStrike({ section: ACTIONS, item }) && strikeFields({ item }).traits === want)
+    assert.deepEqual(item.attack.traits.map((t) => t.name), want ? ['Range', want] : ['Range'])
+    const before = structuredClone(item) // one saved with its Reload first
+    before.attack.traits.reverse()
+    assert.ok(ownStrike({ section: ACTIONS, item: before }))
   }
 })
 
