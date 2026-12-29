@@ -5,7 +5,8 @@ import Sharing from './components/Sharing.jsx'
 import CreatureList from './components/CreatureList.jsx'
 import RoadMap from './components/RoadMap.jsx'
 import { Editions } from './components/form.jsx'
-import { booksIn, broughtBy, licencesIn } from './licence.js'
+import { GEAR } from './gear.js'
+import { booksIn, broughtBy, licencesIn, unfitIn } from './licence.js'
 
 test('offers what the creature allows', () => {
   const draw = (share, level = 5) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level, share, json: {} }} />)
@@ -20,12 +21,29 @@ test('offers what the creature allows', () => {
 
 test('a mixed creature says why it stays private', () => {
   const orc = { license: 'Open RPG Creative license', sections: [{ license: 'OPEN GAME LICENSE Version 1.0a' }] }
-  const draw = (license, share) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license } }} edition="remastered" />)
-  assert.match(draw(orc), /mixes Remastered and Legacy content/)
+  const draw = (license, share) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license } }} />)
+  assert.match(draw(orc), /content under both the ORC License and the Open Game License 1\.0a, so it can&#x27;t be shared/)
   assert.match(draw({ ...orc, sections: [] }), /worked out just now/) // the rules service was down
   for (const html of [draw(orc), draw({ ...orc, sections: [] })]) assert.ok(!html.includes('Share with'))
   const on = draw(orc, { on: true, author_name: 'Ann' })
-  assert.ok(on.includes('only you can see it') && on.includes('Stop sharing') && !on.includes('community page'))
+  assert.ok(on.includes('only you can see it: it has content under both') && on.includes('Stop sharing') && !on.includes('community page'))
+})
+
+test("what doesn't fit is what's under another licence, whatever its edition", () => {
+  const [orc, ogl] = ['Open RPG Creative license', 'OPEN GAME LICENSE Version 1.0a'].map((license) => ({ license }))
+  const template = (id) => ({ id, kind: 'template', params: { game_id: id } })
+  const steps = [template('orc'), template('ogl'), { id: 'mine', kind: 'bonus', params: {} }, template('off'), template('unread'), { id: 'part', kind: 'add', params: { from: { game_id: 'ogl' } } }]
+  const results = steps.map(({ id }) => ({ step: id, status: id === 'off' ? 'off' : 'applied' }))
+  const from = { game_id: 'ogl' }
+  const add = (group, id, section, more) => { steps.push({ id, group, kind: 'add', params: { section, ...more } }); results.push({ step: id, status: 'applied' }) }
+  add('w', 'line', GEAR, { from }) // a borrowed Strike goes into the items too, as one part
+  add('w', 'strike', '/stat_block/offense/offensive_actions', { from })
+  add('g', 'grab', '/stat_block/offense/offensive_actions/@a/attack/damage', { item: {} }) // the GM's own, and its published ability
+  add('g', 'ability', '/stat_block/offense/offensive_actions', { item: { ability: {} }, from })
+  const items = { orc: { edition: 'legacy', license: orc }, ogl: { edition: 'remastered', license: ogl }, off: { license: ogl } }
+  const unfit = (license) => unfitIn({ json: { license }, steps, results }, items).map((s) => s.id)
+  assert.deepEqual(unfit({ ...orc, sections: [ogl] }), ['ogl', 'part', 'strike', 'ability'])
+  assert.deepEqual(unfit({ ...ogl, sections: [orc] }), ['orc'])
 })
 
 test('only a published step brings a licence', () => {

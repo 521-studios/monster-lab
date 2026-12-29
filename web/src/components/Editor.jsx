@@ -530,7 +530,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         bare={(s) => lacking(printed, creature.steps, s)}
         onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
-      {children?.({ creature, edition: scratch || base ? edition : undefined, fix, quietly, onError: setError })}
+      {children?.({ creature, fix, quietly, onError: setError })}
     </aside>
   )
 
