@@ -299,7 +299,16 @@ func (v *Verifier) verify(ctx context.Context, raw, audience string) (jwt.Token,
 	if audience != "" {
 		opts = append(opts, jwt.WithAudience(audience))
 	}
-	return jwt.ParseString(raw, opts...)
+	tok, err := jwt.ParseString(raw, opts...)
+	if err != nil {
+		return nil, err
+	}
+	// An ID token has an access token's iss, aud and key, and only it has azp. It travels
+	// in the sign-out URL (id_token_hint), so it must not work as a bearer (bdbgo).
+	if _, ok := tok.Get("azp"); ok {
+		return nil, errors.New("an ID token is not a bearer token")
+	}
+	return tok, nil
 }
 
 // hasScope reads the RFC 9068 space-delimited `scope` claim.
