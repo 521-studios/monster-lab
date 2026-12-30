@@ -96,11 +96,11 @@ const against = (templates) => templates?.map((t) => AGAINST[t.name]).find(Boole
 
 export const templateOn = (steps, name) => steps.some((s) => s.on && s.kind === 'template' && s.params.name === name)
 
-// Where a new step goes, or undefined for the end. A template goes under an Elite or Weak that's on, as they change the numbers of
+// Where a new step goes, or undefined for the end. A template goes under an Elite or Weak, on or off, as they change the numbers of
 // what it adds too. Not under one that came with a printed option, as options go first.
 export function placeFor(steps, { kind, params }) {
   if (kind !== 'template' || AGAINST[params.name]) return undefined
-  const i = steps.findIndex((s) => s.on && !s.group && s.kind === 'template' && AGAINST[s.params.name])
+  const i = steps.findIndex((s) => !s.group && s.kind === 'template' && AGAINST[s.params.name])
   return i < 0 ? undefined : i
 }
 

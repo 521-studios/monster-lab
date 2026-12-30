@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, cleared, howMany, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
+import { answered, cleared, howMany, needsChoice, optionName, picked, pickedSwaps, readable, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -96,4 +96,12 @@ test('how many may be picked, in words', () => {
   assert.equal(howMany({ min: 0, max: 3, options }), 'Choose any number, or none')
   assert.equal(howMany({ min: 0, max: 2, options }), 'Choose up to 2, or none')
   assert.equal(howMany({ min: 0, max: 1, options }), 'Choose 1, or none')
+})
+
+test("an ability with no words of its own has those of the rule it names, whatever they're in", () => {
+  const item = (more) => ({ item: { subtype: 'ability', name: 'Mine', ...more } })
+  const rule = { name: 'Rule', effect: 'It leaps.', requirement: 'Water.', links: [{ name: 'x' }] }
+  const [a, b, ...rest] = readable({ effects: [item({ universal_monster_ability: rule }), item({ text: 'Own.', universal_monster_ability: rule }), item(), { operation: 'fill' }] })
+  assert.deepEqual([a.name, a.effect, a.requirement, a.links], ['Mine', 'It leaps.', 'Water.', rule.links])
+  assert.deepEqual([b.text, b.effect, rest.length], ['Own.', undefined, 0])
 })

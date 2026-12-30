@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
-import { Markdown } from '@521studios/pfsrd2-display'
-import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled, uneven } from '../choices.js'
+import { Action, Markdown } from '@521studios/pfsrd2-display'
+import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
 import SpellSwaps from './SpellSwaps.jsx'
 
 const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 'Medicine', 'Nature', 'Occultism', 'Performance', 'Religion', 'Society', 'Survival']
@@ -61,23 +61,60 @@ function Options({ already, bare, name, selection, value, onPick }) {
         const from = already?.(o)
         const brings = (o.templates ?? []).map((t) => t.name).join(' and ')
         return (
-          <label key={i}>
-            <input
-              type={one ? 'radio' : 'checkbox'}
-              name={name}
-              checked={on}
-              disabled={!on && full}
-              onChange={(e) => onPick(i, e)}
-            />
-            <span>
-              {optionName(o)}
-              {o.default ? <span className="mute"> (usual)</span> : null}
-              {brings ? <span className="mute"> (with {brings})</span> : null}
-              {from ? <span className="mute"> (already on from {from})</span> : null}
-            </span>
-          </label>
+          <Option key={i} o={o}>
+            <label>
+              <input
+                type={one ? 'radio' : 'checkbox'}
+                name={name}
+                checked={on}
+                disabled={!on && full}
+                onChange={(e) => onPick(i, e)}
+              />
+              <span>
+                {optionName(o)}
+                {o.default ? <span className="mute"> (usual)</span> : null}
+                {brings ? <span className="mute"> (with {brings})</span> : null}
+                {from ? <span className="mute"> (already on from {from})</span> : null}
+              </span>
+            </label>
+          </Option>
         )
       })}
+    </div>
+  )
+}
+
+// An option, whose words can be read before it's picked. o.note is ours, not the book's.
+function Option({ o, children }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const abilities = readable(o)
+  if (!abilities.length && !o.note) return children
+  return (
+    <div className={open ? 'option open' : 'option'}>
+      {children}
+      <button type="button" className="link" aria-label={`Read ${optionName(o)}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>Read</button>
+      <div id={id} hidden={!open} className="rules">
+        {abilities.map((a, i) => <AbilityText key={i} a={a} named={a.name !== optionName(o)} />)}
+        {o.note ? <p className="mute">Our note: {o.note}</p> : null}
+      </div>
+    </div>
+  )
+}
+
+// In the order and with the punctuation of the stat block, whose own component would also show the DC and damage.
+function AbilityText({ a, named }) {
+  const words = [a.text, a.effect].filter(Boolean).join(' ')
+  const range = a.range?.text && !words.includes(a.range.text)
+  const parts = [['Frequency', words.includes(a.frequency) ? null : a.frequency], ['Trigger', a.trigger], ['Requirements', a.requirement], [null, a.text], ['Effect', a.effect]].filter(([, words]) => words)
+  const results = [['Critical Success', a.critical_success], ['Success', a.success], ['Failure', a.failure], ['Critical Failure', a.critical_failure]].filter(([, words]) => words)
+  const part = ([label, words]) => <>{label ? <><b>{label}</b> </> : null}<Markdown text={words} links={a.links} /></>
+  return (
+    <div>
+      {named ? <b>{a.name} </b> : null}{a.action_type ? <><Action name={a.action_type.name} /> </> : null}{a.traits?.length ? `(${a.traits.map((t) => t.name).join(', ')}) ` : null}
+      {range ? <><b>Range</b> {a.range.text}. </> : null}
+      {parts.map((p, i) => <span key={i}>{i ? (/[.!?]\s*$/.test(parts[i - 1][1]) ? ' ' : '; ') : null}{part(p)}</span>)}
+      {results.map((p) => <div key={p[0]}>{part(p)}</div>)}
     </div>
   )
 }
