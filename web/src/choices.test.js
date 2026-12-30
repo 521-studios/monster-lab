@@ -34,6 +34,13 @@ test('ticking adds, takes away, and stops at the most allowed', () => {
   assert.deepEqual(picked(toggled({}, water, 1), water), [1])
 })
 
+test('where one is allowed or none, another takes its place and the same one again clears it', () => {
+  const one = { id: 'o', selection: { min: 0, max: 1, options: [{}, {}] } }
+  const first = toggled({}, one, 0)
+  assert.deepEqual(picked(toggled(first, one, 1), one), [1])
+  assert.deepEqual(picked(toggled(first, one, 0), one), [])
+})
+
 test('a spell swap is saved, never insisted on, and clears when undone', () => {
   const swap = [{ from: 'slow', replacement_game_id: 'g' }]
   const p = answered({ name: 'Air' }, 's', { spell_swaps: swap })
