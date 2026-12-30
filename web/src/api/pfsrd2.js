@@ -9,6 +9,8 @@ const get = (path) => request('GET', `/api/pfsrd2${path}`)
 const items = new Map()
 
 export const pfsrd2 = {
+  get, // for the stat block, which opens linked rules itself
+
   // A full entry, of a ref or a row: { entry_id, game_id, version }. One not found by its entry id is looked up by its game_id.
   async entry({ version, ...ids }) {
     // Ids can hold a colon, which the API only matches unencoded.

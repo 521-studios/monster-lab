@@ -65,7 +65,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
         {creature.hidden ? <p className="notice">A moderator has hidden this creature, so the community can't see it.</p> : null}
         <div className="sheet">
           <Guard block={creature.json} message="This stat block can't be drawn.">
-            <CreatureStatBlock data={creature.json} />
+            <CreatureStatBlock data={creature.json} get={pfsrd2.get} />
           </Guard>
         </div>
         {license ? (

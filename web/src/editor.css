@@ -79,7 +79,9 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet .Monster__changed--block { background: transparent; }
 .sheet[aria-busy='true'] { opacity: 0.6; }
 
-.sheet :is(.Monster__edit, .Monster__edit-note, .Monster__uma-toggle) { min-height: 0; } /* inline: not our 44px buttons */
+.sheet :is(.Monster__edit, .Monster__edit-note, .Monster__uma-toggle, .Monster__link) { min-height: 0; } /* inline: not our 44px buttons */
+.Monster__collapsible { border-radius: 0; } /* some have a line under them */
+@media not all and (pointer: coarse) { .Monster__rule .Monster__collapsible { min-height: 0; } }
 @media (pointer: coarse) { .sheet .Monster__level .Monster__edit::after { inset: 0 -8px; } } /* one digit is narrow to tap */
 .sheet :is(.Monster__edit, .Monster__edit-note):focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
