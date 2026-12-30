@@ -51,7 +51,7 @@ textarea, input:not([type='checkbox'], [type='radio']) { width: 100%; min-height
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .toggles { display: flex; gap: 8px; }
 .printed { align-items: center; margin-top: 8px; }
-.printed .toggle { min-width: 0; overflow-wrap: anywhere; }
+:is(.printed, .printed-option .row) .toggle { min-width: 0; overflow-wrap: anywhere; }
 .printed-option { margin-top: 12px; padding-left: 5px; /* the stat block clips a focus ring at its edge */ color: var(--fg); font-size: 15px; }
 .printed-option .choice { margin-top: 12px; }
 .notice { background: var(--sheet); border-left: 4px solid var(--org); padding: 8px 12px; margin: 10px 0; }

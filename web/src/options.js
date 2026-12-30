@@ -2,7 +2,6 @@
 // options, { id, name, sidebars?, templates?, changes }, where a choice can have templates too. One is put on by an option step.
 
 import { optionName, picked } from './choices.js'
-import { templateOn } from './history.js'
 
 // What it asks for, as /templates/apply lists it.
 export const choicesOf = (o) =>
@@ -38,10 +37,10 @@ export const asksOf = (o) => (was, now) => {
   return { needs: templatesOf(o, now), adds: templates(pickedIn(o, now).filter((x) => !before.includes(x))) }
 }
 
-// The templates printed with a step's option that aren't on, by name.
-export function lacking(options, steps, step) {
+// The names of the templates printed with a step's option, while it's on.
+export function brought(options, step) {
   const o = step.on && step.kind === 'option' && options.find((x) => x.id === step.params.option)
-  return o ? templatesOf(o, step.params).map((t) => t.name).filter((name) => !templateOn(steps, name)) : []
+  return o ? templatesOf(o, step.params).map((t) => t.name) : []
 }
 
 // Where the entry prints it: a path of sections for each of its sidebars, from the top one down to it. A plain section

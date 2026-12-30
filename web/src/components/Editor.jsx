@@ -14,7 +14,7 @@ import { ACTIONS } from '../strikes.js'
 import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
-import { asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from '../options.js'
+import { asksOf, brought, choicesOf, placesOf, stepOf, templatesOf } from '../options.js'
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, published, refOf } from '../ids.js'
@@ -442,6 +442,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     setPressed(isOn(name) ? { ...pressed, [name]: false } : { [name]: true, [other]: false })
     save(act.template(name, other, () => findTemplate(name)))
   }
+  // The templates that the book has with an option's step, and whether each is on.
+  const bringsOf = (s) => brought(printed, s).map((name) => ({ name, on: isOn(name) }))
+  const bring = (s, { name, on }) => {
+    const other = AGAINST[name]
+    setPressed({ ...pressed, [name]: !on, ...(on ? {} : { [other]: false }) })
+    save(on ? act.template(name, other, () => findTemplate(name)) : act.withTemplates(s, [{ name }], () => findTemplates([name])))
+  }
   const count = changesOf(creature.steps).length - (road ? 1 : 0)
 
   const used = () => { lastUsed = root.current }
@@ -533,8 +540,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         onMove={(s, by) => history.run(act.move(s, by))}
         onRemove={(s) => history.run(act.remove(s))}
         printed={printed}
-        bare={(s) => lacking(printed, creature.steps, s)}
-        onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
+        bringsOf={bringsOf}
+        onBring={bring}
       />
       {children?.({ creature, quietly, onError: fail })}
     </aside>
@@ -610,7 +617,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 editing={opened?.line ? null : editing}
                 sectionEnd={(section) => {
                   const here = finished ? printed.filter((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section)) : []
-                  return here.map((o) => <PrintedOption key={o.id} option={o} printed={printed} on={optionOn(o)} steps={creature.steps} onPress={() => pressOption(o)} onEdit={editStep} />)
+                  return here.map((o) => <PrintedOption key={o.id} option={o} printed={printed} on={optionOn(o)} steps={creature.steps} bringsOf={bringsOf} onPress={() => pressOption(o)} onBring={bring} onEdit={editStep} />)
                 }}
               />
             </Guard>
