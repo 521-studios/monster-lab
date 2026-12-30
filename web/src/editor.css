@@ -124,7 +124,7 @@ fieldset.picks { padding: 0; border: 0; }
 .alignments [aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
 /* One control with two halves. */
 .editions { display: flex; margin: 8px 0; }
-.editions button { flex: 1; padding-inline: 4px; border-color: var(--muted); border-radius: 4px 0 0 4px; }
+.editions button { flex: auto; padding-inline: 4px; border-color: var(--muted); border-radius: 4px 0 0 4px; }
 .editions button + button { border-left: 0; border-radius: 0 4px 4px 0; }
 :is(.toggle, .picks button, .editions button)[aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
 @media (pointer: coarse) { .runes-about button.link { min-height: 44px; } }
@@ -164,6 +164,7 @@ fieldset.picks { padding: 0; border: 0; }
 .choice legend { padding: 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
 .options p { grid-column: 1 / -1; margin: 6px 0 0; }
+.options p:empty { margin: 0; }
 .choice > input { margin-top: 8px; }
 .choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }

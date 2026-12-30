@@ -40,10 +40,12 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
 
 function Options({ already, bare, name, selection, value, onPick }) {
   const one = onlyOne(selection)
-  const full = value.length >= selection.max
+  const { max } = selection
+  const full = max > 1 && value.length >= max && max < selection.options.length // then the rest are off, with why
   return (
     <div className="options">
       {bare ? null : <p className="mute">{howMany(selection)}</p>}
+      {max > 1 ? <p className="mute" role="status">{full ? `${value.length} of ${max} picked: untick one to pick another.` : ''}</p> : null}
       {selection.options.map((o, i) => {
         const on = value.includes(i)
         const from = already?.(o)
@@ -54,7 +56,7 @@ function Options({ already, bare, name, selection, value, onPick }) {
               type={one ? 'radio' : 'checkbox'}
               name={name}
               checked={on}
-              disabled={!one && !on && full}
+              disabled={!on && full}
               onChange={() => onPick(i)}
             />
             <span>

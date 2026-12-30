@@ -56,6 +56,11 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [selected, setSelected] = useState(null) // a step's id
   const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row
   const [adding, setAdding] = useState(inRow?.start ?? null) // 'template', 'skill' or 'borrow'
+  const adders = useRef(null)
+  const shut = () => { // the picker holds the focus and goes, so the button that opened it takes it
+    adders.current.querySelector('[aria-expanded=true]').focus()
+    setAdding(null)
+  }
   const [opened, setEditing] = useState(null) // what is being changed: { target: as a step names it }, { skill: its name or lab_id } (a skill's place can change), or { line: true } for the level above the changes
   const [chosen, setChosen] = useState('move') // for a level change that isn't saved yet
   const [saving, setSaving] = useState(0) // changes to numbers on their way
@@ -472,7 +477,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           <button type="button" disabled={!settled} onClick={() => sent.current.size || (sent.current.set(LEVEL, reads), save(act.level(reads - level, () => ({ mode: 'keep' }), true)))}>Set level to {minus(reads)}, numbers stay</button>
         </p>
       ) : null}
-      <div className="row">
+      <div className="row" ref={adders}>
         <button type="button" className="primary" aria-expanded={adding === 'template'} disabled={!shown?.creature} onClick={() => setAdding(adding === 'template' ? null : 'template')}>Add a template</button>
         <span className="toggles">
           {Object.entries(AGAINST).map(([name, other]) => (
@@ -493,7 +498,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       {adding === 'skill' && shown?.creature ? (
         <SkillPicker
           creature={shown.creature}
-          onClose={() => setAdding(null)}
+          onClose={shut}
           onPick={(params) => {
             setAdding(null)
             setSelected(null)
@@ -510,9 +515,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           quiet={Boolean(starting.current) && window.matchMedia('(pointer: coarse)').matches}
           key={edition} // it starts on this one
           edition={edition}
-          onClose={() => setAdding(null)}
+          onClose={shut}
           onPick={(t) => {
-            setAdding(null)
+            shut()
             setSelected(null)
             history.run(act.add(templateStep(t)))
           }}

@@ -33,3 +33,17 @@ test('an option with some of its choices made needs another; one with none, or w
   const done = { ...asks, patches: { selections: [] } }
   assert.equal(row({ heads: ['a', 'b'] }, [{ id: 't', group: 'g', kind: 'template', on: true, params: { name: 'Elite' } }], [done, asks]), 'needs a choice')
 })
+
+test('a list that allows one or none says so, unless there is only one thing to tick', () => {
+  const html = (options) => renderToStaticMarkup(<Choices step={{ params: {} }} row={{ choices: [{ id: 'x', selection: { min: 0, max: 1, options } }] }} />)
+  assert.match(html([{ name: 'Alpha' }, { name: 'Beta' }]), /Choose 1, or none/)
+  assert.match(html([{ name: 'Alpha' }]), /Optional/)
+})
+
+test('a full list of several says how to change it; a list of one never turns the others off', () => {
+  const html = (max, picks) => renderToStaticMarkup(<Choices step={{ params: { selections: [{ id: 'x', option_indices: picks }] } }} row={{ choices: [{ id: 'x', selection: { min: 0, max, options: [{ name: 'Alpha' }, { name: 'Beta' }, { name: 'Gamma' }] } }] }} />)
+  assert.match(html(2, [0, 1]), /2 of 2 picked/)
+  assert.equal(html(2, [0, 1]).match(/disabled/g).length, 1)
+  assert.doesNotMatch(html(2, [0]), /picked|disabled/)
+  assert.doesNotMatch(html(1, [0]), /picked|disabled/)
+})

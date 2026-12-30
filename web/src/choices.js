@@ -47,18 +47,19 @@ export const needsChoice = (params, list) =>
     return kind === 'options' && picked(params, c).length < (c.selection.min || 0)
   })
 
-export function howMany({ min = 0, max }) {
+export function howMany({ min = 0, max, options }) {
   if (min === max) return `Choose ${min}`
-  return min ? `Choose ${min} to ${max}` : max > 1 ? `Choose up to ${max}, or none` : 'Optional'
+  return min ? `Choose ${min} to ${max}` : max > 1 ? `Choose up to ${max}, or none` : options?.length === 1 ? 'Optional' : 'Choose 1, or none'
 }
 
 export const onlyOne = ({ min, max }) => min === 1 && max === 1
 
-// params with option i picked, or unpicked if it was. Past the most allowed: no change.
+// params with option i picked, or unpicked if it was. Where one is the most allowed it takes the other's place; past more than one: no change.
 export function toggled(params, choice, i) {
   const now = picked(params, choice)
   if (onlyOne(choice.selection)) return withPicked(params, choice, [i])
   if (now.includes(i)) return withPicked(params, choice, now.filter((x) => x !== i))
+  if (choice.selection.max === 1) return withPicked(params, choice, [i])
   if (now.length >= choice.selection.max) return params
   return withPicked(params, choice, [...now, i].sort((a, b) => a - b))
 }
