@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SpellCard } from '@521studios/pfsrd2-display'
+import { ConditionCard, SpellCard } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { nth } from '../choices.js'
@@ -18,13 +18,15 @@ const Often = ({ choices, value, onChange, ...more }) => (
   </Field>
 )
 
-// The rules of the published spell that a printed one links to, once asked for.
-export function Rules({ spell }) {
-  const link = spell.links?.find((l) => l['game-obj'] === 'Spells' && l.aonid)
+const cards = { Conditions: ConditionCard, Spells: SpellCard }
+
+// The rules of the published spell or condition that link is to, once asked for. Nothing for any other link.
+export function Rules({ link }) {
+  const Card = link?.aonid && cards[link['game-obj']]
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState(null) // { entry } or { error }
   useEffect(() => {
-    if (!open || found || !link) return
+    if (!open || found || !Card) return
     let alive = true
     pfsrd2.linked(link).then(
       (row) => alive && setFound(row ? { entry: row.item } : { error: "It isn't in the published rules." }),
@@ -33,12 +35,12 @@ export function Rules({ spell }) {
     return () => {
       alive = false
     }
-  }, [open, found, link])
-  if (!link) return null
+  }, [open, found, link, Card])
+  if (!Card) return null
   return (
     <>
       <p><button type="button" className="link rules-link" aria-expanded={open} onClick={() => { setOpen(!open); if (found?.error) setFound(null) }}>{open ? 'Hide its rules' : 'See its rules'}</button></p>
-      {!open ? null : !found ? <p className="mute">Loading…</p> : found.error ? <p className="error" role="alert">{found.error}</p> : <div className="spell-rules" data-pf-theme="light"><SpellCard data={found.entry} /></div>}
+      {!open ? null : !found ? <p className="mute">Loading…</p> : found.error ? <p className="error" role="alert">{found.error}</p> : <div className="spell-rules" data-pf-theme="light"><Card data={found.entry} /></div>}
     </>
   )
 }

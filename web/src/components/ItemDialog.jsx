@@ -71,7 +71,7 @@ export default function ItemDialog({ found, step, steps, creature, edition, sett
       {onChecked ? <Checked check={check} onChecked={onChecked} /> : null}
       {children}
       <RemoveItem {...{ found, creature, onRemove }} />
-      {what === 'spell' ? <Rules spell={item} /> : null}
+      <Rules link={what === 'spell' ? item.links?.find((l) => l['game-obj'] === 'Spells') : item.link} />
     </Popup>
   )
 }
