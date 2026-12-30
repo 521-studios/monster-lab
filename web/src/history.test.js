@@ -741,3 +741,30 @@ test("a template goes just under an Elite or Weak, and undoes and redoes there",
   assert.equal(placeFor([t('Elite', { on: true, group: 'g' })], t('Air')), undefined) // it came with a printed option
   assert.equal(placeFor([t('Elite', { on: true, group: 'g' }), t('Air', { on: true }), t('Weak', { on: true })], t('Fire')), 2)
 })
+
+test('after a lost reply the creature is read again later, until that works or the editor closes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let reads = 0
+  let answer
+  const h = createHistory({ onCreature: () => {}, onError: () => {}, recheck: async () => { reads++; if (answer) throw answer } })
+  const save = (e) => h.run({ do: async () => { throw e }, undo: async () => {} })
+  const lost = new Error('offline')
+  const after = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 9; i++) await null; return reads }
+  const close = h.open()
+  await save(Object.assign(new Error('no'), { status: 400 }))
+  assert.equal(await after(60000), 0) // the server said no: nothing can land
+  await save(lost)
+  assert.equal(await after(14000), 0)
+  answer = lost
+  assert.equal(await after(1000), 1)
+  answer = undefined
+  assert.equal(await after(15000), 2) // that read failed too
+  assert.equal(await after(60000), 2)
+  await save(lost)
+  answer = Object.assign(new Error('gone'), { status: 404 })
+  assert.equal(await after(15000), 3)
+  assert.equal(await after(60000), 3)
+  await save(lost)
+  close()
+  assert.equal(await after(60000), 3)
+})
