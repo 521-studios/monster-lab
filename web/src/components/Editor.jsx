@@ -29,6 +29,7 @@ import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
+import { headers } from './Popup.jsx'
 import PrintedOption from './PrintedOption.jsx'
 import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
@@ -64,6 +65,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [error, setError] = useState(null)
   const [baseError, setBaseError] = useState(null)
   const [fails, setFails] = useState(0) // failed saves: each resets the name field to what is saved
+  const errorLine = useRef(null)
+  const unseen = useRef(false)
+  const fail = (words) => {
+    unseen.current = true
+    setError(words)
+    setFails((n) => n + 1)
+  }
   const [tries, setTries] = useState(0) // of loading the stat block
   const [, redraw] = useState(0)
   const drafts = useRef(new Map()) // abilities being written
@@ -103,10 +111,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             },
             () => "Couldn't reload it either, so what you see may be out of date.",
           )
-          setError(showSharing && e.body?.error === 'mixed' ? (
+          fail(showSharing && e.body?.error === 'mixed' ? (
             <span className="unshare">Not saved: this creature is shared, and a shared creature can't mix the ORC License and the Open Game License. <button type="button" className="link" onClick={showSharing}>Stop sharing</button> it first. {now.replace('This is what is saved.', "The stat block below shows what's saved.")}</span>
           ) : `${what} ${now}`)
-          setFails((n) => n + 1)
         },
         onChange: () => redraw((n) => n + 1),
         onPending: (n) => setSaving((k) => k + n),
@@ -127,8 +134,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
 
   useEffect(() => {
     if (!refusal) return
-    setError(`That wasn't saved: ${refusal}. This is what is saved.`)
-    setFails((n) => n + 1)
+    fail(`That wasn't saved: ${refusal}. This is what is saved.`)
   }, [api, refusal])
 
   useEffect(() => {
@@ -212,6 +218,15 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
     ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
+
+  // Again once it's settled: the focus has just moved, and the page with it.
+  useEffect(() => {
+    if (!unseen.current || !errorLine.current) return
+    unseen.current = !still
+    const { top, bottom } = errorLine.current.getBoundingClientRect()
+    const under = headers(errorLine.current) + 8
+    if (top < under || bottom > window.innerHeight) window.scrollBy(0, top - under)
+  }, [fails, still])
 
   useEffect(() => {
     const o = choosing.current
@@ -533,14 +548,14 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         bare={(s) => lacking(printed, creature.steps, s)}
         onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
-      {children?.({ creature, fix, quietly, onError: setError })}
+      {children?.({ creature, fix, quietly, onError: fail })}
     </aside>
   )
 
   const sheet = (
     <div className="sheet-side">
       {inRow ? null : nameField}
-      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error ? <p className="error" role="alert" ref={errorLine}>{error}</p> : null}
       {scratch && shown && !block ? (
         <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
       ) : block ? (
