@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Markdown } from '@521studios/pfsrd2-display'
-import { answered, choiceKind, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled } from '../choices.js'
+import { answered, choiceKind, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled, uneven } from '../choices.js'
 import SpellSwaps from './SpellSwaps.jsx'
 
 const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 'Medicine', 'Nature', 'Occultism', 'Performance', 'Religion', 'Society', 'Survival']
@@ -22,6 +22,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
         </div>
       )
     // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
+    const odds = uneven(step.params, list, c)
     const bare = !said || /^(- )?choose one of:/i.test(said)
     return (
       <fieldset className="choice" key={c.id}>
@@ -33,6 +34,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
         ) : (
           <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
         )}
+        {c.selection.same_count ? <p className="uneven" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
       </fieldset>
     )
   })

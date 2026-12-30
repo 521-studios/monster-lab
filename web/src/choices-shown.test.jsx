@@ -5,6 +5,18 @@ import Changes from './components/Changes.jsx'
 import Choices from './components/Choices.jsx'
 import PrintedOption from './components/PrintedOption.jsx'
 
+test("picks that should match in number and don't are said beside them and in the row, unless a choice is still needed", () => {
+  const c = (id, min) => ({ id, selection: { min, max: 2, same_count: 'heads', options: [{ name: 'Alpha' }, { name: 'Beta' }] } })
+  const row = (picks, min = 0) => {
+    const steps = [{ id: 's', kind: 'template', on: true, params: { name: 'Heads', selections: [{ id: 'new', option_indices: picks }] } }]
+    const rows = [{ before: {}, after: {}, patches: { selections: [c('new', 0), c('old', min)] } }]
+    return renderToStaticMarkup(<Changes {...{ steps, rows, printed: [], bringsOf: () => [], lastRow: () => rows[0], selected: 's' }} />)
+  }
+  assert.match(row([0, 1]), /effect uneven">picks don&#x27;t match.*None picked here, 2 in the other list/)
+  assert.match(row([0, 1], 1), /effect todo">needs a choice/)
+  assert.doesNotMatch(row([]), /match|picked here/)
+})
+
 test("an option's template can be taken off and put back, in its row and beside what the book says", () => {
   const o = { id: 'o', name: 'Jacks', changes: [] }
   const step = { id: 's', kind: 'option', on: true, params: { option: 'o', name: 'Jacks' } }

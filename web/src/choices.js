@@ -47,6 +47,17 @@ export const needsChoice = (params, list) =>
     return kind === 'options' && picked(params, c).length < (c.selection.min || 0)
   })
 
+// Choices that share a same_count should have as many picks as each other. For the last one listed of those: { here, other },
+// how many it and one that differs have, or null. A choice that isn't listed doesn't count.
+export function uneven(params, list, c) {
+  const slug = c.selection.same_count
+  const all = slug ? list.filter((x) => x.selection.same_count === slug) : []
+  if (all.at(-1) !== c) return null
+  const here = picked(params, c).length
+  const other = all.map((x) => picked(params, x).length).find((n) => n !== here)
+  return other === undefined ? null : { here, other }
+}
+
 export function howMany({ min = 0, max, options }) {
   if (min === max) return `Choose ${min}`
   return min ? `Choose ${min} to ${max}` : max > 1 ? `Choose up to ${max}, or none` : options?.length === 1 ? 'Optional' : 'Choose 1, or none'

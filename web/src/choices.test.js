@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled } from './choices.js'
+import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -69,4 +69,15 @@ test('a cantrip slot takes cantrips of any rank, and a ranked slot none', () => 
   const found = [{ name: 'Gust', level: 1, attrs: { traits: ['Air'] } }, { name: 'Gale Blast', level: 1, attrs: { traits: ['Air', 'Cantrip'] } }]
   assert.deepEqual(spellsFor(0, found).map((s) => s.name), ['Gale Blast'])
   assert.deepEqual(spellsFor(1, found).map((s) => s.name), ['Gust'])
+})
+
+test('two choices with the same same_count are uneven when their pick counts differ, said once, on the last of them', () => {
+  const options = [{ name: 'Alpha' }, { name: 'Beta' }]
+  const c = (id, same_count) => ({ id, selection: { min: 0, max: 2, options, same_count } })
+  const list = [c('new', 'heads'), c('plain'), c('old', 'heads')]
+  const odd = (fresh, old, of = list) => of.map((x) => uneven({ selections: [{ id: 'new', option_indices: fresh }, { id: 'old', option_indices: old }] }, of, x))
+  assert.deepEqual(odd([0, 1], [0]), [null, null, { here: 1, other: 2 }])
+  assert.deepEqual(odd([0], []), [null, null, { here: 0, other: 1 }])
+  assert.deepEqual([odd([0], [1]), odd([], [])], [[null, null, null], [null, null, null]])
+  assert.deepEqual(odd([0], [], list.slice(0, 2)), [null, null]) // the other isn't listed
 })

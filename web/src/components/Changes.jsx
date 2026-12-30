@@ -2,7 +2,7 @@ import { creatureLevel } from '@521studios/pfsrd2-display'
 import { toCheck } from '../borrow.js'
 import { STAYS, changesOf } from '../history.js'
 import { errorMessage } from '../api/errors.js'
-import { needsChoice } from '../choices.js'
+import { needsChoice, uneven } from '../choices.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { alreadyIn, picksIn } from '../options.js'
@@ -12,6 +12,7 @@ import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
 const NEEDS = 'needs a choice'
+const UNEVEN = "picks don't match"
 const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
@@ -40,13 +41,15 @@ function effect(step, row, steps) {
     const sign = isSigned(row.after, targetOf(step))
     return plain(was) && plain(now) && was !== now ? `${shown(was, sign)} → ${shown(now, sign)}` : ''
   }
-  if (needsChoice(step.params, row.patches?.selections || [])) return NEEDS
+  const asks = row.patches?.selections || []
+  if (needsChoice(step.params, asks)) return NEEDS
+  if (asks.some((c) => uneven(step.params, asks, c))) return UNEVEN
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : step.kind === 'option' ? '' : 'same level'
 }
 
 // The same for a change of several steps: whatever most needs a look.
-const effectOf = (all) => [NEEDS, 'not applied', 'waiting', CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
+const effectOf = (all) => [NEEDS, 'not applied', 'waiting', UNEVEN, CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
 
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
@@ -120,7 +123,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}
                   </span>
-                  <span className={`effect ${all === NEEDS ? 'todo' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : all === UNEVEN ? 'uneven' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
                 </button>
                 {open ? (
                   <div className="step-more">
