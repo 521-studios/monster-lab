@@ -118,9 +118,17 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         },
         onChange: () => redraw((n) => n + 1),
         onPending: (n) => setSaving((k) => k + n),
+        recheck: async () => {
+          const c = await api.get(id)
+          if (c.updated === latest.current.updated) return
+          show(c)
+          changed.current(c)
+          fail('Something was saved after the connection dropped. This is what is saved now.')
+        },
       }),
     [api, id],
   )
+  useEffect(() => history.open(), [history])
 
   useEffect(() => {
     let alive = true

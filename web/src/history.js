@@ -9,11 +9,20 @@ import { ulid } from './store.js'
 // A do with nothing to change returns nothing, and leaves no trace.
 // Calls run one at a time, in the order they were asked for. onPending gets 1 as each is
 // asked for and -1 when it's over. doing() is what the running do says it's doing (its says), if it does.
-export function createHistory({ onCreature, onError, onChange = () => {}, onPending = () => {} }) {
+// A save whose reply was lost may still be running on the server, and land after its undo. So recheck()
+// is called once it must be over (the server gives it 12 s), and again if that fails, between open() and what it returns.
+export function createHistory({ onCreature, onError, onChange = () => {}, onPending = () => {}, recheck }) {
   const past = []
   const future = []
   let queue = Promise.resolve()
   let doing
+  let isOpen, timer
+
+  const later = (e) => {
+    if (!isOpen || e.status < 500) return
+    clearTimeout(timer)
+    timer = setTimeout(() => { queue = queue.then(recheck).catch(later) }, 15000)
+  }
 
   const enqueue = (pick, settle) => {
     onPending(1)
@@ -33,6 +42,7 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
         // drop it, or it blocks everything under it.
         if (e.status === 404 || e.status === 400 || e.body?.error === 'step_exists') todo.drop?.()
         await onError(e)
+        later(e)
       }
       doing = undefined
       onChange()
@@ -60,6 +70,13 @@ export function createHistory({ onCreature, onError, onChange = () => {}, onPend
         () => future.length && { action: future.at(-1), call: future.at(-1).do, says: future.at(-1).says, drop: () => future.pop() },
         (a) => past.push(future.pop() && a),
       ),
+    open: () => {
+      isOpen = true
+      return () => {
+        isOpen = false
+        clearTimeout(timer)
+      }
+    },
     doing: () => doing,
     canUndo: () => past.length > 0,
     canRedo: () => future.length > 0,
