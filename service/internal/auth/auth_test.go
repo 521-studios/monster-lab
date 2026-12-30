@@ -154,6 +154,7 @@ func TestVerify_RejectsBadCases(t *testing.T) {
 		"wrong audience":  tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Audience([]string{"some-other-app"}) }),
 		"wrong issuer":    tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Issuer("https://evil.example.com") }),
 		"expired":         tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Expiration(time.Now().Add(-1 * time.Hour)) }),
+		"ID token":        tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Claim("azp", tp.audience) }),
 	}
 	for name, raw := range cases {
 		if _, err := v.Verify(context.Background(), raw); err == nil {
@@ -232,6 +233,7 @@ func TestMiddleware_RejectsInvalidToken(t *testing.T) {
 		"garbage":        "not-a-jwt",
 		"expired":        tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Expiration(time.Now().Add(-time.Hour)) }),
 		"wrong audience": tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Audience([]string{"evil"}) }),
+		"ID token":       tp.mint(t, func(b *jwt.Builder) *jwt.Builder { return b.Claim("azp", tp.audience) }),
 	}
 	for name, token := range tokens {
 		reached = false
@@ -359,16 +361,19 @@ func TestReadMiddleware_ServiceTokens(t *testing.T) {
 		code    int
 		want    string // the user it reads for, or part of the error
 	}{
-		"for a user":                     {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann", 200, "ann"},
-		"5 minutes by a fast clock":      {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 5*time.Minute+20*time.Second)}, "?on_behalf_of=ann", 200, "ann"},
-		"for nobody":                     {v.ReadMiddleware(who), map[string]string{svc: good}, "", 400, "invalid_request"},
-		"for a blank":                    {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=+", 400, "invalid_request"},
-		"for two users":                  {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann&on_behalf_of=bob", 400, "invalid_request"},
-		"without the scope":              {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml.read ml:write", 5*time.Minute)}, "?on_behalf_of=ann", 403, `"scope":"ml:read"`},
-		"another service's":              {v.ReadMiddleware(who), map[string]string{svc: mint("dice-svc", "ml:read", 5*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
-		"living too long":                {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 6*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
-		"expired":                        {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", -time.Hour)}, "?on_behalf_of=ann", 401, "invalid_token"},
-		"a user's token as a service's":  {v.ReadMiddleware(who), map[string]string{svc: spa}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"for a user":                    {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann", 200, "ann"},
+		"5 minutes by a fast clock":     {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 5*time.Minute+20*time.Second)}, "?on_behalf_of=ann", 200, "ann"},
+		"for nobody":                    {v.ReadMiddleware(who), map[string]string{svc: good}, "", 400, "invalid_request"},
+		"for a blank":                   {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=+", 400, "invalid_request"},
+		"for two users":                 {v.ReadMiddleware(who), map[string]string{svc: good}, "?on_behalf_of=ann&on_behalf_of=bob", 400, "invalid_request"},
+		"without the scope":             {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml.read ml:write", 5*time.Minute)}, "?on_behalf_of=ann", 403, `"scope":"ml:read"`},
+		"another service's":             {v.ReadMiddleware(who), map[string]string{svc: mint("dice-svc", "ml:read", 5*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"living too long":               {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", 6*time.Minute)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"expired":                       {v.ReadMiddleware(who), map[string]string{svc: mint("lab-svc", "ml:read", -time.Hour)}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"a user's token as a service's": {v.ReadMiddleware(who), map[string]string{svc: spa}, "?on_behalf_of=ann", 401, "invalid_token"},
+		"another app's ID token": {v.ReadMiddleware(who), map[string]string{user: tp.mint(t, func(b *jwt.Builder) *jwt.Builder {
+			return b.Audience([]string{"reader-web"}).Claim("azp", "reader-web")
+		})}, "", 401, "invalid_token"},
 		"a service's token as a user's":  {v.ReadMiddleware(who), map[string]string{user: good}, "?on_behalf_of=ann", 401, "invalid_token"},
 		"both tokens":                    {v.ReadMiddleware(who), map[string]string{svc: good, user: spa}, "?on_behalf_of=ann", 401, "invalid_token"},
 		"both tokens, as a bearer":       {v.ReadMiddleware(who), map[string]string{svc: good, "Authorization": "Bearer " + spa}, "?on_behalf_of=ann", 401, "invalid_token"},
