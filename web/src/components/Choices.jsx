@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Markdown } from '@521studios/pfsrd2-display'
-import { answered, choiceKind, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled, uneven } from '../choices.js'
+import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, toggled, uneven } from '../choices.js'
 import SpellSwaps from './SpellSwaps.jsx'
 
 const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 'Medicine', 'Nature', 'Occultism', 'Performance', 'Religion', 'Society', 'Survival']
@@ -10,6 +10,11 @@ const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 
 export default function Choices({ step, row, edition, already, onAnswer }) {
   const at = useId() // a printed option's choices are shown twice, and radio buttons of one name are one set
   const list = row?.choices || row?.patches?.selections || []
+  // It isn't listed once it's cleared, so the focus goes to the change it's in.
+  const clear = (e, c) => {
+    e.currentTarget.closest('li:has(> .step)')?.querySelector('.step').focus()
+    onAnswer((params) => cleared(params, c))
+  }
   return list.map((c) => {
     const kind = choiceKind(c)
     const said = c.selection.description || '' // a printed option's choice has none
@@ -21,20 +26,23 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
           <p className="mute">You can't do this one here yet.</p>
         </div>
       )
-    // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
+    const ticks = kind === 'options' && !onlyOne(c.selection) // so it can be unticked
     const odds = uneven(step.params, list, c)
+    // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
     const bare = !said || /^(- )?choose one of:/i.test(said)
     return (
       <fieldset className="choice" key={c.id}>
         <legend>{bare ? howMany(c.selection) : text}</legend>
+        {c.conditional ? <p className="breaks" role="status">{c.unmet ? "The creature no longer meets the book's condition for this. The pick still counts." : ''}</p> : null}
+        {c.unmet && !ticks ? <button type="button" onClick={(e) => clear(e, c)}>Clear it</button> : null}
         {kind === 'skill' ? (
           <Skill key={pickedSkill(step.params, c)} value={pickedSkill(step.params, c)} onSave={(skill) => onAnswer((params) => answered(params, c.id, { skill }))} />
         ) : kind === 'spells' ? (
           <SpellSwaps creature={row.before} trait={c.selection.constraint} edition={edition} value={pickedSwaps(step.params, c)} onSave={(change) => onAnswer((params) => answered(params, c.id, { spell_swaps: change(pickedSwaps(params, c)) }))} />
         ) : (
-          <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i) => onAnswer((params) => toggled(params, c, i))} />
+          <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i, e) => (c.unmet && ticks && picked(step.params, c).join() === String(i) ? clear(e, c) : onAnswer((params) => toggled(params, c, i)))} />
         )}
-        {c.selection.same_count ? <p className="uneven" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
+        {c.selection.same_count ? <p className="breaks" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
       </fieldset>
     )
   })
@@ -59,7 +67,7 @@ function Options({ already, bare, name, selection, value, onPick }) {
               name={name}
               checked={on}
               disabled={!on && full}
-              onChange={() => onPick(i)}
+              onChange={(e) => onPick(i, e)}
             />
             <span>
               {optionName(o)}

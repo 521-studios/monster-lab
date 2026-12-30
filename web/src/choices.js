@@ -1,5 +1,5 @@
 // The choices a template asks for. /templates/apply lists them in patches.selections:
-// { id, selection: { description, min, max, options, action } }. An answer is
+// { id, selection: { description, min, max, options, action }, unmet? }. An answer is
 // { id, option_indices }, { id, skill } or { id, spell_swaps }, kept in the step's params.selections. An option the
 // creature prints is applied as a template too, but its step keeps ids: params.picks, { selection.id: [an option's id] }.
 
@@ -39,9 +39,10 @@ export function answered(params, id, value) {
   return next.length ? { ...rest, selections: next } : rest
 }
 
-// Whether a choice the template insists on is still open.
+// Whether a choice the template insists on is still open. It doesn't insist on one whose condition isn't met (unmet: listed as it has a pick).
 export const needsChoice = (params, list) =>
   list.some((c) => {
+    if (c.unmet) return false
     const kind = choiceKind(c)
     if (kind === 'skill') return !pickedSkill(params, c)
     return kind === 'options' && picked(params, c).length < (c.selection.min || 0)
@@ -79,6 +80,9 @@ function withPicked(params, { id, selection }, option_indices) {
   if (!params.option) return answered(params, id, { option_indices })
   return { ...params, picks: { ...params.picks, [selection.id]: option_indices.map((i) => selection.options[i].id) } }
 }
+
+// params with a choice of any kind unanswered.
+export const cleared = (params, c) => (params.option ? withPicked(params, c, []) : answered(params, c.id, {}))
 
 // The spells a creature can swap, by rank: [{ rank, spells: [{ name, mixed }] }], cantrips
 // first, as rank 0. A swap changes a spell everywhere it's listed, so the rules API
