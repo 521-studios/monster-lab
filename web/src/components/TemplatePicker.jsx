@@ -8,7 +8,7 @@ const COMMON = ['Elite', 'Weak'] // listed first
 
 // edition is the creature's, which it looks in first. quiet: it opened by itself on a touch screen, where the
 // focus goes to the whole of it, as a keyboard would cover the list.
-export default function TemplatePicker({ edition, quiet, toSharing, onPick, onClose }) {
+export default function TemplatePicker({ edition, quiet, onPick, onClose }) {
   const [from, setFrom] = useState(edition)
   const [all, setAll] = useState(null)
   const [q, setQ] = useState('')
@@ -28,11 +28,11 @@ export default function TemplatePicker({ edition, quiet, toSharing, onPick, onCl
     }
   }, [from])
   // The API adds the other edition's templates that this one has no version of.
-  const hits = from !== edition && toSharing ? null : all?.filter((t) => t.edition === from && t.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const hits = all?.filter((t) => t.edition === from && t.name.toLowerCase().includes(q.trim().toLowerCase()))
   return (
     <div className="picker" ref={root} role="group" aria-label="Templates" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <input type="search" autoFocus={!quiet} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a template" aria-label="Find a template" />
-      <Editions own={edition} value={from} onChange={setFrom} toSharing={toSharing} />
+      <Editions value={from} onChange={setFrom} />
       {error ? <p className="error" role="alert">{error}</p> : null}
       {!all && !error ? <p className="mute">Loading…</p> : null}
       {hits && !hits.length ? <p>No template matches “{q}”.</p> : null}

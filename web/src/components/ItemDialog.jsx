@@ -39,13 +39,13 @@ export const Checked = ({ check, onChecked }) => <div><p>Check against its level
 // another weapon in a Strike's place, or armor in armor's. onTakeOff takes armor off.
 // onGo(path) goes to a weapon's Strike, or to its line in the gear. onRunes is Runes's onSave. path is where found is now. onSlots(steps)
 // saves several at once. onParts(steps) saves a change to one part of a Strike. canSwap: a Strike's weapon can be another.
-export default function ItemDialog({ found, step, steps, creature, edition, toSharing, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose, children }) {
+export default function ItemDialog({ found, step, steps, creature, edition, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose, children }) {
   const { item, name, what, entry } = found
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
   const title = name[0].toUpperCase() + name.slice(1)
   if (what === 'item' && weaponLink(entry)) return <Runes {...{ entry, creature, settled, onGo, onSave: onRunes, onRemove, onClose }} />
-  if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
+  if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
   if (found.on) {
     const Part = what === 'damage' ? EffectForm : TraitForm
     return (
@@ -61,7 +61,7 @@ export default function ItemDialog({ found, step, steps, creature, edition, toSh
   return (
     <Popup name={what === 'Strike' ? `${title} Strike` : title} onClose={onClose}>
       {loses.length ? <p>Swapping the weapon loses {new Intl.ListFormat('en-GB').format(loses)}.</p> : null}
-      {q !== null ? <div className="picker"><WeaponSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} replaces={entry} q={q} onType={setQ} onAdd={onSwap} /></div> : null}
+      {q !== null ? <div className="picker"><WeaponSearch creature={creature} edition={edition} settled={settled} replaces={entry} q={q} onType={setQ} onAdd={onSwap} /></div> : null}
       {step && q === null ? <Form creature={creature} section={step.params.section} step={step} drafts={drafts} button="Save" onSave={({ params }, undo) => onEdit(step, params, undo)} /> : null}
       {what === 'sense' || what === 'telepathy' ? <SenseForm found={found} settled={settled} onSave={onSwap} /> : null}
       {what === 'spell' ? <SpellForm key={path + JSON.stringify(item)} creature={creature} path={path} target={found.target} settled={settled} onSave={onSwap} /> : null}

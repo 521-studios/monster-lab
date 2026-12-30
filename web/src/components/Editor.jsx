@@ -102,7 +102,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             },
             () => "Couldn't reload it either, so what you see may be out of date.",
           )
-          setError(`${what} ${now}`)
+          setError(showSharing && e.body?.error === 'mixed' ? <span className="unshare">{what} <button type="button" className="link" onClick={showSharing}>Go to Sharing</button>. {now}</span> : `${what} ${now}`)
           setFails((n) => n + 1)
         },
         onChange: () => redraw((n) => n + 1),
@@ -297,8 +297,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const toSharing = creature.share?.on && showSharing
     ? () => {
         closed()
+        flushSync(() => setAdding(null)) // first, as nothing behind an open box can take the focus
         showSharing()
-        setAdding(null)
       }
     : null
   // An action that calls undo if it can't be saved. A redo that fails doesn't.
@@ -315,7 +315,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     save({ ...orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo), says })
   }
   const borrow = {
-    creature: shown?.creature, edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
+    creature: shown?.creature, licence: (creature.json ?? shown?.creature)?.license, edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
     onBorrow: (steps) => {
       const was = borrowing.current
       borrowing.current = null
@@ -503,7 +503,6 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           quiet={Boolean(starting.current) && window.matchMedia('(pointer: coarse)').matches}
           key={edition} // it starts on this one
           edition={edition}
-          toSharing={toSharing}
           onClose={() => setAdding(null)}
           onPick={(t) => {
             setAdding(null)
@@ -634,7 +633,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           ) : end && opened.borrow ? (
             <Borrow {...borrow} kind={end.what} at={end.list} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : end ? (
-            <AddDialog key={opened.target} end={end} creature={block} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts.current} start={opened.start} onGear={gear && (() => openGear(null))} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onMake={(make) => { closed(); next.current = { list: end.list, i: 'new' }; save(act.made(make)) }} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
+            <AddDialog key={opened.target} end={end} creature={block} edition={edition} settled={settled} drafts={drafts.current} start={opened.start} onGear={gear && (() => openGear(null))} onAC={toAC} onStrike={(start) => goTo(`${ACTIONS}/-/attack`, { start })} onAdd={add} onMake={(make) => { closed(); next.current = { list: end.list, i: 'new' }; save(act.made(make)) }} onBorrow={() => setEditing({ ...opened, borrow: true })} onClose={() => setEditing((e) => (e === opened ? null : e))} />
           ) : found ? (
             <ItemDialog
               key={found.target}
@@ -643,7 +642,6 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               steps={creature.steps}
               creature={block}
               edition={edition}
-              toSharing={toSharing}
               settled={settled}
               onSwap={add}
               canSwap={!gear}

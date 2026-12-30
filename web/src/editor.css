@@ -126,7 +126,7 @@ fieldset.picks { padding: 0; border: 0; }
 .editions button + button { border-left: 0; border-radius: 0 4px 4px 0; }
 :is(.toggle, .picks button, .editions button)[aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
 .mixing { margin: 0; padding-left: 20px; }
-@media (pointer: coarse) { :is(.mixing, .editions + p, .runes-about) button.link { min-height: 44px; } }
+@media (pointer: coarse) { :is(.mixing, .unshare, .runes-about) button.link { min-height: 44px; } }
 .picker .about { display: block; }
 .remove { margin-top: 12px; }
 :is(.own, .swap) { display: block; margin-top: 12px; }

@@ -37,16 +37,12 @@ export const Picks = ({ label, names, disabled, note, onPick }) =>
     </div>
   ) : null
 
-// Which edition a search looks in. own is the creature's. It starts there each time a search
-// opens, so nobody mixes the two by accident. toSharing is there if the creature is shared:
-// then it can't take the other edition's content, and that takes the GM to Sharing.
-export const Editions = ({ own, value, onChange, toSharing }) => (
-  <>
-    <div className="editions" role="group" aria-label="Edition">
-      {Object.entries(EDITIONS).map(([k, name]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}
-    </div>
-    {value !== own && toSharing ? <p role="status">This creature is shared, so it can't take {EDITIONS[value]} content. <button type="button" className="link" onClick={toSharing}>Stop sharing</button> it first.</p> : null}
-  </>
+// Which edition a search looks in. It starts on the creature's own each time a search
+// opens, so nobody mixes the two by accident.
+export const Editions = ({ value, onChange }) => (
+  <div className="editions" role="group" aria-label="Edition">
+    {Object.entries(EDITIONS).map(([k, name]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}
+  </div>
 )
 // Marks a result that isn't of the creature's own edition.
 export const OtherEdition = ({ own, value }) => (value === own ? null : <small>{EDITIONS[value]}</small>)
