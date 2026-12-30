@@ -61,6 +61,7 @@ export function uneven(params, list, c) {
 
 export function howMany({ min = 0, max, options }) {
   if (min === max) return `Choose ${min}`
+  if (!min && max > 1 && max === options?.length) return 'Choose any number, or none'
   return min ? `Choose ${min} to ${max}` : max > 1 ? `Choose up to ${max}, or none` : options?.length === 1 ? 'Optional' : 'Choose 1, or none'
 }
 
