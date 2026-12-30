@@ -5,6 +5,19 @@ import Changes from './components/Changes.jsx'
 import Choices from './components/Choices.jsx'
 import PrintedOption from './components/PrintedOption.jsx'
 
+test("an option's template can be taken off and put back, in its row and beside what the book says", () => {
+  const o = { id: 'o', name: 'Jacks', changes: [] }
+  const step = { id: 's', kind: 'option', on: true, params: { option: 'o', name: 'Jacks' } }
+  const shown = (on) => {
+    const bringsOf = () => [{ name: 'Elite', on }]
+    const row = renderToStaticMarkup(<Changes {...{ steps: [step], rows: null, lastRow: () => null, selected: 's', printed: [o], bringsOf }} />)
+    const beside = renderToStaticMarkup(<PrintedOption {...{ option: o, printed: [o], on: true, steps: [step], bringsOf }} />)
+    return [/, without Elite/.test(row), row.match(/(Add|Take) Elite( off)?/)[0], beside.match(/aria-pressed="(\w+)">Elite</)[1]]
+  }
+  assert.deepEqual(shown(true), [false, 'Take Elite off', 'true'])
+  assert.deepEqual(shown(false), [true, 'Add Elite', 'false'])
+})
+
 test("a printed option's choice has no description, so its heading says how many", () => {
   const selection = { type: 'select', id: 'shapes', min: 1, max: 2, options: [{ id: 'a', name: 'Alpha', effects: [] }, { id: 'b', name: 'Beta', templates: [{ name: 'Elite' }], effects: [] }] }
   const html = renderToStaticMarkup(<Choices step={{ params: { option: 'o', picks: { shapes: ['b'] } } }} row={{ choices: [{ id: 'shapes', selection }] }} />)
@@ -33,17 +46,4 @@ test('an option with some of its choices made needs another; one with none, or w
   assert.equal(row({ heads: ['a'] }), 'needs another choice')
   const done = { ...asks, patches: { selections: [] } }
   assert.equal(row({ heads: ['a', 'b'] }, [{ id: 't', group: 'g', kind: 'template', on: true, params: { name: 'Elite' } }], [done, asks]), 'needs a choice')
-})
-
-test("an option's template can be taken off and put back, in its row and beside what the book says", () => {
-  const o = { id: 'o', name: 'Jacks', changes: [] }
-  const step = { id: 's', kind: 'option', on: true, params: { option: 'o', name: 'Jacks' } }
-  const shown = (on) => {
-    const bringsOf = () => [{ name: 'Elite', on }]
-    const row = renderToStaticMarkup(<Changes {...{ steps: [step], rows: null, lastRow: () => null, selected: 's', printed: [o], bringsOf }} />)
-    const beside = renderToStaticMarkup(<PrintedOption {...{ option: o, printed: [o], on: true, steps: [step], bringsOf }} />)
-    return [/, without Elite/.test(row), row.match(/(Add|Take) Elite( off)?/)[0], beside.match(/aria-pressed="(\w+)">Elite</)[1]]
-  }
-  assert.deepEqual(shown(true), [false, 'Take Elite off', 'true'])
-  assert.deepEqual(shown(false), [true, 'Add Elite', 'false'])
 })
