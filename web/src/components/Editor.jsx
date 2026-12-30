@@ -180,10 +180,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     return () => document.removeEventListener('keydown', onKey)
   }, [history])
 
+  const firstShown = (...all) => all.map((s) => root.current.querySelector(s)).find((el) => el?.offsetParent)
+
   // A button that was just pressed and is now off would drop the focus to the page: its change takes it, or Undo from Redo and back.
   const mover = useRef(null) // its row is put in again at its new place, which takes the focus before this runs
   useLayoutEffect(() => {
     const el = document.activeElement === document.body ? mover.current : document.activeElement
+    if (!saving) mover.current = null // the move is over
     if (!el?.disabled) return
     const to = el.closest('.changes li:has(> .step)')?.querySelector('.step') ?? (el.matches('.undo-redo') ? el.parentNode.querySelector('.undo-redo:enabled') : null)
     to?.focus()
@@ -574,7 +577,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               Just after {['template', 'roadmap'].includes(picked[0].kind) ? 'the ' : ''}{changeLabel(picked, printed)}.{' '}
               <button type="button" onClick={(e) => {
                 // This button goes. A tap (detail > 0) leaves the page where the creature is.
-                [...root.current.querySelectorAll('.changes .selected > .step, .fold')].find((b) => b.offsetParent)?.focus({ preventScroll: e.detail > 0 })
+                firstShown('.changes .selected > .step', '.fold')?.focus({ preventScroll: e.detail > 0 })
                 setSelected(null)
               }}>Show the finished creature</button>
             </p>
@@ -601,7 +604,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               {noTable === undefined ? (
                 <button type="button" onClick={() => fix(s)}>See the change</button>
               ) : (
-                <button type="button" disabled={!settled} onClick={() => { [...root.current.querySelectorAll('.level-edit, .fold')].find((b) => b.offsetParent)?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
+                <button type="button" disabled={!settled} onClick={() => { firstShown('.level-edit', '.fold')?.focus(); save(act.edit(s, ({ by }) => ({ by, mode: 'keep' }))) }}>Keep its numbers</button>
               )}
             </p>
           ))}
