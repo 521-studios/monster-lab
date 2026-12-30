@@ -20,11 +20,20 @@ var licenceNames = []struct{ notice, name string }{
 
 // piece is what an entry says about where it's from.
 type piece struct {
-	Name    string   `json:"name"`
-	Licence *licence `json:"license"`
-	Sources []struct {
+	Name    string          `json:"name"`
+	Licence *licence        `json:"license"`
+	Sources json.RawMessage `json:"sources"` // any shape, in another app's creature
+}
+
+// book is the first of its sources. "" if it has none.
+func (p piece) book() string {
+	var sources []struct {
 		Name string `json:"name"`
-	} `json:"sources"`
+	}
+	if json.Unmarshal(p.Sources, &sources) != nil || len(sources) == 0 {
+		return ""
+	}
+	return sources[0].Name
 }
 
 // has reports whether l is the licence of that name, or has it whole inside it.
@@ -53,8 +62,8 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 
 	names := make([][]string, len(licenceNames))
 	add := func(p piece, name string) {
-		if len(p.Sources) > 0 && p.Sources[0].Name != "" {
-			name += " (" + p.Sources[0].Name + ")"
+		if book := p.book(); book != "" {
+			name += " (" + book + ")"
 		}
 		name = plain(name)
 		for i, n := range licenceNames {

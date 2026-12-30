@@ -70,7 +70,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if id := path.Base(strings.TrimSuffix(r.URL.Path, "/full")); fakeCredits[id] != "" {
-			_, _ = fmt.Fprintf(w, `{"name":"T","license":%s}`, fakeCredits[id])
+			_, _ = fmt.Fprintf(w, `{"name":"T","license":%s,"sources":[{"name":%q}]}`, fakeCredits[id], f.build)
 			return
 		}
 		level := 2

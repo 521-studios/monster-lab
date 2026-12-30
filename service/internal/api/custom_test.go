@@ -129,12 +129,15 @@ func TestReplayCustomBase(t *testing.T) {
 	says := map[string]any{"name": "What is under which licence", "sections": []any{
 		map[string]any{"name": "Under the ORC License", "text": "Ogre"}, map[string]any{"name": "Under the Open Game License", "text": "Ghoul template"},
 	}}
+	odd := both()
+	odd["json"].(map[string]any)["sources"] = map[string]any{"name": 5}
 	for _, tc := range []struct {
 		base     map[string]any
 		steps    string
 		orc, ogl string
 	}{
 		{both(), "", "Marsh Hag", "Marsh Hag"},
+		{odd, "", "Marsh Hag", "Marsh Hag"},
 		{both(says), "", "Ogre", "Ghoul template"},
 		{both(says), sword, "Ogre", "Ghoul template, sword from Longsword"},
 	} {

@@ -178,6 +178,12 @@ func TestMixedIsShared(t *testing.T) {
 	seen("behind", true, "T template", "the creature-building rules (Gamemastery Guide)")
 	c.rules.down = false
 	seen("worked out", true, "T template, shield from Longsword", "the creature-building rules (Gamemastery Guide)")
+
+	// New rules data: the books are read from it too, not from what was kept of the old.
+	for _, build := range []string{"first", "second"} {
+		c.rules.build = build
+		seen(build, true, "T template ("+build+"), shield from Longsword", "the creature-building rules (Gamemastery Guide)")
+	}
 }
 
 func TestSharingNeedsABlockAndItsCredits(t *testing.T) {

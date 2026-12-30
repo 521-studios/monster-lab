@@ -83,6 +83,7 @@ func (r *Replayer) Run(ctx context.Context, c *lab.Creature) (f lab.Finished, do
 		slog.Error("replay: untag", "creature", c.ID, "err", err)
 		return lab.Finished{Results: f.Results, Error: broke}, false
 	}
+	r = &Replayer{r.rules, r.cache, f.Data} // the build the block was made from
 	if doc, err = r.attribute(ctx, c, f.Results, doc); err != nil {
 		slog.Error("replay: attribute", "creature", c.ID, "err", err)
 		return lab.Finished{Results: f.Results, Error: why(err)}, false
