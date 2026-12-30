@@ -23,6 +23,9 @@ test('another app can install the package and use it in plain Node', () => {
     assert.deepEqual(host(`
       import { missingNumbers } from '@521studios/monster-lab/whole'
       console.log(JSON.stringify(missingNumbers({ stat_block: { creature_type: { level: 1 } } })))`), ['AC', 'HP', 'Perception', 'saves', 'attribute modifiers'])
+    assert.equal(host(`
+      import { ROAD_MAPS } from '@521studios/monster-lab/roadmaps'
+      console.log(JSON.stringify(ROAD_MAPS[0][1]))`), 'Brute')
     // The editor needs what the app has already.
     const mods = join(dir, 'node_modules')
     mkdirSync(join(mods, '@521studios'), { recursive: true })

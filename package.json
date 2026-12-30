@@ -8,12 +8,14 @@
     "./style.css": "./dist/lab.css",
     "./engine": "./web/src/engine.js",
     "./whole": "./web/src/whole.js",
+    "./roadmaps": "./web/src/roadmaps.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "web/package.json",
     "web/src/engine.js",
+    "web/src/roadmaps.js",
     "web/src/whole.js"
   ],
   "scripts": {

@@ -115,6 +115,16 @@ func TestReplayCustomBase(t *testing.T) {
 		}
 	}
 
+	// One from scratch always has them, as it has no name to compare with. Its block is named too.
+	road := strings.Replace(roadmap, "{", `{"id":"`+id("E1")+`","v":1,"on":true,`, 1)
+	for steps, want := range map[string]string{road: `"Bog Thing"`, road + "," + ghoul + "," + elite: `"Elite Ghoul Bog Thing"`} {
+		a := run("Bog Thing", nil, steps, 200)
+		block := parse[map[string]json.RawMessage](t, a.JSON["stat_block"])
+		if string(a.JSON["name"]) != want || string(block["name"]) != want || len(a.Ref) != 0 || a.Ref == nil {
+			t.Errorf("from scratch: name %s, block %s, ref %v; want %s", a.JSON["name"], block["name"], a.Ref, want)
+		}
+	}
+
 	// Its own licence stays, and counts.
 	sword := `{"id":"` + id("C1") + `","v":1,"kind":"add","on":true,"params":{"section":"/stat_block/gear","item":{"name":"sword"},"from":{"game_id":"oldsword","version":"1.0","name":"Longsword"}}}`
 	orc := map[string]any{"name": "ORC Notice", "sections": []any{map[string]any{"name": "My book"}}}
