@@ -40,7 +40,7 @@ export function Rules({ link }) {
   return (
     <>
       <p><button type="button" className="link rules-link" aria-expanded={open} onClick={() => { setOpen(!open); if (found?.error) setFound(null) }}>{open ? 'Hide its rules' : 'See its rules'}</button></p>
-      {!open ? null : !found ? <p className="mute">Loading…</p> : found.error ? <p className="error" role="alert">{found.error}</p> : <div className="spell-rules" data-pf-theme="light"><Card data={found.entry} /></div>}
+      {!open ? null : !found ? <p className="mute">Loading…</p> : found.error ? <p className="error" role="alert">{found.error}</p> : <div className="spell-rules"><Card data={found.entry} /></div>}
     </>
   )
 }
