@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
+import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven, cleared } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -80,4 +80,13 @@ test('two choices with the same same_count are uneven when their pick counts dif
   assert.deepEqual(odd([0], []), [null, null, { here: 0, other: 1 }])
   assert.deepEqual([odd([0], [1]), odd([], [])], [[null, null, null], [null, null, null]])
   assert.deepEqual(odd([0], [], list.slice(0, 2)), [null, null]) // the other isn't listed
+})
+
+test('a choice whose condition is not met is not insisted on, and can be cleared whatever kind it is', () => {
+  const c = { id: 'x', unmet: true, selection: { id: 'heads', min: 2, max: 2, options: [{ id: 'a' }, { id: 'b' }] } }
+  const params = { name: 'T', selections: [{ id: 'x', option_indices: [0] }, { id: 'y', skill: 'Arcana' }] }
+  assert.deepEqual([needsChoice(params, [c]), needsChoice(params, [{ ...c, unmet: undefined }])], [false, true])
+  assert.deepEqual(cleared(params, c), { name: 'T', selections: [{ id: 'y', skill: 'Arcana' }] })
+  assert.deepEqual(cleared(params, { id: 'y', selection: { action: 'choose_skill' } }), { name: 'T', selections: [{ id: 'x', option_indices: [0] }] })
+  assert.deepEqual(cleared({ option: 'o', picks: { heads: ['a'], more: ['c'] } }, c), { option: 'o', picks: { heads: [], more: ['c'] } })
 })

@@ -12,6 +12,7 @@ import Choices from './Choices.jsx'
 import RoadMap from './RoadMap.jsx'
 
 const NEEDS = 'needs a choice'
+const UNMET = "condition isn't met"
 const UNEVEN = "picks don't match"
 const CHECK = 'check its numbers'
 
@@ -43,13 +44,14 @@ function effect(step, row, steps) {
   }
   const asks = row.patches?.selections || []
   if (needsChoice(step.params, asks)) return NEEDS
+  if (asks.some((c) => c.unmet)) return UNMET
   if (asks.some((c) => uneven(step.params, asks, c))) return UNEVEN
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : step.kind === 'option' ? '' : 'same level'
 }
 
 // The same for a change of several steps: whatever most needs a look.
-const effectOf = (all) => [NEEDS, 'not applied', 'waiting', UNEVEN, CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
+const effectOf = (all) => [NEEDS, 'not applied', 'waiting', UNMET, UNEVEN, CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
 
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
@@ -123,7 +125,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}
                   </span>
-                  <span className={`effect ${all === NEEDS ? 'todo' : all === UNEVEN ? 'uneven' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : [UNMET, UNEVEN].includes(all) ? 'breaks' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
                 </button>
                 {open ? (
                   <div className="step-more">

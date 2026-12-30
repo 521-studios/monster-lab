@@ -151,14 +151,14 @@ fieldset.picks { padding: 0; border: 0; }
 .tick { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
 .tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--change); }
 .step { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; padding: 6px 4px; text-align: left; }
-.step:has(.todo) { flex-wrap: wrap; } /* so it doesn't read as part of a long label */
+.step:has(.todo, .breaks) { flex-wrap: wrap; } /* so it doesn't read as part of a long label */
 .effect { flex: none; font-size: 14px; color: var(--muted); }
 .selected .step-name { font-weight: 700; }
 .effect.to-check { font-style: italic; }
-.effect:is(.todo, .uneven) { color: var(--fg); font-weight: 700; }
-.effect.todo::before, .step-more [role='alert']::before, .uneven:not(:empty)::before { content: '!' / ''; display: inline-block; width: 18px; margin-right: 6px; border-radius: 50%; background: var(--org); color: #1d1206; line-height: 18px; text-align: center; }
+.effect:is(.todo, .breaks) { color: var(--fg); font-weight: 700; }
+.effect.todo::before, .step-more [role='alert']::before, .breaks:not(:empty)::before { content: '!' / ''; display: inline-block; width: 18px; margin-right: 6px; border-radius: 50%; background: var(--org); color: #1d1206; line-height: 18px; text-align: center; }
 /* A break from the rules, not something left to do. */
-.uneven:not(:empty)::before { background: var(--error); color: var(--sheet); }
+.breaks:not(:empty)::before { background: var(--error); color: var(--sheet); }
 .failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
@@ -168,8 +168,8 @@ fieldset.picks { padding: 0; border: 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
 .options p { grid-column: 1 / -1; margin: 6px 0 0; }
 .options p:empty { margin: 0; }
-.choice .uneven { margin: 6px 0 0; }
-.choice .uneven:empty { margin: 0; }
+.choice .breaks { margin: 6px 0 0; }
+.choice .breaks:empty { margin: 0; }
 .choice > input { margin-top: 8px; }
 .choice label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .choice label input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
