@@ -18,8 +18,9 @@ export function optionName(o) {
 }
 
 // The abilities an option adds that have words to read. Their DC and damage are left out: the words say them, and the
-// structured ones aren't worked out for the creature's level until it's picked.
-export const readable = (o) => (o.effects || []).map((e) => e.item).filter((i) => i?.subtype === 'ability').map((i) => ({ ...i, text: i.text || i.universal_monster_ability?.text })).filter((i) => i.text || i.effect || i.trigger)
+// structured ones aren't worked out for the creature's level until it's picked. One with no words has those of the rule it names.
+const said = (i) => i.text || i.effect || i.trigger
+export const readable = (o) => (o.effects || []).map((e) => e.item).filter((i) => i?.subtype === 'ability').map((i) => (said(i) ? i : { ...i.universal_monster_ability, ...i })).filter(said)
 
 const answer = (params, id) => params.selections?.find((a) => a.id === id)
 
