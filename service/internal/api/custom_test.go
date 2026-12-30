@@ -121,6 +121,27 @@ func TestReplayCustomBase(t *testing.T) {
 	if a := run("Marsh Hag", own(map[string]any{"license": orc}), sword, 200); !a.Mixed || credits(parse[map[string]any](t, a.JSON["license"])) != "ORC Notice[My book, OPEN GAME LICENSE Version 1.0a[Core Rulebook]]" {
 		t.Errorf("mixed %v, %s", a.Mixed, a.JSON["license"])
 	}
+	// One that comes mixed keeps what it says is under which, and is under both if it doesn't say.
+	both := func(more ...any) map[string]any {
+		ogl := map[string]any{"name": "OPEN GAME LICENSE Version 1.0a", "sections": []any{}}
+		return own(map[string]any{"license": map[string]any{"name": "ORC Notice", "sections": append([]any{ogl}, more...)}})
+	}
+	says := map[string]any{"name": "What is under which licence", "sections": []any{
+		map[string]any{"name": "Under the ORC License", "text": "Ogre"}, map[string]any{"name": "Under the Open Game License", "text": "Ghoul template"},
+	}}
+	for _, tc := range []struct {
+		base     map[string]any
+		steps    string
+		orc, ogl string
+	}{
+		{both(), "", "Marsh Hag", "Marsh Hag"},
+		{both(says), "", "Ogre", "Ghoul template"},
+		{both(says), sword, "Ogre", "Ghoul template, sword from Longsword"},
+	} {
+		if x, y := underEach(parse[map[string]any](t, run("Marsh Hag", tc.base, tc.steps, 200).JSON["license"])); x != tc.orc || y != tc.ogl {
+			t.Errorf("arrived mixed: ORC %q, OGL %q; want %q, %q", x, y, tc.orc, tc.ogl)
+		}
+	}
 	if a := run("Marsh Hag", own(nil), sword, 200); a.Mixed || credits(parse[map[string]any](t, a.JSON["license"])) != "OPEN GAME LICENSE Version 1.0a[Core Rulebook]" {
 		t.Errorf("with none: mixed %v, %s", a.Mixed, a.JSON["license"])
 	}

@@ -54,7 +54,7 @@ type Summary struct {
 	Level  *int     `json:"level"`
 	Traits []string `json:"traits"`
 	Size   string   `json:"size"`
-	Mixed  bool     `json:"mixed"` // under both licences, or may be
+	Mixed  bool     `json:"mixed"` // under both licences
 
 	Share  *Share `json:"share,omitempty"`       // in your own list
 	Author string `json:"author_name,omitempty"` // in the community's
@@ -322,8 +322,8 @@ func (c *Creature) Find(id string) int {
 	return slices.IndexFunc(c.Steps, func(s Step) bool { return s.ID == id })
 }
 
-// edition is the one a road map starts a creature in, or "" for another kind of step.
-func (s Step) edition() string {
+// Edition is the one a road map starts a creature in, or "" for another kind of step.
+func (s Step) Edition() string {
 	if s.Kind != "roadmap" {
 		return ""
 	}

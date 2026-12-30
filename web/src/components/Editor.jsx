@@ -8,7 +8,6 @@ import { AGAINST, actions, changesOf, createHistory, levelStep, templateOn } fro
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
-import { scratchLicence } from '../licence.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
 import { GEAR, lineOf, takeOff, wornSteps, wornText } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
@@ -43,14 +42,13 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
-// The rest is for a page that can share it: toSharing() shows where sharing is switched off,
-// and children(tools) goes under the changes.
+// children(tools) goes under the changes.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
 // was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
 // inRow: { onClose, slot, start } in another app: a bar of its own instead of titleActions, with the
 // app's slot under it, and the changes folded up where there's no room beside the block. start: what is open at first, as adding has it.
-export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, toSharing: showSharing, children }) {
+export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [base, setBase] = useState(null)
@@ -111,9 +109,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             },
             () => "Couldn't reload it either, so what you see may be out of date.",
           )
-          fail(showSharing && e.body?.error === 'mixed' ? (
-            <span className="unshare">Not saved: this creature is shared, and a shared creature can't mix the ORC License and the Open Game License. <button type="button" className="link" onClick={showSharing}>Stop sharing</button> it first. {now.replace('This is what is saved.', "The stat block below shows what's saved.")}</span>
-          ) : `${what} ${now}`)
+          fail(`${what} ${now}`)
         },
         onChange: () => redraw((n) => n + 1),
         onPending: (n) => setSaving((k) => k + n),
@@ -311,14 +307,6 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const openGear = (entry) => { closed(); gear.onOpen(entry) }
   // Closes the box first, so what was typed in it is saved before.
   const closed = () => flushSync(() => setEditing(null))
-  // To where sharing is switched off, if it's on.
-  const toSharing = creature.share?.on && showSharing
-    ? () => {
-        closed()
-        flushSync(() => setAdding(null)) // first, as nothing behind an open box can take the focus
-        showSharing()
-      }
-    : null
   // An action that calls undo if it can't be saved. A redo that fails doesn't.
   const orElse = (action, undo) => {
     let first = undo
@@ -333,7 +321,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     save({ ...orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo), says })
   }
   const borrow = {
-    creature: shown?.creature, licence: (creature.json ?? shown?.creature)?.license ?? (scratch ? scratchLicence(edition) : undefined), edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
+    creature: shown?.creature, edition, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
     onBorrow: (steps) => {
       const was = borrowing.current
       borrowing.current = null
@@ -548,7 +536,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         bare={(s) => lacking(printed, creature.steps, s)}
         onPutBack={(s) => save(act.withTemplates(s, templatesOf(printed.find((o) => o.id === s.params.option), s.params), () => findTemplates(lacking(printed, latest.current.steps, s))))}
       />
-      {children?.({ creature, fix, quietly, onError: fail })}
+      {children?.({ creature, quietly, onError: fail })}
     </aside>
   )
 

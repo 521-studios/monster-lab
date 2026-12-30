@@ -1,13 +1,9 @@
 package api
 
 import (
-	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -121,142 +117,67 @@ func TestSharing(t *testing.T) {
 	}
 }
 
-// A creature under both licences is its owner's alone, and one that may be is too until it's
-// worked out (521-architect monster-lab.md §5).
-func TestMixedStaysPrivate(t *testing.T) {
+// A creature under both licences can be shared like any other, and says what is under which (521-architect monster-lab.md §5).
+func TestMixedIsShared(t *testing.T) {
 	c := newClient(t)
-	id := c.do("POST", "", `{}`, 201).ID
-	p := "/" + id
-	step := func(kind, params string, want int) string {
+	p := "/" + c.do("POST", "", `{}`, 201).ID
+	step := func(kind, params string) string {
 		t.Helper()
-		b := c.as("ann", "POST", p+"/steps", `{"kind":"`+kind+`","params":{`+params+`}}`, want)
-		if want != 201 {
-			if !strings.Contains(string(b), `"mixed"`) || !strings.Contains(string(b), "stop sharing") {
-				t.Fatalf("%s", b)
-			}
-			return ""
-		}
-		s := parse[struct{ Steps []lab.Step }](t, b).Steps
+		s := c.do("POST", p+"/steps", `{"kind":"`+kind+`","params":{`+params+`}}`, 201).Steps
 		return p + "/steps/" + s[len(s)-1].ID
 	}
-	road := func(edition string) string { return `"road_map":"brute","level":1,"edition":"` + edition + `"` }
-	entry := func(id string) string { return `"game_id":"` + id + `","version":"1.0","name":"W"` }
-	share := func(want int, code string) {
-		t.Helper()
-		if b := c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, want); !strings.Contains(string(b), code) {
-			t.Fatalf("%s", b)
-		}
-	}
 	// seen checks what everyone gets, and what the owner is told.
-	seen := func(when string, public, mixed bool) {
+	seen := func(when string, mixed bool, orc, ogl string) {
 		t.Helper()
-		// The owner last: opening it works it out again.
-		names, _, _ := c.search("", "scope=community", 200)
-		anyone, bob := 401, 404
-		if public {
-			anyone, bob = 200, 200
+		type creature struct {
+			Mixed bool
+			JSON  struct{ License map[string]any }
 		}
-		for _, route := range []string{"/ref", "/shared"} {
-			c.as("", "GET", p+route, "", anyone)
-			c.as("bob", "GET", p+route, "", bob)
-			c.as("admin", "GET", p+route, "", bob)
+		for _, sub := range []string{"", "bob", "ann"} {
+			got := parse[creature](t, c.as(sub, "GET", p+"/shared", "", 200))
+			if a, b := underEach(got.JSON.License); got.Mixed != mixed || a != orc || b != ogl {
+				t.Fatalf("%s, to %q: mixed %v, ORC %q, OGL %q", when, sub, got.Mixed, a, b)
+			}
+			if !c.rules.down { // while a change waits, there is no whole one to give
+				c.as(sub, "GET", p+"/ref", "", 200)
+			}
 		}
-		got := parse[struct{ Mixed bool }](t, c.as("ann", "GET", p, "", 200)).Mixed
-		_, own, _ := c.search("ann", "", 200)
-		if (names != "") != public || got != mixed || own.Mixed != mixed {
-			t.Fatalf("%s: listed %q, mixed %v, in the list %v", when, names, got, own.Mixed)
+		if names, first, _ := c.search("", "scope=community", 200); names == "" || first.Mixed != mixed {
+			t.Fatalf("%s: listed %q, mixed %v", when, names, first.Mixed)
 		}
 	}
-	edition := step("roadmap", road("remastered"), 201)
-	bonus := step("bonus", `"target":"/stat_block/defense/ac/value","amount":1,"on":"value"`, 201)
-	// Each way in: a template, a published weapon, one a hand-written item is from, the edition.
-	for _, s := range [][2]string{{"template", entry("old")}, {"equip", entry("oldsword")}, {"add", `"section":"/stat_block/gear","item":{},"from":{` + entry("oldsword") + `}`}} {
-		at := step(s[0], s[1], 201)
-		share(409, `"mixed"`)
+	const road, sword = `"road_map":"brute","level":1,"edition":"%s"`, `"game_id":"oldsword","version":"1.0","name":"W"`
+	edition := step("roadmap", fmt.Sprintf(road, "remastered"))
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
+	seen("one licence", false, "", "")
+
+	// Each way in: a template, a published weapon, and one that something written by hand is from.
+	rules := "the creature-building rules (GM Core)"
+	for _, s := range [][3]string{
+		{"template", `"game_id":"old","version":"1.0","name":"W"`, "T template"},
+		{"template", `"game_id":"old","version":"1.0","name":"W","type":"monster_families"`, "T family"},
+		{"equip", sword, "Longsword"},
+		{"add", `"section":"/stat_block/gear","item":{"name":"longsword"},"from":{` + sword + `}`, "Longsword"},
+		{"add", `"section":"/stat_block/gear","item":{"name":"[Fang](x)"},"from":{` + sword + `}`, `\[Fang\](x) from Longsword`},
+	} {
+		at := step(s[0], s[1])
+		seen(s[2], true, rules, s[2])
 		c.do("PATCH", at, `{"on":false}`, 200)
-		share(200, "")
-		c.as("ann", "PATCH", at, `{"on":true}`, 409)
+		seen(s[2]+" off", false, "", "")
 		c.do("DELETE", at, "", 200)
-		seen(s[0], true, false)
-		step(s[0], s[1], 409)
-		c.as("ann", "DELETE", p+"/share", "", 200)
 	}
-	elite := step("template", entry("elite"), 201)
-	share(200, "")
-	c.as("ann", "PATCH", edition, `{"params":{`+road("legacy")+`}}`, 409)
-	seen("as it was", true, false)
+	c.do("POST", p+"/steps", tmpl("elite"), 201)
+	c.do("PATCH", edition, fmt.Sprintf(`{"params":{`+road+`}}`, "legacy"), 200)
+	seen("the edition", true, "T template", "the creature-building rules (Gamemastery Guide)")
 
-	// With the rules away, a change of your own leaves it listed; new published content doesn't.
-	// It was stored before what it had brought in was kept.
-	forget(t, c.db.rows["LABCREATURE#"+id+"|CREATURE"], `,"brought":\[[^]]*\]`)
-	c.as("", "POST", p+"/reports", `{"reason":"rude"}`, 204)
+	// It can be shared once it's mixed, too. With the rules away, everyone gets the last block.
+	c.as("ann", "DELETE", p+"/share", "", 200)
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
 	c.rules.down = true
-	c.do("PATCH", bonus, `{"on":false}`, 200)
-	if names, _, _ := c.search("", "scope=community", 200); names == "" {
-		t.Fatal("a pending change of the owner's hid it")
-	}
-	old := step("template", entry("old"), 201)
-	seen("not known", false, true)
-	share(503, `"pending"`)
+	step("add", `"section":"/stat_block/gear","item":{"name":"shield"},"from":{"game_id":"sword","version":"1.0","name":"W"}`) // its entry hasn't been read yet
+	seen("behind", true, "T template", "the creature-building rules (Gamemastery Guide)")
 	c.rules.down = false
-	c.do("PATCH", p, `{"name":"Mine"}`, 200) // not what mixed it
-	seen("found to be mixed", false, true)
-	// An admin still has its reports to deal with, but not what's in it.
-	if got := string(c.at("admin", "GET", "/api/ml/reports", "", 200)); !strings.Contains(got, "rude") || !strings.Contains(got, `"level":null,"traits":[],"size":""`) {
-		t.Fatal(got)
-	}
-	if s := parse[struct{ Share lab.Share }](t, c.as("ann", "GET", p, "", 200)).Share; !s.On {
-		t.Fatal("it was unshared")
-	}
-	c.do("PATCH", bonus, `{"on":true}`, 200) // it can still be changed
-	c.do("DELETE", old, "", 200)
-	seen("without it", true, false)
-
-	// The same outage, but what came in is of the same kind: listed again once worked out.
-	c.rules.down = true
-	c.do("DELETE", elite, "", 200)
-	step("template", entry("elite2"), 201)
-	seen("not known", false, true)
-	c.rules.down = false
-	c.as("", "GET", p+"/shared", "", 200) // by whoever asks first
-	seen("worked out", true, false)
-}
-
-// forget takes what matches re out of a stored creature's finished block.
-func forget(t *testing.T, row map[string]types.AttributeValue, re string) {
-	t.Helper()
-	z, err := gzip.NewReader(bytes.NewReader(row["finished"].(*types.AttributeValueMemberB).Value))
-	if err != nil {
-		t.Fatal(err)
-	}
-	was, err := io.ReadAll(z)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := regexp.MustCompile(re).ReplaceAll(was, nil)
-	if len(now) == len(was) {
-		t.Fatalf("%s", was)
-	}
-	var b bytes.Buffer
-	w := gzip.NewWriter(&b)
-	_, _ = w.Write(now)
-	_ = w.Close()
-	row["finished"] = &types.AttributeValueMemberB{Value: b.Bytes()}
-}
-
-// While a step can't be tried, only published content that's new to the creature counts
-// against it.
-func TestPendingContent(t *testing.T) {
-	with := func(brought ...string) bool {
-		c := lab.Creature{
-			Steps:    []lab.Step{{ID: "a", Kind: "template", Params: json.RawMessage(`{"game_id":"elite","version":"1.0"}`)}, {ID: "b", Kind: "bonus", Params: json.RawMessage(`{}`)}},
-			Finished: lab.Finished{Brought: brought, Results: []lab.Result{{Step: "a", Status: lab.Pending}, {Step: "b", Status: lab.Pending}}},
-		}
-		return c.Mixed()
-	}
-	if with("elite@1.0") || !with() || !with("elite@1.1") {
-		t.Fatal(with("elite@1.0"), with(), with("elite@1.1"))
-	}
+	seen("worked out", true, "T template, shield from Longsword", "the creature-building rules (Gamemastery Guide)")
 }
 
 func TestSharingNeedsABlockAndItsCredits(t *testing.T) {

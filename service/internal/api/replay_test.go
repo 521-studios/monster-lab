@@ -159,7 +159,6 @@ var fakeEntries = map[string]string{
 // fakeCredits are the templates' licences.
 var fakeCredits = map[string]string{
 	"elite":    `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"Reserved Material"}]}`,
-	"elite2":   `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core 2"}]}]}`,
 	"old":      `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
@@ -956,11 +955,26 @@ func credits(l map[string]any) string {
 	if parts, _ := l["sections"].([]any); parts != nil {
 		var names []string
 		for _, p := range parts {
-			names = append(names, credits(p.(map[string]any)))
+			if p := p.(map[string]any); p["name"] != "What is under which licence" { // underEach checks that
+				names = append(names, credits(p))
+			}
 		}
 		out += "[" + strings.Join(names, ", ") + "]"
 	}
 	return out
+}
+
+// underEach is what a creature's licence says is under the ORC License, and under the OGL.
+func underEach(l map[string]any) (orc, ogl string) {
+	parts, _ := l["sections"].([]any)
+	for _, p := range parts {
+		if p := p.(map[string]any); p["name"] == "What is under which licence" {
+			each := p["sections"].([]any)
+			orc += fmt.Sprint(each[0].(map[string]any)["text"])
+			ogl += fmt.Sprint(each[1].(map[string]any)["text"])
+		}
+	}
+	return orc, ogl
 }
 
 // Each game_id here is one the rules service refuses, so only the entry ids can have been used.

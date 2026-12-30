@@ -46,10 +46,8 @@ func (h creatures) readable(r *http.Request) (lab.Creature, error) {
 	switch {
 	case err == nil && sub != "" && c.Owner == sub:
 		return h.caughtUp(ctx, c), nil
-	case err == nil && (c.Offered() || (c.Share != nil && c.Share.On && auth.Admin(ctx))):
-		if c = h.caughtUp(ctx, c); !c.Mixed() { // which it may only now turn out to be
-			return c, nil
-		}
+	case err == nil && (c.Listed() || (c.Share != nil && c.Share.On && auth.Admin(ctx))):
+		return h.caughtUp(ctx, c), nil
 	case err != nil && !errors.Is(err, store.ErrNotFound):
 		return lab.Creature{}, err
 	}
@@ -159,11 +157,7 @@ func (h creatures) reports(w http.ResponseWriter, r *http.Request) {
 			reply(w, 0, nil, err)
 			return
 		}
-		l := c.Listing()
-		if c.Mixed() { // nobody else's to read: just enough to deal with the reports
-			l.Level, l.Traits, l.Size = nil, []string{}, ""
-		}
-		list = append(list, reported{l, c.Share.On, c.Share.Hidden, about[id]})
+		list = append(list, reported{c.Listing(), c.Share.On, c.Share.Hidden, about[id]})
 	}
 	reply(w, http.StatusOK, map[string]any{"creatures": list}, nil)
 }
