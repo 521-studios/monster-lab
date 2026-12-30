@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, changesOf, createHistory, partsIn } from './history.js'
+import { actions, changesOf, createHistory, partsIn, placeFor } from './history.js'
 import { asksOf } from './options.js'
 
 // A stand-in for the Lab API that keeps steps the way the server does.
@@ -388,7 +388,8 @@ test('Elite takes Weak off and Weak takes Elite off, as one change', async () =>
   await press('Weak'); assert.equal(order(), '')
 
   // Every Elite goes, and comes back where it was. One that's off stays.
-  for (const n of ['Elite', 'Ghoul', 'Elite', 'Elite', 'Elite']) await add(n)
+  await add('Elite'); await add('Ghoul'); await h.run(act.move(steps()[0], 1))
+  for (const n of ['Elite', 'Elite', 'Elite']) await add(n)
   await h.run(act.toggle(steps()[2]))
   const was = JSON.stringify(steps())
   await press('Weak'); assert.equal(order(), 'Ghoul Elite- Weak')
@@ -546,7 +547,7 @@ test('a printed option goes first with its template, which can come off and go b
   const find = async () => [T('Elite')]
   const order = () => steps().map((s) => s.params.name + (s.on ? '' : '-') + (s.group ? '*' : '')).join(' ')
   const elite = () => h.run(act.template('Elite', 'Weak', async () => T('Elite')))
-  await h.run(act.add(T('Weak'))); await h.run(act.add(T('Ghoul')))
+  await h.run(act.add(T('Weak'))); await h.run(act.add(T('Ghoul'))); await h.run(act.move(steps()[0], 1)); assert.equal(order(), 'Weak Ghoul')
   await h.run(act.option(jacks, find)); assert.equal(order(), 'Greater* Elite* Ghoul') // Weak goes, as when Elite is pressed
   await h.undo(); assert.equal(order(), 'Weak Ghoul')
   await h.redo(); assert.equal(order(), 'Greater* Elite* Ghoul')
@@ -714,4 +715,26 @@ test("a printed option's templates follow what is picked in it", async () => {
   const [step] = t.steps()
   await t.h.run(t.act.remove(step)); await t.h.run(t.act.picks(step, (p) => ({ ...p, picks: { worm: ['red'] } }), asks, find))
   assert.deepEqual([t.order(), t.errors.at(-1)], ['Ghoul', 'that change is gone'])
+})
+
+test("a template goes just under an Elite or Weak that's on, and undoes and redoes there", async () => {
+  const { h, act, steps } = setup()
+  const t = (name, more) => ({ kind: 'template', params: { name }, ...more })
+  const names = () => steps().map((s) => s.params.name).join(' ')
+  await h.run(act.add(t('Elite')))
+  await h.run(act.add(t('Skeleton')))
+  assert.equal(names(), 'Skeleton Elite')
+  const { id } = steps()[0]
+  await h.undo()
+  assert.equal(names(), 'Elite')
+  await h.redo()
+  assert.equal(names(), 'Skeleton Elite')
+  assert.equal(steps()[0].id, id)
+  await h.run(act.add(t('Weak'))) // itself at the end
+  assert.equal(names(), 'Skeleton Elite Weak')
+  await h.run(act.add({ kind: 'training', params: { name: 'x' } })) // only templates move
+  assert.equal(names(), 'Skeleton Elite Weak x')
+  assert.equal(placeFor([t('Elite', { on: false })], t('Air')), undefined)
+  assert.equal(placeFor([t('Elite', { on: true, group: 'g' })], t('Air')), undefined) // it came with a printed option
+  assert.equal(placeFor([t('Elite', { on: true, group: 'g' }), t('Air', { on: true }), t('Weak', { on: true })], t('Fire')), 2)
 })

@@ -100,7 +100,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
       </h2>
       <div role="status">{doing ? <p className="doing">{doing}</p> : null}</div>
       {doing && !count ? null : <p className="mute">
-        {count ? 'Newest first. Choose one to see what it did, or untick it to see the creature without it.' + (steps.some((s) => s.kind === 'option') ? ' Options from the book come last.' : '') : 'None yet. Choose anything on the stat block, add a skill or a template, or borrow from a creature.'}
+        {count ? 'Last applied first. Choose one to see what it did, or untick it to see the creature without it.' + (steps.some((s) => s.kind === 'option') ? ' Options from the book are at the bottom.' : '') : 'None yet. Choose anything on the stat block, add a skill or a template, or borrow from a creature.'}
       </p>}
       <ol reversed>
         {changes

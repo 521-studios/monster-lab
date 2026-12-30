@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven, cleared } from './choices.js'
+import { answered, cleared, howMany, needsChoice, optionName, picked, pickedSwaps, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -89,4 +89,11 @@ test('a choice whose condition is not met is not insisted on, and can be cleared
   assert.deepEqual(cleared(params, c), { name: 'T', selections: [{ id: 'y', skill: 'Arcana' }] })
   assert.deepEqual(cleared(params, { id: 'y', selection: { action: 'choose_skill' } }), { name: 'T', selections: [{ id: 'x', option_indices: [0] }] })
   assert.deepEqual(cleared({ option: 'o', picks: { heads: ['a'], more: ['c'] } }, c), { option: 'o', picks: { heads: [], more: ['c'] } })
+})
+
+test('how many may be picked, in words', () => {
+  const options = [{}, {}, {}]
+  assert.equal(howMany({ min: 0, max: 3, options }), 'Choose any number, or none')
+  assert.equal(howMany({ min: 0, max: 2, options }), 'Choose up to 2, or none')
+  assert.equal(howMany({ min: 0, max: 1, options }), 'Choose 1, or none')
 })

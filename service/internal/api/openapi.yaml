@@ -745,7 +745,7 @@ components:
         on: { type: boolean, default: true, description: An off step stays in the stack but isn't applied }
         v: { type: integer, enum: [1], default: 1, description: "Version of the step's shape" }
         params: { $ref: "#/components/schemas/StepParams" }
-        index: { type: integer, minimum: 0, description: "Where to put the step, counted from 0. Leave it out to add it at the end." }
+        index: { type: integer, minimum: 0, description: "Where to put the step, counted from 0. Leave it out to add it at the end. A template added after Elite or Weak misses their change to its DCs and damage, so give it the index of an Elite or Weak that is on, unless that came with a printed option." }
     Step:
       type: object
       required: [kind, id, on, v, params]
