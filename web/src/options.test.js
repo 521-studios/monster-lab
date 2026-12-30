@@ -49,7 +49,7 @@ test('an option is applied from the entry as published, and one with a pick that
   assert.match((await run({ option: 'gone' })).error.message, /no option “gone”/)
 })
 
-test('an option says which printed template it is without', () => {
+test('an option knows the templates printed with it, while it is on', () => {
   const step = { kind: 'option', on: true, params: { option: 'greater', name: 'Greater Jacks' } }
   const elite = { kind: 'template', on: true, params: { name: 'Elite' } }
   assert.deepEqual(brought([jacks], step), ['Elite'])

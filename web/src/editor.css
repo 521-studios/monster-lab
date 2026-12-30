@@ -160,6 +160,7 @@ fieldset.picks { padding: 0; border: 0; }
 .failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
+.step-more > p + .row { margin-top: 12px; }
 .choice { margin: 0 0 12px; padding: 0; border: 0; font-size: 15px; }
 .choice legend { padding: 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
