@@ -78,10 +78,10 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }
 // The change stack, newest first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
 // doing: a sentence on a change that's being saved, if that can take long.
 // printed: the options its book has for it.
-// bare(step) is the names of the templates that a printed option should have with it and hasn't, which onPutBack(step) adds.
+// bringsOf(step) is the templates that the book has with a printed option, { name, on }; onBring(step, one of them) puts it on, or takes it off.
 // lastRow(step) is its row from the last replay that finished, so the choices its
 // template asks for stay put while a new one runs.
-export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bare, onSelect, onToggle, onEdit, onMove, onRemove, onPutBack }) {
+export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bringsOf, onSelect, onToggle, onEdit, onMove, onRemove, onBring }) {
   const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = changes.length - road
@@ -105,7 +105,8 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
             const all = effectOf(did)
             const open = group.some((x) => x.id === selected)
             const bad = group.some((x) => rows?.[placeOf(x)]?.error || rows?.[placeOf(x)]?.waiting)
-            const lacks = bare(s)
+            const brings = bringsOf(s)
+            const lacks = brings.filter((t) => !t.on).map((t) => t.name)
             const label = changeLabel(group, printed) + (lacks.length ? `, without ${lacks.join(' and ')}` : '')
             return (
               <li key={s.id} className={`${s.on ? '' : 'off'} ${bad ? 'failed' : ''} ${open ? 'selected' : ''}`}>
@@ -133,7 +134,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                         </li>
                       ))}
                     </ul>
-                    {lacks.length ? <p>The book adds {lacks.join(' and ')} with this. <button type="button" onClick={() => onPutBack(s)}>Add {lacks.join(' and ')}</button></p> : null}
+                    {brings.map((t) => <p key={t.name}>The book adds {t.name} with this. <button type="button" onClick={() => onBring(s, t)}>{t.on ? `Take ${t.name} off` : `Add ${t.name}`}</button></p>)}
                     {!s.on ? <p>Off, so the creature is worked out without {group.length > 1 ? 'them' : 'it'}.</p> : null}
                     {s.kind === 'roadmap' ? null : (
                       <div className="row">

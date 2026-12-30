@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { alreadyIn, asksOf, choicesOf, lacking, placesOf, stepOf, templatesOf } from './options.js'
+import { alreadyIn, asksOf, brought, choicesOf, placesOf, stepOf, templatesOf } from './options.js'
 import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
@@ -49,13 +49,12 @@ test('an option is applied from the entry as published, and one with a pick that
   assert.match((await run({ option: 'gone' })).error.message, /no option “gone”/)
 })
 
-test('an option says which printed template it is without', () => {
+test('an option knows the templates printed with it, while it is on', () => {
   const step = { kind: 'option', on: true, params: { option: 'greater', name: 'Greater Jacks' } }
   const elite = { kind: 'template', on: true, params: { name: 'Elite' } }
-  assert.deepEqual(lacking([jacks], [step], step), ['Elite'])
-  assert.deepEqual(lacking([jacks], [step, elite], step), [])
-  assert.deepEqual(lacking([jacks], [step, { ...elite, on: false }], step), ['Elite'])
-  assert.deepEqual(lacking([jacks], [step], { ...step, on: false }), [])
+  assert.deepEqual(brought([jacks], step), ['Elite'])
+  assert.deepEqual(brought([jacks], { ...step, on: false }), [])
+  assert.deepEqual(brought([jacks], elite), [])
   assert.deepEqual([stepOf([step], jacks), stepOf([{ ...step, on: false }], jacks)], [step, undefined])
   assert.equal(changeLabel([step, elite]), 'Greater Jacks, with Elite')
   assert.equal(stepLabel({ kind: 'option', params: { option: 'scorpion-tails' } }), 'Scorpion tails')
@@ -91,7 +90,7 @@ test('a choice can bring a template of its own', () => {
   assert.deepEqual(names(asksOf(worm)(on('azure'), on('azure', 'crimson')).adds), ['Elite'])
   // A stored pick without its template says so.
   const step = { kind: 'option', on: true, params: on('crimson') }
-  assert.deepEqual([lacking([worm], [step], step), lacking([worm], [step], { ...step, params: on('azure') })], [['Elite'], []])
+  assert.deepEqual([brought([worm], step), brought([worm], { ...step, params: on('azure') })], [['Elite'], []])
   // The usual choice counts until the GM says otherwise.
   const usual = structuredClone(worm)
   usual.changes[0].effects[0].selection.options[1].default = true

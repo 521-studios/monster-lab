@@ -51,7 +51,7 @@ textarea, input:not([type='checkbox'], [type='radio']) { width: 100%; min-height
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .toggles { display: flex; gap: 8px; }
 .printed { align-items: center; margin-top: 8px; }
-.printed .toggle { min-width: 0; overflow-wrap: anywhere; }
+:is(.printed, .printed-option .row) .toggle { min-width: 0; overflow-wrap: anywhere; }
 .printed-option { margin-top: 12px; padding-left: 5px; /* the stat block clips a focus ring at its edge */ color: var(--fg); font-size: 15px; }
 .printed-option .choice { margin-top: 12px; }
 .notice { background: var(--sheet); border-left: 4px solid var(--org); padding: 8px 12px; margin: 10px 0; }
@@ -160,6 +160,7 @@ fieldset.picks { padding: 0; border: 0; }
 .failed .step-name { color: var(--muted); }
 .off .step-name { text-decoration: line-through; color: var(--muted); }
 .step-more { grid-column: 1 / -1; padding: 0 12px 12px 48px; }
+.step-more > p + .row { margin-top: 12px; }
 .choice { margin: 0 0 12px; padding: 0; border: 0; font-size: 15px; }
 .choice legend { padding: 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 12px; }
