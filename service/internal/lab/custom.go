@@ -88,11 +88,11 @@ func (c *Creature) StartFrom(creature json.RawMessage) error {
 	return c.checkRoadmap()
 }
 
-// NameTemplates puts the templates that were applied in front of the name of a creature that starts from another app's,
-// unless the GM has named it: that app has nothing else to tell from. Elite and Weak go first, as in Encounter
-// Builder's withTemplates.
+// NameTemplates puts the templates that were applied in front of the name of a creature that starts from another app's
+// or from scratch, as that app has nothing else to tell from. Not if the GM renamed another app's creature; one from
+// scratch has no name to compare with. Elite and Weak go first, as in Encounter Builder's withTemplates.
 func (c *Creature) NameTemplates() {
-	if c.Custom == nil || c.Name != c.customName {
+	if c.Base != nil || c.Custom != nil && c.Name != c.customName {
 		return
 	}
 	var first, rest []string

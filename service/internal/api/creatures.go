@@ -54,6 +54,11 @@ func view(c lab.Creature) creatureView {
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(v.JSON, &doc) == nil && doc != nil {
 		doc["name"], _ = json.Marshal(c.Name)
+		var block map[string]json.RawMessage
+		if c.Base == nil && c.Custom == nil && json.Unmarshal(doc["stat_block"], &block) == nil && block != nil { // from scratch, it's the engine's placeholder
+			block["name"] = doc["name"]
+			doc["stat_block"], _ = json.Marshal(block)
+		}
 		v.JSON, _ = json.Marshal(doc)
 		if c.Share != nil && c.Share.On && c.Original() {
 			credited, err := replay.CreditOwner(v.JSON, c.Name, c.Share.Author, c.Updated.Year())

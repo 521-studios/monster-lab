@@ -513,7 +513,9 @@ components:
   schemas:
     Name: { type: string, minLength: 1, maxLength: 200 }
     Base:
-      description: A catalog creature, pinned to a pfsrd2 schema version. Null means built from scratch.
+      description: |
+        A catalog creature, pinned to a pfsrd2 schema version. Null means built from scratch. `/replay` always puts such a
+        creature's applied templates in front of its name in the finished `json` ("Elite Bog Thing").
       type: [object, "null"]
       additionalProperties: false
       required: [game_id, version]
