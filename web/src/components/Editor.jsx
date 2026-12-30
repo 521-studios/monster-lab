@@ -594,6 +594,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               <CreatureStatBlock
                 data={{ ...block, name: creature.name }}
                 patches={patches}
+                get={pfsrd2.get}
                 editLabel={(path) => {
                   if (path === LEVEL) return finished && Number.isInteger(level) ? levelLabel : null
                   if (!finished) return null
