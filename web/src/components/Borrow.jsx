@@ -18,7 +18,7 @@ const minus = (n) => String(n).replace('-', '−')
 // onBorrow(steps) saves them as one change. draft is a ref that outlives the box, which a press
 // outside closes: { donor, chosen } while parts are chosen, or null. kind is the only kind of part
 // it lists at first, when it was opened from that kind's place on the stat block, and at is that
-// place: its group comes first. licence is the creature's, and toSharing is there if it's shared: it takes the GM to Sharing. gear: the app keeps the creature's gear, so weapons aren't borrowed.
+// place: its group comes first. gear: the app keeps the creature's gear, so weapons aren't borrowed.
 export default function Borrow({ creature, licence, edition, toSharing, settled, draft, gear, kind, at, onBorrow, onClose }) {
   const [donor, setDonor] = useState(draft.current?.donor ?? null) // { entry_id, game_id, version, name, edition }
   const [part, setPart] = useState(null)
@@ -172,7 +172,6 @@ function Parts({ donor, creature, licence, edition, toSharing, settled, part, dr
   )
 }
 
-// Says when borrowing would put the creature under both licences. from is the donor's, and licence the creature's.
 export function Mixes({ donor, from, licence, toSharing }) {
   const own = licencesIn(licence)
   const [theirs] = licencesIn(from)

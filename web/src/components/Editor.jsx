@@ -8,6 +8,7 @@ import { AGAINST, actions, changesOf, createHistory, levelStep, templateOn } fro
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
 import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
+import { scratchLicence } from '../licence.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
 import { GEAR, lineOf, takeOff, wornSteps, wornText } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
@@ -102,7 +103,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             },
             () => "Couldn't reload it either, so what you see may be out of date.",
           )
-          setError(showSharing && e.body?.error === 'mixed' ? <span className="unshare">{what} <button type="button" className="link" onClick={showSharing}>Go to Sharing</button>. {now}</span> : `${what} ${now}`)
+          setError(showSharing && e.body?.error === 'mixed' ? (
+            <span className="unshare">Not saved: this creature is shared, and a shared creature can't mix the ORC License and the Open Game License. <button type="button" className="link" onClick={showSharing}>Stop sharing</button> it first. {now.replace('This is what is saved.', "The stat block below shows what's saved.")}</span>
+          ) : `${what} ${now}`)
           setFails((n) => n + 1)
         },
         onChange: () => redraw((n) => n + 1),
@@ -315,7 +318,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     save({ ...orElse(all.length > 1 ? act.addGroup(all) : act.add(step), undo), says })
   }
   const borrow = {
-    creature: shown?.creature, licence: (creature.json ?? shown?.creature)?.license, edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
+    creature: shown?.creature, licence: (creature.json ?? shown?.creature)?.license ?? (scratch ? scratchLicence(edition) : undefined), edition, toSharing, settled, draft: borrowing, gear: Boolean(gear), // not the app's gear, which no step can replace
     onBorrow: (steps) => {
       const was = borrowing.current
       borrowing.current = null
@@ -378,6 +381,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       try {
         const c = await call()
         show(c)
+        setError(null)
         onChanged(c)
       } catch (e) {
         failed = e

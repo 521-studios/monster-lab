@@ -10,7 +10,7 @@ import (
 // Devon, 2026-12-24). It goes by the licence each book prints, not by edition.
 var (
 	ErrMixed    = errors.New("this creature has content under both the ORC License and the Open Game License, so it can't be shared")
-	ErrWouldMix = errors.New("this creature is shared, and that would put content under both the ORC License and the Open Game License in it: stop sharing it first")
+	ErrWouldMix = errors.New("this creature is shared, and a shared creature can't mix the ORC License and the Open Game License: stop sharing it first")
 	ErrUnsure   = errors.New("what this creature's licence would be couldn't be worked out just now, so it can't be shared yet: try again")
 )
 

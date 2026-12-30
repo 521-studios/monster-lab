@@ -37,8 +37,7 @@ export const Picks = ({ label, names, disabled, note, onPick }) =>
     </div>
   ) : null
 
-// Which edition a search looks in. It starts on the creature's own each time a search
-// opens, so nobody mixes the two by accident.
+// Which edition a search looks in.
 export const Editions = ({ value, onChange }) => (
   <div className="editions" role="group" aria-label="Edition">
     {Object.entries(EDITIONS).map(([k, name]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}
