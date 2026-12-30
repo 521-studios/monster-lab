@@ -80,7 +80,7 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }
   )
 }
 
-// The change stack, newest first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
+// The change stack, last applied first. after: a sentence on what an app puts on the creature after them. rows is the replay's, or null while it runs.
 // doing: a sentence on a change that's being saved, if that can take long.
 // printed: the options its book has for it.
 // bringsOf(step) is the templates that the book has with a printed option, { name, on }; onBring(step, one of them) puts it on, or takes it off.

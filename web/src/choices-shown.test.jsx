@@ -85,3 +85,15 @@ test('a full list of several says how to change it; a list of one never turns th
   assert.doesNotMatch(html(2, [0]), /picked|disabled/)
   assert.doesNotMatch(html(1, [0]), /picked|disabled/)
 })
+
+test('an ability can be read before it is picked, without the numbers its level has yet to set', () => {
+  const item = { subtype: 'ability', name: 'Shatter', frequency: 'once per day', trigger: 'It falls.', text: 'It hurts.', effect: 'Bones fly.', range: { text: '15 feet' }, success: 'Nothing.', failure: 'It hurts more.', damage: [{ formula: '1d6' }], saving_throw: [{ dc: 99 }] }
+  const html = (o) => renderToStaticMarkup(<Choices step={{ params: {} }} row={{ choices: [{ id: 'x', selection: { min: 0, max: 2, options: [o, { name: 'Plain', effects: [{ operation: 'adjustment', value: 1 }] }] } }] }} />)
+  const said = (h) => h.replace(/<\/?(span|b|p|i|em)\b[^>]*>/g, '').replace(/\s+/g, ' ')
+  const out = html({ name: 'Bony', effects: [{ item }], note: 'The book gives no distance.' })
+  assert.match(out, /aria-label="Read Bony" aria-expanded="false"/)
+  assert.match(said(out), /hidden="".*Shatter Range 15 feet\. Frequency once per day; Trigger It falls\. It hurts\. Effect Bones fly\.<div>Success Nothing\.<\/div><div>Failure It hurts more\.<\/div><\/div>Our note: The book gives no distance\./)
+  assert.doesNotMatch(said(html({ name: 'Shatter', effects: [{ item: { ...item, text: 'It hurts once per day.' } }] })), /<div>Shatter|Frequency/) // the row and the words say them
+  assert.doesNotMatch(out, /1d6|99|Read Plain/)
+  assert.doesNotMatch(html({ name: 'Trait', effects: [{ item: { subtype: 'trait', name: 'Holy', text: 'Words.' } }] }), /Read/)
+})

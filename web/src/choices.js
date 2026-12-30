@@ -17,6 +17,10 @@ export function optionName(o) {
   return first || (o.effects || []).map(optionName).find(Boolean) || 'Unnamed'
 }
 
+// The abilities an option adds that have words to read. Their DC and damage are left out: the words say them, and the
+// structured ones aren't worked out for the creature's level until it's picked.
+export const readable = (o) => (o.effects || []).map((e) => e.item).filter((i) => i?.subtype === 'ability').map((i) => ({ ...i, text: i.text || i.universal_monster_ability?.text })).filter((i) => i.text || i.effect || i.trigger)
+
 const answer = (params, id) => params.selections?.find((a) => a.id === id)
 
 // The options in use: the saved ones, or the default when nothing is saved.

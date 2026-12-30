@@ -717,7 +717,7 @@ test("a printed option's templates follow what is picked in it", async () => {
   assert.deepEqual([t.order(), t.errors.at(-1)], ['Ghoul', 'that change is gone'])
 })
 
-test("a template goes just under an Elite or Weak that's on, and undoes and redoes there", async () => {
+test("a template goes just under an Elite or Weak, and undoes and redoes there", async () => {
   const { h, act, steps } = setup()
   const t = (name, more) => ({ kind: 'template', params: { name }, ...more })
   const names = () => steps().map((s) => s.params.name).join(' ')
@@ -734,7 +734,10 @@ test("a template goes just under an Elite or Weak that's on, and undoes and redo
   assert.equal(names(), 'Skeleton Elite Weak')
   await h.run(act.add({ kind: 'training', params: { name: 'x' } })) // only templates move
   assert.equal(names(), 'Skeleton Elite Weak x')
-  assert.equal(placeFor([t('Elite', { on: false })], t('Air')), undefined)
+  const off = setup() // with Elite off, then on again, it's as if Elite had been on all along
+  await off.h.run(off.act.add(t('Elite'))); await off.h.run(off.act.toggle(off.steps()[0])); await off.h.run(off.act.add(t('Skeleton'))); await off.h.run(off.act.toggle(off.steps()[1]))
+  assert.deepEqual(off.steps().map((s) => [s.params.name, s.on]), [['Skeleton', true], ['Elite', true]])
+  assert.equal(placeFor([t('Elite', { on: false }), t('Weak', { on: true })], t('Air')), 0)
   assert.equal(placeFor([t('Elite', { on: true, group: 'g' })], t('Air')), undefined) // it came with a printed option
   assert.equal(placeFor([t('Elite', { on: true, group: 'g' }), t('Air', { on: true }), t('Weak', { on: true })], t('Fire')), 2)
 })
