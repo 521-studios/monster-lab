@@ -18,11 +18,11 @@ const IMMUNITIES = ['fire', 'poison', 'mental', 'paralyzed', 'sleep', 'death eff
 // Adds one thing to a list. end is items.js's endAt. onAdd(step) saves it. more is for the
 // form: what a search starts with, and where else it can send the GM. onBorrow goes to
 // borrowing one of these instead.
-export default function AddDialog({ end, creature, edition, toSharing, settled, drafts, onAdd, onBorrow, onClose, ...more }) {
+export default function AddDialog({ end, creature, edition, settled, drafts, onAdd, onBorrow, onClose, ...more }) {
   const Form = { trait: Trait, Speed, ability: Ability, Strike: AddStrike, 'Strike trait': AddStrikeTrait, damage: AddDamage, item: GearSearch, sense: AddSense, language: AddLanguage, rank: AddSpell, spells: AddSpells, 'HP entry': AddToHPLine }[end.what] || Defense
   return (
     <Popup name={end.label} onClose={onClose}>
-      <Form end={end} creature={creature} edition={edition} toSharing={toSharing} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
+      <Form end={end} creature={creature} edition={edition} settled={settled} drafts={drafts} onAdd={onAdd} {...more} />
       {KINDS[end.what] ? <button type="button" className="quiet own" onClick={onBorrow}>Borrow {end.what === 'spells' ? 'them' : 'one'} from a creature</button> : null}
     </Popup>
   )

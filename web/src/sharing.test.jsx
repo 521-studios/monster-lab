@@ -4,9 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import Sharing from './components/Sharing.jsx'
 import CreatureList from './components/CreatureList.jsx'
 import RoadMap from './components/RoadMap.jsx'
-import { Editions } from './components/form.jsx'
+import { Mixes } from './components/Borrow.jsx'
 import { GEAR } from './gear.js'
-import { booksIn, broughtBy, licencesIn, unfitIn } from './licence.js'
+import { booksIn, broughtBy, licencesIn, scratchLicence, unfitIn } from './licence.js'
 
 test('offers what the creature allows', () => {
   const draw = (share, level = 5) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level, share, json: {} }} />)
@@ -22,7 +22,7 @@ test('offers what the creature allows', () => {
 test('a mixed creature says why it stays private', () => {
   const orc = { license: 'Open RPG Creative license', sections: [{ license: 'OPEN GAME LICENSE Version 1.0a' }] }
   const draw = (license, share) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license } }} />)
-  assert.match(draw(orc), /content under both the ORC License and the Open Game License 1\.0a, so it can&#x27;t be shared/)
+  assert.match(draw(orc), /content under both the ORC License and the Open Game License, so it can&#x27;t be shared/)
   assert.match(draw({ ...orc, sections: [] }), /worked out just now/) // the rules service was down
   for (const html of [draw(orc), draw({ ...orc, sections: [] })]) assert.ok(!html.includes('Share with'))
   const on = draw(orc, { on: true, author_name: 'Ann' })
@@ -54,11 +54,13 @@ test('only a published step brings a licence', () => {
   assert.equal(broughtBy({ kind: 'remove', params: from }), null)
 })
 
-test("a shared creature can't take the other edition's content", () => {
-  const draw = (value, toSharing) => renderToStaticMarkup(<Editions own="legacy" value={value} toSharing={toSharing} />)
-  assert.match(draw('remastered', () => {}), /can&#x27;t take Remastered content/)
-  assert.ok(!draw('legacy', () => {}).includes('shared'))
-  assert.ok(!draw('remastered', null).includes('shared'))
+test('borrowing warns when it would put the creature under both licences, whatever the editions', () => {
+  const [orc, ogl] = ['Open RPG Creative license', 'OPEN GAME LICENSE Version 1.0a'].map((license) => ({ license }))
+  const draw = (licence, from, toSharing) => renderToStaticMarkup(<Mixes donor={{ name: 'Troll', edition: 'legacy' }} {...{ licence, from, toSharing }} />)
+  assert.match(draw(orc, ogl), /Troll is under the Open Game License, and this creature is under the ORC License/)
+  assert.match(draw(orc, ogl, () => {}), /This creature is shared.*Stop sharing/)
+  assert.match(draw(scratchLicence('legacy'), orc), /this creature is under the Open Game License/)
+  for (const [licence, from] of [[orc, orc], [scratchLicence('remastered'), orc], [{ ...orc, sections: [ogl] }, ogl], [undefined, ogl], [orc, undefined]]) assert.equal(draw(licence, from, () => {}), '')
 })
 
 test('names the books a licence credits', () => {

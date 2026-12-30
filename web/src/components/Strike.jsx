@@ -6,7 +6,7 @@ import { Editions, Field, OtherEdition, Send, form, tidy, useSearch } from './fo
 // Finds a published weapon, each with the Strike this creature would have with it. replaces
 // is the Strike it takes the place of, if any. onRefused(row, why) is for one that the
 // engine can't work out; without it, those can't be chosen.
-export function WeaponSearch({ creature, edition, toSharing, settled, replaces, q, onType, onAdd, onRefused }) {
+export function WeaponSearch({ creature, edition, settled, replaces, q, onType, onAdd, onRefused }) {
   const text = tidy(q)
   const [from, setFrom] = useState(edition)
   const { found, error } = useSearch('weapons', text, from)
@@ -14,9 +14,9 @@ export function WeaponSearch({ creature, edition, toSharing, settled, replaces, 
   return (
     <>
       <input type="search" autoFocus value={q} maxLength={60} onChange={(e) => onType(e.target.value)} placeholder="Find a weapon" aria-label="Find a weapon" />
-      <Editions own={edition} value={from} onChange={setFrom} toSharing={toSharing} />
+      <Editions value={from} onChange={setFrom} />
       {error ? <p className="error" role="alert">{error}</p> : null}
-      {text && (from === edition || !toSharing) ? (
+      {text ? (
         <ul>
           {rows.map((w) => (
             <li key={idOf(w)}>
@@ -35,7 +35,7 @@ export function WeaponSearch({ creature, edition, toSharing, settled, replaces, 
 
 // Adds a Strike: a published weapon's, or the GM's own. start: what to look for first. onGear: where
 // weapons are added, in an app that keeps the creature's gear.
-export function AddStrike({ end, creature, edition, toSharing, settled, drafts, onAdd, onGear, start = '' }) {
+export function AddStrike({ end, creature, edition, settled, drafts, onAdd, onGear, start = '' }) {
   const [q, setQ] = useState(start)
   const [writing, setWriting] = useState(onGear ? { start: NEW_STRIKE } : null) // { start: what the form starts with, why, from: why a weapon isn't worked out, and its row }
   if (writing) {
@@ -49,7 +49,7 @@ export function AddStrike({ end, creature, edition, toSharing, settled, drafts, 
   }
   return (
     <div className="picker">
-      <WeaponSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(w, why) => setWriting({ why, start: fieldsFrom(w.item), from: w })} />
+      <WeaponSearch creature={creature} edition={edition} settled={settled} q={q} onType={setQ} onAdd={onAdd} onRefused={(w, why) => setWriting({ why, start: fieldsFrom(w.item), from: w })} />
       <button type="button" className="quiet own" onClick={() => setWriting({ start: { ...NEW_STRIKE, name: tidy(q) } })}>Write your own</button>
     </div>
   )

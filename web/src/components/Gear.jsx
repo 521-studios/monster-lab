@@ -31,7 +31,7 @@ const Unknown = ({ worn, onAC }) =>
 
 // Searches armor and shields, each with what it would change on this creature. swap: what
 // useWorn found, to swap that for another of its kind. onStrike(text) opens the search for weapons.
-export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd, onAC, onStrike }) {
+export function GearSearch({ creature, edition, settled, swap, onAdd, onAC, onStrike }) {
   const only = swap?.slot
   const [q, setQ] = useState('')
   const [from, setFrom] = useState(edition)
@@ -46,18 +46,17 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
     }) || [],
     [found, creature, worn, swap, only],
   )
-  const blocked = from !== edition && toSharing
   const stuck = [...new Set(rows.filter((r) => r.stuck).map((r) => r.old))]
   const find = `Find ${{ armor: 'armor', shield: 'a shield' }[only] ?? 'armor or a shield'}`
   return (
     <div className="picker">
       <input type="search" autoFocus value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder={find} aria-label={only ? find : `${find}, or type an item`} />
-      <Editions own={edition} value={from} onChange={setFrom} toSharing={toSharing} />
+      <Editions value={from} onChange={setFrom} />
       {error ? <p className="error" role="alert">{error}</p> : null}
-      {!blocked && stuck.map((w) => <Unknown key={w.entry.lab_id} worn={w} onAC={onAC} />)}
+      {stuck.map((w) => <Unknown key={w.entry.lab_id} worn={w} onAC={onAC} />)}
       {text ? (
         <ul>
-          {blocked ? null : rows.map((r) => (
+          {rows.map((r) => (
             <li key={idOf(r)}>
               <button type="button" disabled={!settled || !worn || r.stuck || Boolean(r.refused)} onClick={() => onAdd(gearStep(r, r.old, worn))}>
                 <b>{r.name}</b> <OtherEdition own={edition} value={from} />
@@ -69,7 +68,7 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
           {!only && found.q === text && found.rows.weapon ? (
             <li><p>{found.rows.weapon} is a weapon: <button type="button" className="link" onClick={() => onStrike(text)}>add it from + Strike</button></p></li>
           ) : null}
-          {only ? (found.q === text && !rows.length && !blocked ? <li><p>No published {only} matches “{text}”.</p></li> : null) : (
+          {only ? (found.q === text && !rows.length ? <li><p>No published {only} matches “{text}”.</p></li> : null) : (
             <li><button type="button" disabled={!settled} onClick={() => onAdd(plainItem(text))}>Add “{text}”<small className="about">a plain item, with no numbers</small></button></li>
           )}
         </ul>
@@ -80,13 +79,13 @@ export function GearSearch({ creature, edition, toSharing, settled, swap, onAdd,
 
 // What can be done with something on the Items line: armor and shields can be swapped, or
 // taken off with their numbers. onTakeOff({ entry, row }, all it wears) does that; onRemove() takes only the words.
-export function GearItem({ entry, creature, edition, toSharing, settled, onSwap, onTakeOff, onRemove, onAC }) {
+export function GearItem({ entry, creature, edition, settled, onSwap, onTakeOff, onRemove, onAC }) {
   const [swapping, setSwapping] = useState(false)
   const linked = wornBy(creature).some((w) => w.entry.lab_id === entry.lab_id)
   const all = useWorn(creature)
   const worn = all?.find((w) => w.entry.lab_id === entry.lab_id)
   if (linked && !all) return <p className="mute">Loading…</p>
-  if (swapping && worn) return <GearSearch creature={creature} edition={edition} toSharing={toSharing} settled={settled} swap={worn} onAdd={onSwap} onAC={onAC} />
+  if (swapping && worn) return <GearSearch creature={creature} edition={edition} settled={settled} swap={worn} onAdd={onSwap} onAC={onAC} />
   const known = worn?.row?.item
   return (
     <>
