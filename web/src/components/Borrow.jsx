@@ -7,7 +7,6 @@ import { levelOf } from '../numbers.js'
 import { strikeText } from '../strikes.js'
 import { EDITIONS } from '../roadmaps.js'
 import { idOf } from '../ids.js'
-import { licencesIn } from '../licence.js'
 import Popup from './Popup.jsx'
 import { Editions, Send, form, tidy, useBoth } from './form.jsx'
 
@@ -19,13 +18,13 @@ const minus = (n) => String(n).replace('-', '−')
 // outside closes: { donor, chosen } while parts are chosen, or null. kind is the only kind of part
 // it lists at first, when it was opened from that kind's place on the stat block, and at is that
 // place: its group comes first. gear: the app keeps the creature's gear, so weapons aren't borrowed.
-export default function Borrow({ creature, licence, edition, toSharing, settled, draft, gear, kind, at, onBorrow, onClose }) {
+export default function Borrow({ creature, edition, settled, draft, gear, kind, at, onBorrow, onClose }) {
   const [donor, setDonor] = useState(draft.current?.donor ?? null) // { entry_id, game_id, version, name, edition }
   const [part, setPart] = useState(null)
   return (
     <Popup name={donor ? `Borrow from ${donor.name}` : 'Borrow from a creature'} onClose={onClose}>
       {!donor ? <Find edition={edition} onPick={setDonor} /> : (
-        <Parts key={idOf(donor)} {...{ donor, creature, licence, edition, toSharing, settled, part, draft, gear, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
+        <Parts key={idOf(donor)} {...{ donor, creature, edition, settled, part, draft, gear, kind, at, onBorrow }} onPart={setPart} onDonor={(d) => { draft.current = null; setPart(null); setDonor(d) }} />
       )}
     </Popup>
   )
@@ -63,7 +62,7 @@ function Find({ edition, onPick }) {
 
 const focusOn = (el) => el?.focus() // once, as it appears
 
-function Parts({ donor, creature, licence, edition, toSharing, settled, part, draft, gear, kind, at, onPart, onDonor, onBorrow }) {
+function Parts({ donor, creature, edition, settled, part, draft, gear, kind, at, onPart, onDonor, onBorrow }) {
   const [got, setGot] = useState(null) // { entry } or { error }
   const [twin, setTwin] = useState(null) // the same creature in this one's edition
   const [tries, setTries] = useState(0)
@@ -103,7 +102,6 @@ function Parts({ donor, creature, licence, edition, toSharing, settled, part, dr
   const n = part ? all.findIndex((p) => p.item === part.item) : -1
   const others = kept.filter((k) => k.n !== n) // the part can be a chosen one, to change how it comes
   const withPart = (how) => (others.length < kept.length ? kept.map((k) => (k.n === n ? { n, ...how } : k)) : [...kept, { n, ...how }])
-  const mixes = <Mixes {...{ donor, licence, toSharing }} from={got.entry.license} />
   const borrow = (picks) => {
     const steps = borrowSteps(creature, donor, got.entry, picks)
     if (settled && steps.length) onBorrow(steps)
@@ -111,7 +109,7 @@ function Parts({ donor, creature, licence, edition, toSharing, settled, part, dr
   if (n >= 0)
     return (
       <Confirm
-        {...{ donor, creature, settled, mixes }}
+        {...{ donor, creature, settled }}
         part={all[n]}
         pick={kept.find((k) => k.n === n)}
         items={(how) => lineIn(creature, got.entry, how ? withPart(how) : others, n)}
@@ -140,7 +138,6 @@ function Parts({ donor, creature, licence, edition, toSharing, settled, part, dr
               ))}
             </ul>
           </div>
-          {mixes}
           <Send disabled={!settled}>{kept.length === 1 ? 'Borrow it' : `Borrow all ${kept.length}`}</Send>
         </form>
       ) : null}
@@ -172,21 +169,12 @@ function Parts({ donor, creature, licence, edition, toSharing, settled, part, dr
   )
 }
 
-export function Mixes({ donor, from, licence, toSharing }) {
-  const own = licencesIn(licence)
-  const [theirs] = licencesIn(from)
-  if (!own.length || !theirs || own.includes(theirs)) return null
-  return toSharing ? (
-    <p className="unshare">{donor.name} is under the {theirs}. This creature is shared under the {own[0]}, so it can't borrow from it. <button type="button" className="link" onClick={toSharing}>Stop sharing</button> it first.</p>
-  ) : <p className="mute">{donor.name} is under the {theirs}, and this creature is under the {own[0]}. If you borrow from it, this creature can't be shared.</p>
-}
-
 const DICE = ['no dice', 'one die', 'two dice', 'three dice', 'four dice']
 
 // items(how): borrow.js's lineIn for the part with those already chosen, or for only those without how.
 // own: the creature's traits that this one can take the place of.
 
-function Confirm({ donor, creature, part, pick, items, own, from, mixes, others, settled, onBack, onKeep, onBorrow }) {
+function Confirm({ donor, creature, part, pick, items, own, from, others, settled, onBack, onKeep, onBorrow }) {
   const [printed, setPrinted] = useState(Boolean(pick?.printed))
   const [without, setWithout] = useState(Boolean(pick?.dice)) // the rune that the Strike hasn't the dice for
   const [over, setOver] = useState(pick?.over ?? '')
@@ -230,7 +218,6 @@ function Confirm({ donor, creature, part, pick, items, own, from, mixes, others,
       {!printed && !same && move.left.length ? <div><p className="mute">Check {move.left.length === 1 ? 'this' : 'these'}, which can't be moved:</p><ul className="left">{move.left.map((t) => <li key={t}>{t} stays as printed</li>)}</ul></div> : null}
       {!printed && !same && move.high ? <p className="mute">Check {move.high}: it adds more than most Strikes do at level {minus(to)}.</p> : null}
       {goes ? <label className="keep"><input type="checkbox" checked={printed} onChange={(e) => setPrinted(e.target.checked)} /> Keep the printed numbers</label> : null}
-      {same ? null : mixes}
       <div className="row">
         <Send disabled={!settled || same}>{others ? `Borrow all ${others + 1}` : 'Borrow it'}</Send>
         <button type="button" disabled={same} onClick={() => onKeep(how)}>{others ? 'Borrow more with them' : 'Borrow more with it'}</button>

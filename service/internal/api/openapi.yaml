@@ -250,9 +250,9 @@ paths:
     put:
       summary: Share a creature with everyone, or change its credit
       description: |
-        It needs a finished stat block (else 409 `no_block`). 409 `mixed`: it's under both the
-        ORC and the OGL, so only you can have it. 409 `hidden`: a moderator has hidden it.
-        503 `pending`: which licences it's under couldn't be worked out just now.
+        It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator has hidden it.
+        One that mixes ORC and OGL content can be shared like any other: `json.license` has both
+        licences, and says what is under which.
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -274,7 +274,6 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
     delete:
       summary: Stop sharing
       description: Copies other apps already keep stay as they are.
@@ -330,7 +329,7 @@ paths:
   /api/ml/reports:
     get:
       summary: "Admins only: creatures that were reported or are hidden"
-      description: Needs an admin's own sign-in. A personal API token doesn't carry the role. A `mixed` creature comes without its level, traits and size, as only its owner may read it.
+      description: Needs an admin's own sign-in. A personal API token doesn't carry the role.
       x-scopes: [ml.read]
       responses:
         "200":
@@ -499,9 +498,8 @@ components:
     Error:
       description: |
         `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`,
-        `mixed` or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
-        block; `mixed`: it would be shared with both ORC and OGL content in it;
-        `hidden`: a moderator has hidden it),
+        or `hidden` (409; on `busy`, try again; `no_block`: there is no finished stat
+        block; `hidden`: a moderator has hidden it),
         `too_big` (413: a request over 128 KB, or a creature over 380 KB), or `pending`
         (503: it couldn't be worked out just now; try again)
       content:
@@ -566,7 +564,7 @@ components:
         level: { type: [integer, "null"], description: "The finished block's level. Null if there is no block. Creatures last saved before 2026-12-23 may also have null here until they're saved or searched for." }
         traits: { type: array, items: { type: string } }
         size: { type: string, description: "Such as `Large`, or empty" }
-        mixed: { type: boolean, description: "It has content under both the ORC License and the OGL, or new content whose licence couldn't be worked out yet. It can't be shared, and if it already is, only its owner can find or read it." }
+        mixed: { type: boolean, description: "It has content under both the ORC License and the OGL. `json.license` then has a section named `What is under which licence`, with a part for each." }
         share: { $ref: "#/components/schemas/Share", description: "In your own list, if it was ever shared" }
         author_name: { type: string, description: "With `scope=community`: who it's credited to" }
     Share:

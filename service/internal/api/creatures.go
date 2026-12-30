@@ -88,9 +88,6 @@ func readLevel(id string, doc json.RawMessage) *int {
 // up to holdTime for each build of the data, if a replay loses something that may be back, as while rules data is being published.
 func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	if h.replay.Current(ctx, c) {
-		if c.Finished.Brought == nil { // stored before it was kept
-			c.Finished.Brought = c.Brought(c.Finished.Results)
-		}
 		return true
 	}
 	ctx, cancel := context.WithTimeout(ctx, replayTime)
@@ -113,7 +110,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		}
 	}
 	if !done {
-		f.JSON, f.Level, f.Brought = c.Finished.JSON, c.Finished.Level, c.Finished.Brought
+		f.JSON, f.Level = c.Finished.JSON, c.Finished.Level
 	}
 	c.Finished = f
 	return done
@@ -470,15 +467,10 @@ func (h creatures) update(w http.ResponseWriter, r *http.Request, status int, ch
 	ctx, cancel := context.WithTimeout(r.Context(), replayTime) // for every try together
 	defer cancel()
 	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
-		h.finish(ctx, c) // so that a change answers only for what it does itself
-		was := c.BothLicences()
 		if err := change(c); err != nil {
 			return err
 		}
 		h.finish(ctx, c)
-		if c.Share != nil && c.Share.On && c.BothLicences() && !was {
-			return lab.ErrWouldMix
-		}
 		return nil
 	})
 	reply(w, status, view(c), err)
@@ -523,10 +515,6 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusConflict, "hidden", err.Error())
 	case errors.Is(err, lab.ErrNoBlock):
 		writeError(w, http.StatusConflict, "no_block", err.Error())
-	case errors.Is(err, lab.ErrMixed), errors.Is(err, lab.ErrWouldMix):
-		writeError(w, http.StatusConflict, "mixed", err.Error())
-	case errors.Is(err, lab.ErrUnsure):
-		writeError(w, http.StatusServiceUnavailable, "pending", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())
 	case errors.Is(err, store.ErrBusy):

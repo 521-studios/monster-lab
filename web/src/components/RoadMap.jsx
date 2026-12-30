@@ -38,7 +38,7 @@ export default function RoadMap({ params, onEdit }) {
         </select>
       </label>
       <p id="edition-note" className="mute">
-        It decides the licence, and which edition a search looks in first. Mixing the two keeps the creature private.
+        It decides the licence, and which edition a search looks in first.
       </p>
     </>
   )

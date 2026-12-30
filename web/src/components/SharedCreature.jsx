@@ -6,6 +6,8 @@ import { errorMessage } from '../api/errors.js'
 import { focusTitle } from '../focus.js'
 import { idOf } from '../ids.js'
 import Guard from './Guard.jsx'
+import { UNDER } from '../licence.js'
+import UnderEach from './UnderEach.jsx'
 
 const maxReason = 500
 
@@ -70,6 +72,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           <details className="licence">
             <summary>Licence and credits</summary>
             <Guard block={license} message="The licence can't be drawn.">
+              <UnderEach licence={license} />
               <Licence section={license} />
             </Guard>
           </details>
@@ -97,7 +100,7 @@ function Licence({ section }) {
     <>
       <h3>{section.name}</h3>
       <Markdown block text={section.text} />
-      {(section.sections || []).map((s, i) => <Licence key={i} section={s} />)}
+      {(section.sections || []).filter((s) => s.name !== UNDER).map((s, i) => <Licence key={i} section={s} />)}
     </>
   )
 }

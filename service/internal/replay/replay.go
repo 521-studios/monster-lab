@@ -20,7 +20,7 @@ import (
 
 // version is part of every key, as is engine.Sum. Raise it when a change here, not in
 // the engine, makes a replay come out differently: stored results are worked out again as they're read.
-const version = 11
+const version = 12
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -82,6 +82,11 @@ func (r *Replayer) Run(ctx context.Context, c *lab.Creature) (f lab.Finished, do
 	if err != nil {
 		slog.Error("replay: untag", "creature", c.ID, "err", err)
 		return lab.Finished{Results: f.Results, Error: broke}, false
+	}
+	r = &Replayer{r.rules, r.cache, f.Data} // the build the block was made from
+	if doc, err = r.attribute(ctx, c, f.Results, doc); err != nil {
+		slog.Error("replay: attribute", "creature", c.ID, "err", err)
+		return lab.Finished{Results: f.Results, Error: why(err)}, false
 	}
 	f.JSON = doc
 	return f, true
@@ -197,7 +202,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		f.Results = append(f.Results, res)
 	}
 	if done {
-		f.Key, f.Data, f.JSON, f.Brought = Key(c), r.build, doc, c.Brought(f.Results)
+		f.Key, f.Data, f.JSON = Key(c), r.build, doc
 		f.Level, _ = level(doc) // the engine refuses a step that breaks it
 	}
 	return f, last, done
@@ -355,11 +360,11 @@ func (r *Replayer) credits(ctx context.Context, params json.RawMessage) (json.Ra
 	if err := json.Unmarshal(params, &t); err != nil {
 		return nil, err
 	}
-	s, err := r.cached(hash("credits", t.EntryID, t.GameID, t.Version), func() (state, error) {
-		l, err := r.rules.Licence(ctx, t)
-		return state{creature: l}, err
-	})
-	return s.creature, err
+	entry, err := r.entry(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	return licenceOf(entry)
 }
 
 // engineError is a failure that isn't the rules service's.

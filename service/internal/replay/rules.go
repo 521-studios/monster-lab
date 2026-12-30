@@ -83,15 +83,7 @@ func (r *Rules) Build(ctx context.Context) string {
 	return b.id
 }
 
-// Licence gets a published entry's licence, with the credits in it. "null" if it has none.
-func (r *Rules) Licence(ctx context.Context, b lab.Base) (json.RawMessage, error) {
-	doc, err := r.entry(ctx, b)
-	if err != nil {
-		return nil, err
-	}
-	return licenceOf(doc)
-}
-
+// licenceOf is a published entry's licence, with the credits in it. "null" if it has none.
 func licenceOf(doc json.RawMessage) (json.RawMessage, error) {
 	var e struct {
 		License json.RawMessage `json:"license"`

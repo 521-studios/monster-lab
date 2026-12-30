@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
-import { pfsrd2 } from '../api/pfsrd2.js'
 import { published } from '../ids.js'
-import { booksIn, broughtBy, licencesIn, unfitIn } from '../licence.js'
-import { stepLabel } from '../replay.js'
+import { booksIn, licencesIn } from '../licence.js'
 import NameField from './NameField.jsx'
+import UnderEach from './UnderEach.jsx'
 
 const maxAuthor = 100
 
 // Whether everyone can see this creature. onShare(author) and onStop() resolve to the
-// error, if there was one. onFix(step) opens a change.
-export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
+// error, if there was one.
+export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const [asking, setAsking] = useState(false)
   const [author, setAuthor] = useState('')
   const [missing, setMissing] = useState(false) // Share was pressed without a credit
@@ -20,18 +19,6 @@ export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
   const heading = useRef(null)
   const credit = useRef(null)
   const { on, hidden } = creature.share || {}
-  const { mixed, steps = [] } = creature
-  const [items, setItems] = useState({}) // the published content on it, by game_id: entries that share one share a book, and so a licence
-  useEffect(() => {
-    if (!mixed) return
-    let alive = true
-    for (const ref of steps.map(broughtBy).filter(Boolean)) {
-      pfsrd2.item(ref).then((e) => alive && setItems((was) => ({ ...was, [ref.game_id]: e })), () => {}) // not named, then
-    }
-    return () => {
-      alive = false
-    }
-  }, [mixed, steps])
 
   const run = async (call) => {
     setBusy(true)
@@ -63,15 +50,7 @@ export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
   // As the API decides it: templates and printed options are published, so they aren't the GM's.
   const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && !published(creature.steps.find((s) => s.id === r.step)))
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
-  const [own, ...more] = [...new Set(licencesIn(license))]
-  const both = more.length ? `content under both the ${own} and the ${list(more)}` : null // else the rules service couldn't say
-  const others = both ? unfitIn(creature, items) : []
-  const unfit = others.length ? (
-    <>
-      <p>The creature itself is under the {own}. {others.length === 1 ? "This isn't" : "These aren't"}:</p>
-      <ul className="mixing">{others.map((s) => <li key={s.id}><button type="button" className="link" onClick={() => onFix(s)}>{stepLabel(s)}</button></li>)}</ul>
-    </>
-  ) : null
+  const under = <UnderEach licence={license} />
 
   let body
   if (hidden) {
@@ -84,26 +63,17 @@ export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
   } else if (on) {
     body = (
       <>
-        <p>
-          {!mixed ? `Shared with the community, credited to ${creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.` : `Sharing is on, but only you can see it: ${both ? `it has ${both}` : "its licence couldn't be worked out just now"}.`}
-        </p>
-        {mixed ? unfit : null}
+        <p>Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.</p>
+        {under}
         <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} onRename={(to) => run(() => onShare(to))} />
         <div className="row">
-          {mixed ? null : <button type="button" onClick={onOpen}>See its community page</button>}
+          <button type="button" onClick={onOpen}>See its community page</button>
           {stop}
         </div>
       </>
     )
   } else if (!Number.isInteger(creature.level)) {
     body = <p className="mute">It can't be shared yet: it has no finished stat block.</p>
-  } else if (mixed) {
-    body = (
-      <>
-        <p>{both ? `This creature has ${both}, so it can't be shared. It's yours to use.` : "Its licence couldn't be worked out just now, so it can't be shared yet. Reload the page to try again."}</p>
-        {unfit}
-      </>
-    )
   } else if (!asking) {
     body = <button type="button" onClick={() => { setAuthor(creature.share?.author_name || ''); setMissing(false); setError(null); setAsking(true) }}>Share with the community</button>
   } else {
@@ -115,8 +85,9 @@ export default function Sharing({ creature, onFix, onShare, onStop, onOpen }) {
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         <p>
-          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under the ${list(licencesIn(license))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
+        {under}
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>Share it</button>
           <button type="button" disabled={busy} onClick={() => setAsking(false)}>Not now</button>
