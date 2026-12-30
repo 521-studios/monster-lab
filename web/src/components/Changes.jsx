@@ -94,7 +94,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
   const placeOf = (s) => steps.indexOf(s)
   return (
     <section className="changes">
-      <h2>
+      <h2 tabIndex={-1}>
         {count} {count === 1 ? 'change' : 'changes'}
         {off ? `, ${off} off` : ''}
       </h2>
@@ -145,7 +145,11 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                       <div className="row">
                         <button type="button" disabled={n === changes.length - 1 || s.kind === 'option'} onClick={() => onMove(s, 1)}>Apply later</button>
                         <button type="button" disabled={n === 0 || s.kind === 'option' || STAYS.includes(changes[n - 1][0].kind)} onClick={() => onMove(s, -1)}>Apply earlier</button>
-                        <button type="button" onClick={() => onRemove(s)}>Delete</button>
+                        <button type="button" onClick={(e) => {
+                          const li = e.currentTarget.closest('li:has(> .step)') // it goes: the focus goes to the next one
+                          ;((li.nextElementSibling ?? li.previousElementSibling)?.querySelector('.step') ?? li.closest('.changes').querySelector('h2')).focus()
+                          onRemove(s)
+                        }}>Delete</button>
                       </div>
                     )}
                   </div>
