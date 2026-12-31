@@ -79,6 +79,8 @@ test("a published line's own runes stay, and only what goes is taken off", () =>
   const { lab_id, ...kept } = own
   assert.deepEqual(data(entry, { striking: '' }), { runes: [kept, obj('vic')], material: obj('silv') }) // vicious isn't in this catalog
   assert.deepEqual(data(entry, { potency: 0, striking: '', material: '' }), { runes: [obj('vic')], material: null })
+  const odd = { ...line('+1 mithral longsword'), game_id: 'w', runes: [obj('pot', 2)], material: obj('mith') } // nor is mithral
+  assert.deepEqual(data(odd, { potency: 2 }), { runes: [obj('pot', 10)], material: obj('mith') })
 })
 
 test('no data when part of it is unknown, so that the engine marks the line', () => {
@@ -89,6 +91,7 @@ test('no data when part of it is unknown, so that the engine marks the line', ()
   assert.equal(data({ ...line('+1 longsword'), game_id: 'w', runes: [] }, { potency: 0 }), undefined) // the name and the data differ
   assert.equal(data({ ...line('+1 vicious longsword'), game_id: 'w', pending: 'rune' }, { potency: 2 }), undefined)
   assert.deepEqual(data({ ...line('+1 longsword'), game_id: 'w', pending: 'rune' }, { potency: 2 }).runes, [obj('pot', 10)]) // known again
+  assert.equal(data(line('+1 vicious longsword'), { potency: 2 }), undefined) // no data of its own to go by
   const [step] = runeSteps(make(plain), make(plain).stat_block.gear[0], readRunes(plain, known), { ...readRunes(plain, known), potency: 1 })
   assert.ok(!('gear' in step.params))
 })

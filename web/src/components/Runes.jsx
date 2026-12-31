@@ -36,7 +36,7 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
   const saved = useRef(false)
   useEffect(() => {
     let alive = true
-    pfsrd2.runes(link, entry.entry_id).then(
+    pfsrd2.runes(link, entry.entry_type === 'weapons' ? entry.entry_id : undefined).then( // a staff's own entry is equipment, which takes no runes
       (found) => {
         if (!alive) return
         setError(null)

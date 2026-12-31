@@ -94,8 +94,9 @@ export function gearData(entry, from, to, all) {
     if (at < 0) return undefined
     runes.splice(at, 1)
   }
-  const material = !to.material ? null : settled && to.material === from.material ? entry.material ?? null : materialOf(to.material, all)
-  return to.material && !material ? undefined : { runes: [...runes, ...added], material }
+  const kept = settled && to.material === from.material
+  const material = kept ? entry.material ?? null : to.material ? materialOf(to.material, all) : null
+  return to.material && !material && !kept ? undefined : { runes: [...runes, ...added], material }
 }
 
 // The steps that rename a weapon's gear line to have the runes in to, and give its Strikes the magical trait. The last
