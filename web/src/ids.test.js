@@ -69,6 +69,22 @@ test('an entry not found by its entry id is looked up by its game_id', async (t)
   assert.equal(asked.length, 3)
 })
 
+test('a template is looked up in the list as last read, which opening the picker reads afresh', async (t) => {
+  const elite = { entry_id: 'e5', name: 'Elite', edition: 'remastered', type: 'monster_templates' }
+  const paths = {}
+  const asked = rules(t, paths)
+  await assert.rejects(pfsrd2.template('Elite', 'remastered'), { status: 404 }) // a failed read isn't kept
+  paths['/search'] = { results: [elite, { ...elite, entry_id: 'e6', edition: 'legacy' }] }
+  asked.length = 0
+  assert.deepEqual(await Promise.all([1, 2].map(async () => (await pfsrd2.template('Elite', 'remastered')).entry_id)), ['e5', 'e5'])
+  assert.equal((await pfsrd2.template('Elite', 'remastered')).entry_id, 'e5')
+  assert.equal(asked.length, 1)
+  paths['/search'] = { results: [elite, { ...elite, name: 'New' }] }
+  assert.equal((await pfsrd2.templates('remastered')).length, 2)
+  assert.equal((await pfsrd2.template('New', 'remastered')).name, 'New')
+  assert.equal(asked.length, 2)
+})
+
 test('rows keep both ids, and a template is applied by both', async (t) => {
   const found = { entry_id: 'e2', game_id: 'g2', name: 'Chain Mail', current_schema_version: '1.0', aonid: 1 }
   const item = { name: 'Chain Mail', stat_block: { offense: { weapon_modes: [{}] } } }

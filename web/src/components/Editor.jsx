@@ -431,7 +431,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     </>
   )
   const findTemplate = async (name) => {
-    const t = (await pfsrd2.templates(edition)).find((x) => x.name === name && x.edition === edition)
+    const t = await pfsrd2.template(name, edition)
     if (!t) throw Object.assign(new Error(`there is no ${name} template for this edition`), { status: 404 })
     return templateStep(t)
   }

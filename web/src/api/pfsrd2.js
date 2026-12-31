@@ -7,6 +7,7 @@ import { idOf, refOf } from '../ids.js'
 const get = (path) => request('GET', `/api/pfsrd2${path}`)
 
 const items = new Map()
+const templates = new Map()
 
 export const pfsrd2 = {
   get, // for the stat block, which opens linked rules itself
@@ -109,7 +110,16 @@ export const pfsrd2 = {
     return { entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }) }
   },
 
-  templates: (edition) => listTemplates({ get, edition }),
+  // Every template for an edition, read afresh, so that new ones show.
+  templates(edition) {
+    const all = listTemplates({ get, edition, pageSize: 500 })
+    templates.set(edition, all)
+    all.catch(() => templates.get(edition) === all && templates.delete(edition))
+    return all
+  },
+
+  // The template of one name, such as Elite, from the list as last read: it's looked up at each press.
+  template: async (name, edition) => (await (templates.get(edition) ?? pfsrd2.templates(edition))).find((t) => t.name === name && t.edition === edition),
 
   // The first creatures that match q in one edition, nearest names first.
   async creatures(q, edition) {
