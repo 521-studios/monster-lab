@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tag } from './engine.js'
 import { marksOn } from './marks.js'
-import { replay, stepLabel } from './replay.js'
+import { ruledOut, replay, stepLabel } from './replay.js'
 import { creatureUnder, numberAt, parts } from './numbers.js'
 import { numberOf, rankOf, skillAt, skillIdAt, skillPath, toAdd } from './skills.js'
 
@@ -145,4 +145,8 @@ test('adds a skill, and changes the rank of one it has', async () => {
 test('a template that changed nothing has no marks', () => {
   const c = { stat_block: {} }
   assert.deepEqual(marksOn(c, { before: c, after: c }).applied_patches[0].operations, [])
+})
+
+test('a rune that does not fit is refused, not away', () => {
+  assert.deepEqual([400, 409, 413, 422, 404, 429, 500, 502, undefined].filter((status) => ruledOut({ status })), [400, 409, 413, 422])
 })

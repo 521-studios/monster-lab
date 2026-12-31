@@ -12,6 +12,9 @@ export const printed = (name) => lower(name).replace(/ \((?:weapon|armor) rune\)
 
 // A rune's grades are in this order in the catalog: "greater flaming" is flaming's second.
 export const TIERS = ['', 'greater', 'major', 'true']
+// ponytail: the list doesn't name its grades. Legacy dread is the only property rune of 47 with others (2026-12-31); read each rune's variants if there are more.
+const DREAD = ['lesser', 'moderate', 'greater']
+export const tiersOf = ({ name, grades }) => (/^dread$/i.test(name) && grades?.length === DREAD.length ? DREAD : TIERS)
 const titled = (s) => s[0].toUpperCase() + s.slice(1)
 // The rune that isn't potency or a property rune, by what it goes on.
 export const TOUGH = {
@@ -69,7 +72,7 @@ export function readFittings(entry, item, slot, all) {
     return m && { index: m.index, row: names.find((r) => printed(r.name) === m[2]), grade: m[1] ?? '' }
   }
   const property = []
-  for (let m; (m = one(all.property, GRADES)); ) property.push({ ...m, at: TIERS.indexOf(m.grade) })
+  for (let m; (m = one(all.property, GRADES)); ) property.push({ ...m, at: tiersOf(m.row).indexOf(m.grade) })
   const material = one(all.material, '(?:low|standard|high)-grade')
   const own = [...plain(item), 'armor']
   const strange = property.filter((p) => p.at < 0 || p.at >= Math.max(1, p.row.grades?.length ?? 0))
@@ -81,7 +84,7 @@ export function readFittings(entry, item, slot, all) {
       property: property.filter((p) => !strange.includes(p)).sort((a, b) => a.index - b.index).map(({ row, at }) => ({ row, at })),
       material: material && { row: material.row, grade: material.grade.replace('-grade', '') },
     },
-    unknown: [...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`), ...chosen].join(' '),
+    unknown: [...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`.trim()), ...chosen].join(' '),
   }
 }
 
@@ -98,16 +101,37 @@ export function fittingsOf({ potency, tough, property, material }, slot, all) {
     runes: [
       ...put('armor_potency', potency, (r) => `${r.name} (+${potency})`),
       ...put(TOUGH[slot].slot, tough, (r) => graded(r.name, TOUGH[slot].tiers[tough - 1])),
-      ...property.map(({ row, at, choices }) => ({ row, name: graded(row.name, TIERS[at]), ...levelOf(row, at), ...(choices ? { choices } : {}) })),
+      ...property.map(({ row, at, choices }) => ({ row, name: graded(row.name, tiersOf(row)[at]), ...levelOf(row, at), ...(choices ? { choices } : {}) })),
     ],
     material: material && { row: material.row, name: material.row.name, ...(material.grade ? { grade: material.grade } : {}) },
   }
 }
 const levelOf = (row, at) => (row.grades?.[at] ? { grade: row.grades[at].level } : {})
 
-// The words that go before the item's name: "+1 resilient energy-resistant cold iron".
+// " (fire)", for a rune that asks for something.
+const answer = (choices) => (choices ? ` (${Object.values(choices).flat().join(' and ')})` : '')
+
+// A weapon's name with what was chosen for its runes: "bane (dragon) longsword".
+export const withAnswers = (name, runes = []) => runes.reduce((said, { choices }) => {
+  const rune = choices && Object.keys(RUNE_CHOICES).find((r) => RUNE_CHOICES[r].key in choices && said.includes(r))
+  return rune ? said.replace(rune, `${rune}${answer(choices)}`) : said
+}, name)
+
+// What the runes in now that weren't in was do and the stat block won't say, a sentence each.
+// ponytail: the engine puts on only potency, resilient and reinforcing. The resistances go once it puts them on too.
+export function leftOut(now, was) {
+  const anew = now.property.filter((p) => !was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices)))
+  const resists = (p) => RUNE_CHOICES[printed(p.row.name)]?.key === 'damage_type' && p.choices?.damage_type
+  const rest = anew.filter((p) => !resists(p) || printed(p.row.name) !== 'energy-resistant').map((p) => printed(p.row.name))
+  return [
+    ...anew.filter(resists).map((p) => `${titled(p.choices.damage_type)} resistance ${p.at ? 10 : 5} isn't added to the stat block. Add it under Resistances.`),
+    ...(rest.length ? [`What ${new Intl.ListFormat('en-GB').format([...new Set(rest)])} ${new Set(rest).size > 1 ? 'do' : 'does'} isn't added to the stat block.`] : []),
+  ]
+}
+
+// The words that go before the item's name: "+1 resilient energy-resistant (fire) cold iron".
 export const fittedWords = ({ runes = [], material } = {}) => [
-  ...runes.map(({ name }) => (/^mythic armor potency$/i.test(name) ? '+4' : /potency \((\+\d)\)$/i.exec(name)?.[1] ?? printed(name).replace(/resilent$/, 'resilient'))),
+  ...runes.map(({ name, choices }) => (/^mythic armor potency$/i.test(name) ? '+4' : /potency \((\+\d)\)$/i.exec(name)?.[1] ?? printed(name).replace(/resilent$/, 'resilient')) + answer(choices)),
   ...(material ? [printed(material.name)] : []),
 ].join(' ')
 

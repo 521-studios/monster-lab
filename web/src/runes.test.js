@@ -158,5 +158,6 @@ test('what was chosen for a rune is a change of its own, on the line', () => {
   assert.deepEqual(run(c, chosen(plants)).stat_block.gear[0].runes[0].choices, plants)
   assert.equal(run(c, chosen(null)).stat_block.gear[0].runes[0].choices, undefined)
   assert.deepEqual(runeSteps(c, entry, from, from), [])
-  assert.equal(stepLabel(chosen(plants)[0]), "Changed what was chosen for bane longsword's runes")
+  assert.equal(stepLabel(chosen(plants)[0]), 'Changed weapon bane longsword → bane (fungus and plant) longsword')
+  assert.equal(stepLabel(chosen(null)[0]), "Changed what was chosen for bane longsword's runes")
 })

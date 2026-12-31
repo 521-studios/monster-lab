@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { asks, fittedWords, fittingsOf, NONE, printed, readFittings, sameFittings } from './fittings.js'
+import { asks, fittedWords, fittingsOf, leftOut, NONE, printed, readFittings, sameFittings } from './fittings.js'
 
 const rune = (name, slot, ...levels) => ({ name, slot, game_id: name.toLowerCase(), grades: levels.map((level) => ({ level })) })
 const all = {
@@ -36,7 +36,7 @@ test('the ids on a line go before its name, with what was chosen', () => {
   const choices = { damage_type: 'fire' }
   const runes = [{ game_id: 'armor potency', grade: 5 }, { game_id: 'energy-resistant', grade: 12, choices }]
   const { now } = read('odd words', 'Chain Mail', { runes })
-  assert.equal(words(now), '+1 greater energy-resistant')
+  assert.equal(words(now), '+1 greater energy-resistant (fire)')
   assert.deepEqual(fittingsOf(now, 'armor', all).runes[1].choices, choices)
   assert.ok(!sameFittings(now, { ...now, property: [{ ...now.property[0], choices: { damage_type: 'cold' } }] }))
   // One the catalog doesn't have: the name is read, and what was chosen is said to be lost.
@@ -54,4 +54,25 @@ test('runes that ask for something say what', () => {
   assert.equal(asks('bane').key, 'creature_trait')
   assert.equal(asks('Slick'), undefined)
   assert.equal(printed('Reinforcing Rune (Minor)'), 'minor reinforcing')
+})
+
+test("legacy dread's grades have names of their own", () => {
+  const legacy = { ...all, property: [...all.property, rune('Dread', 'property', 6, 12, 18)] }
+  for (const [grade, level] of [['lesser', 6], ['moderate', 12], ['greater', 18]]) {
+    const { now, unknown } = read(`+2 ${grade} dread chain mail`, 'Chain Mail', {}, 'armor', legacy)
+    assert.equal(unknown, '')
+    const { grade: got, name } = fittingsOf(now, 'armor', legacy).runes[1]
+    assert.deepEqual([got, name], [level, `Dread (${grade[0].toUpperCase()}${grade.slice(1)})`])
+  }
+  assert.equal(read('+2 dread chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, 'dread')
+})
+
+test('the box says what a rune does that the stat block will not', () => {
+  const put = (...runes) => ({ ...NONE, property: runes.map(([name, at, damage_type]) => ({ row: rune(name, 'property', 8, 12), at, ...(damage_type ? { choices: { damage_type } } : {}) })) })
+  const fire = put(['Energy-Resistant', 0, 'fire'])
+  assert.deepEqual(leftOut(fire, NONE), ["Fire resistance 5 isn't added to the stat block. Add it under Resistances."])
+  assert.deepEqual(leftOut(put(['Energy-Resistant', 1, 'cold']), fire), ["Cold resistance 10 isn't added to the stat block. Add it under Resistances."])
+  assert.deepEqual(leftOut(put(['Energy-Resistant', 0], ['Slick', 0]), NONE), ["What energy-resistant and slick do isn't added to the stat block."])
+  assert.equal(leftOut(put(['Energy-Absorbing', 0, 'acid']), NONE).length, 2) // its reaction too
+  assert.deepEqual(leftOut(fire, fire), [])
 })

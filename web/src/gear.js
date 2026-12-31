@@ -125,7 +125,9 @@ export function previewGear(creature, row, old, all = []) {
   const { params } = gearStep(row, old)
   const r = apply(creature, { id: 'preview', v: 1, kind: 'equip', params: { ...params, item: row.item, ...(old ? { replaced: old.row.item, ...others(all, old, (r) => r.item) } : {}) } })
   if (r.status !== 'applied') return { refused: r.reason[0].toUpperCase() + r.reason.slice(1) }
-  const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map((m) => m.name) || []
+  // "Hardness 5 → 8", or "Hardness 5" if it's new or the same.
+  const had = (name) => old?.entry.modifiers?.map((m) => m.name).find((was) => was !== name && was.replace(/\d+$/, '') === name.replace(/\d+$/, ''))
+  const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map(({ name }) => (had(name) ? `${had(name)} → ${/\d+$/.exec(name)[0]}` : name)) || []
   const moved = changes(creature, r.creature)
   const last = moved.at(-1) === 'adds Shield Block' ? moved.splice(-1) : []
   return { text: [...moved, ...stats, ...last].join(', ') || 'no numbers change' }

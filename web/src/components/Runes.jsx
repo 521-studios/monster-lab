@@ -91,7 +91,7 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
     return gearData(entry, from, now, { fundamental, property, material }, chosen)
   }
   const flush = () => {
-    const anew = Object.keys(chosen).length > 0
+    const anew = Object.entries(chosen).some(([part, c]) => JSON.stringify(c ?? null) !== JSON.stringify(chosenOn(part) ?? null))
     if (saved.current || (!to || runedName(to) === entry.name) && !anew) return
     saved.current = true
     onSave(async (steps) => runeSteps(creature, entry, from, now, Object.fromEntries((await Promise.all(newParts(from, now).map(linkFor))).flat()), steps, await dataFor().catch(() => undefined), anew)) // without it, the engine marks the line's runes as unknown
