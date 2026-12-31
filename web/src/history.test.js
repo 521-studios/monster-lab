@@ -420,6 +420,10 @@ test('what a template comes to can be worked out before it is saved, and a swap 
   await h.run(act.add({ kind: 'set', params: { name: 'note' } }))
   await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
   assert.deepEqual([ahead.length, what(ahead[0])], [1, what(steps())])
+  // A printed option with its Elite, which takes that Weak off after it.
+  ahead.length = 0
+  await h.run(act.option({ id: 'greater', name: 'Greater', templates: [{ name: 'Elite' }] }, async () => [template('Elite')]))
+  assert.deepEqual([steps().map((s) => s.params.name), ahead.length, what(ahead[0])], [['Greater', 'Elite', 'Ghoul', 'Vampire', 'note'], 1, what(steps())])
 })
 
 test('a template that another tab took off stays off', async () => {
