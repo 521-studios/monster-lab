@@ -138,6 +138,7 @@ test('a change to a written ability\'s DC stays on it when it\'s renamed or beco
   const { creature } = await run(now, { kind: 'bonus', params: follow({ target, amount: 3, on: 'value' }) }, { kind: 'remove', params: follow({ target: `${section}/@S0.aura.0/traits/@S0.aura.0` }) })
   const ability = valueAt(creature, '/stat_block/defense/reactive_abilities/0')
   assert.deepEqual([ability.saving_throw[0].dc, ability.traits], [20, []])
+  assert.deepEqual(follow({ replaces: 'S0.aura.0' }), { replaces: 'S0.other.0' }) // a borrowed one in its place
 })
 
 test('removes an item, and what else names it', async () => {
