@@ -38,6 +38,10 @@ type Creature struct {
 	Updated time.Time `json:"updated"`
 	Share   *Share    `json:"share"` // nil = never shared
 
+	// Only a copy of someone's shared creature has these, and nothing changes them later.
+	Credits []Credit `json:"credits,omitempty"`
+	Copied  []string `json:"copied,omitempty"` // the marks of the steps it was made with
+
 	Finished Finished `json:"-"` // stored and returned apart from the rest
 
 	Custom     json.RawMessage `json:"-"` // a whole creature to start from in place of Base, which only another app keeps
@@ -98,10 +102,19 @@ func invalid(format string, a ...any) error { return InvalidError(fmt.Sprintf(fo
 
 func New(owner, name string, base *Base) (Creature, error) {
 	c := Creature{ID: ulid.New(), Owner: owner, Base: base, Steps: []Step{}}
-	if base != nil && (!shortText(base.GameID) || !shortText(base.Version) || base.EntryID != "" && !shortText(base.EntryID)) {
-		return c, invalid("base needs a game_id and a version, and entry_id (if sent) of at most %d characters", maxText)
+	if base != nil {
+		if err := base.validate(); err != nil {
+			return c, err
+		}
 	}
 	return c, c.Rename(name)
+}
+
+func (b Base) validate() error {
+	if !shortText(b.GameID) || !shortText(b.Version) || b.EntryID != "" && !shortText(b.EntryID) {
+		return invalid("base needs a game_id and a version, and entry_id (if sent) of at most %d characters", maxText)
+	}
+	return nil
 }
 
 // Restore is a creature that another app keeps as its name, base and steps. The steps
@@ -142,6 +155,30 @@ func (c *Creature) Rename(name string) error {
 		return invalid("name must be 1 to %d characters", maxText)
 	}
 	c.Name = name
+	return nil
+}
+
+// Switch puts the creature on its base's other edition, and gives the steps named in params new ones, as Elite and
+// Weak move with it. Whether base is the other edition is for the caller to check. Steps that don't fit it stay.
+func (c *Creature) Switch(base Base, params map[string]json.RawMessage) error {
+	if c.Base == nil {
+		return invalid("only a creature made from a published one has another edition")
+	}
+	if err := base.validate(); err != nil {
+		return err
+	}
+	c.Base = &base
+	for id, p := range params {
+		if c.Find(id) < 0 {
+			return invalid("params: no such step")
+		}
+		if p == nil {
+			return invalid("params: a step's params can't be null")
+		}
+		if err := c.Edit(id, StepEdit{Params: p}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -250,7 +287,7 @@ func (c *Creature) place(rest, steps []Step, at int) error {
 	if at > 0 && at < len(rest) && rest[at].Group != "" && rest[at].Group == rest[at-1].Group {
 		return invalid("index %d is inside a group", at)
 	}
-	c.Steps = slices.Concat(rest[:at], steps, rest[at:])
+	c.Steps = append([]Step{}, slices.Concat(rest[:at], steps, rest[at:])...) // never null
 	return c.checkRoadmap()
 }
 

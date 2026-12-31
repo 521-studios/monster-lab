@@ -8,7 +8,7 @@ import { strikeText } from '../strikes.js'
 import { EDITIONS } from '../roadmaps.js'
 import { idOf } from '../ids.js'
 import Popup from './Popup.jsx'
-import { Editions, Send, form, tidy, useBoth } from './form.jsx'
+import { Editions, OtherEdition, Send, alsoIn, form, tidy, useSearch } from './form.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
 
@@ -34,12 +34,12 @@ function Find({ edition, onPick }) {
   const [q, setQ] = useState('')
   const [from, setFrom] = useState(edition)
   const text = tidy(q)
-  const { rows, others, elsewhere, looked, error } = useBoth('creatures', text, from)
+  const { found, error } = useSearch('creatures', text, from)
   const row = (r) => (
     <li key={idOf(r)}>
       <button type="button" onClick={() => onPick(r)}>
-        <b>{r.name}</b> <small>Creature {minus(r.level ?? '?')}</small>
-        <small className="about mute">{r.source}</small>
+        <b>{r.name}</b> <small>Creature {minus(r.level ?? '?')}</small> <OtherEdition own={edition} row={{ edition: r.edition }} />
+        <small className="about mute">{[r.source, r.also && alsoIn(r)].filter(Boolean).join(' · ')}</small>
       </button>
     </li>
   )
@@ -48,14 +48,8 @@ function Find({ edition, onPick }) {
       <input type="search" autoFocus value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} placeholder="Find a creature" aria-label="Find a creature" />
       <Editions value={from} onChange={setFrom} />
       {error ? <p className="error" role="alert">{error.replace(/ You can still.*/, '')}</p> : null}
-      {looked && !rows.length && !others.length ? <p>No creature matches “{text}”.</p> : null}
-      {rows.length || others.length ? (
-        <ul>
-          {rows.map(row)}
-          {others.length ? <li className="mute">In {EDITIONS[elsewhere]}</li> : null}
-          {others.map(row)}
-        </ul>
-      ) : null}
+      {text && found.q === text && !found.rows.length ? <p>No creature matches “{text}”.</p> : null}
+      {text && found.rows.length ? <ul>{found.rows.map(row)}</ul> : null}
     </div>
   )
 }

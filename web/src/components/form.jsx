@@ -37,14 +37,22 @@ export const Picks = ({ label, names, disabled, note, onPick }) =>
     </div>
   ) : null
 
-// Which edition a search looks in.
+// Which edition of what a search finds is shown. What's only in the other one shows too.
 export const Editions = ({ value, onChange }) => (
   <div className="editions" role="group" aria-label="Edition">
     {Object.entries(EDITIONS).map(([k, name]) => <button type="button" key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{name}</button>)}
   </div>
 )
-// Marks a result that isn't of the creature's own edition.
-export const OtherEdition = ({ own, value }) => (value === own ? null : <small>{EDITIONS[value]}</small>)
+// What a result's name leaves out: that it isn't of the creature's own edition, and what the other edition calls it.
+export const OtherEdition = ({ own, row }) => (
+  <>
+    {row.edition === own ? null : <small>{EDITIONS[row.edition]}</small>}
+    {row.also ? <small className="mute">{row.edition === own ? '' : ' '}· {alsoIn(row)}</small> : null}
+  </>
+)
+export const alsoIn = ({ also, edition }) => `${also} in ${EDITIONS[edition === 'legacy' ? 'remastered' : 'legacy']}`
+// Whether a result is called name, in either edition.
+export const isNamed = (row, name) => [row.name, row.also].some((n) => n?.toLowerCase() === name.toLowerCase())
 
 // Searches the published rules as the GM types. what is a search in api/pfsrd2.js.
 // { found: { q: what rows are for, rows }, error }.
@@ -68,15 +76,4 @@ export function useSearch(what, text, edition) {
     }
   }, [what, text, edition])
   return { found: found.edition === edition ? found : NONE, error }
-}
-// The same, looking in the other edition too when this one has nothing of that name:
-// { rows, others: that edition's, elsewhere: which it is, looked: both have answered, error }.
-export function useBoth(what, text, edition) {
-  const { found, error } = useSearch(what, text, edition)
-  const named = (r) => r.name.toLowerCase().includes(text.toLowerCase())
-  const miss = Boolean(text) && found.q === text && !found.rows.some(named)
-  const elsewhere = Object.keys(EDITIONS).find((k) => k !== edition)
-  const other = useSearch(what, miss ? text : '', elsewhere)
-  const answered = other.found.q === text
-  return { rows: text ? found.rows : [], others: miss && answered ? other.found.rows.filter(named) : [], elsewhere, looked: Boolean(text) && found.q === text && (!miss || answered || Boolean(other.error)), error }
 }

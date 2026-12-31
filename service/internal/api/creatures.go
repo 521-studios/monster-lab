@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -42,10 +43,12 @@ type creatureView struct {
 	Reads   *int            `json:"read_level"`
 	Mixed   bool            `json:"mixed"`
 	JSON    json.RawMessage `json:"json"`
+	// Whether sharing it adds a copyright line for its owner.
+	Original bool `json:"original"`
 }
 
 func view(c lab.Creature) creatureView {
-	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Mixed: c.Mixed(), JSON: c.Finished.JSON}
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Mixed: c.Mixed(), JSON: c.Finished.JSON, Original: c.Original()}
 	if c.Finished.Key != replay.Key(&c) {
 		v.Replay = lab.Pending
 	}
@@ -60,8 +63,8 @@ func view(c lab.Creature) creatureView {
 			doc["stat_block"], _ = json.Marshal(block)
 		}
 		v.JSON, _ = json.Marshal(doc)
-		if c.Share != nil && c.Share.On && c.Original() {
-			credited, err := replay.CreditOwner(v.JSON, c.Name, c.Share.Author, c.Updated.Year())
+		for _, l := range c.Lines() {
+			credited, err := replay.CreditOwner(v.JSON, l.Title, l.Author, l.Year)
 			if err != nil {
 				slog.Error("credit owner", "creature", c.ID, "err", err)
 			} else {
@@ -105,7 +108,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if f.Retry && was.Lost(f) {
 			first := was.Held.IsZero() || was.HeldFor != f.Data
 			keep := first || time.Since(was.Held) < holdTime
-			slog.Warn("replay: lost something", "creature", c.ID, "build", f.Data, "kept_last", keep, "error", f.Error, "results", f.Results)
+			slog.Warn("replay: lost something", "creature", c.ID, "build", f.Data, "kept_last", keep, "lost", lost(c, f)) // no reasons: they can quote the creature
 			if first {
 				was.Held, was.HeldFor = time.Now().UTC(), f.Data
 			}
@@ -121,6 +124,17 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	return done
 }
 
+// lost names the steps that c had and f doesn't, by kind.
+func lost(c *lab.Creature, f lab.Finished) []string {
+	out := []string{}
+	for i, r := range c.Finished.Results {
+		if r.Status == lab.Applied && (i >= len(f.Results) || f.Results[i].Status != lab.Applied) {
+			out = append(out, c.Steps[i].Kind+" "+r.Step)
+		}
+	}
+	return out
+}
+
 func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/me", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"sub": auth.Subject(r.Context()), "admin": auth.Admin(r.Context())})
@@ -128,7 +142,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/creatures", h.list)
 	r.Post("/api/ml/creatures", h.create)
 	r.Get("/api/ml/creatures/{id}", h.get)
-	r.Patch("/api/ml/creatures/{id}", h.rename)
+	r.Patch("/api/ml/creatures/{id}", h.edit)
 	r.Delete("/api/ml/creatures/{id}", h.delete)
 	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
 	r.Post("/api/ml/creatures/{id}/groups", h.addGroup)
@@ -153,18 +167,82 @@ func (h creatures) list(w http.ResponseWriter, r *http.Request) {
 
 func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	in := struct {
-		Name string    `json:"name"`
-		Base *lab.Base `json:"base"`
+		Name   string      `json:"name"`
+		Base   *lab.Base   `json:"base"`
+		Steps  recordSteps `json:"steps"`
+		CopyOf string      `json:"copy_of"`
+		copied
 	}{Name: "New creature"}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	c, err := lab.New(auth.Subject(r.Context()), in.Name, in.Base)
-	if err == nil {
-		h.finish(r.Context(), &c)
-		c, err = h.store.Create(r.Context(), c)
+	steps, err := in.Steps.all()
+	if err == nil && in.CopyOf != "" && !ulid.Valid(in.CopyOf) {
+		err = lab.InvalidError("copy_of must be a ULID")
 	}
-	reply(w, http.StatusCreated, view(c), err)
+	var c lab.Creature
+	if err == nil {
+		c, err = lab.Restore(in.Name, in.Base, steps)
+	}
+	if err == nil {
+		err = c.CopiedFrom(in.Credits, in.Copied, lab.MaxCredits)
+	}
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	c.Owner = auth.Subject(r.Context())
+	if in.CopyOf != "" {
+		c.ID = copyID(in.CopyOf, &c)
+		if has, err := h.store.Get(r.Context(), c.Owner, c.ID); !errors.Is(err, store.ErrNotFound) { // sent again
+			reply(w, http.StatusOK, view(has), err)
+			return
+		}
+	}
+	h.finish(r.Context(), &c)
+	made, err := h.store.Create(r.Context(), c)
+	if in.CopyOf != "" && errors.Is(err, store.ErrBusy) { // sent twice at once
+		if has, gone := h.store.Get(r.Context(), c.Owner, c.ID); gone == nil {
+			reply(w, http.StatusOK, view(has), nil)
+			return
+		} // the other is still being written: busy, so it's sent again
+	}
+	reply(w, http.StatusCreated, view(made), err)
+}
+
+// copyID is the id of c as a copy of the creature called of in someone's browser. The same copy always has the same
+// one, so sending it again makes no second creature.
+func copyID(of string, c *lab.Creature) string {
+	parts := []any{c.Owner, of, c.Name, c.Base, c.Steps}
+	if c.Credits != nil || c.Copied != nil { // else the ids made before there were any would change
+		parts = append(parts, c.Credits, c.Copied)
+	}
+	b, _ := json.Marshal(parts) // can't fail: params were checked on the way in
+	sum := sha256.Sum256(b)
+	return ulid.From([16]byte(sum[:16]))
+}
+
+// copied is what a copy of a shared creature came with.
+type copied struct {
+	Credits []lab.Credit `json:"credits"`
+	Copied  []string     `json:"copied"`
+}
+
+// recordSteps are the steps of a record that someone else kept.
+type recordSteps []struct {
+	lab.Step
+	On *bool `json:"on"` // left out, it would read as off
+}
+
+func (in recordSteps) all() ([]lab.Step, error) {
+	steps := make([]lab.Step, len(in))
+	for i, s := range in {
+		if s.On == nil || s.ID == recordID {
+			return nil, lab.InvalidError("every step needs on, and an id of its own")
+		}
+		steps[i], steps[i].On = s.Step, *s.On
+	}
+	return steps, nil
 }
 
 func (h creatures) get(w http.ResponseWriter, r *http.Request) {
@@ -200,6 +278,8 @@ func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
 
 // holdTime is a var for the tests.
 var holdTime = time.Hour
+
+var errUnchecked = errors.New("the other edition couldn't be checked just now; try again")
 
 var errChanged = errors.New("changed since it was replayed")
 
@@ -266,13 +346,14 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block: "+why)
 		return
 	}
-	if c.Base == nil {
-		var doc map[string]json.RawMessage
-		err := json.Unmarshal(v.JSON, &doc)
-		if err == nil {
-			doc["lab"], _ = json.Marshal(c.ID) // so another app can open it in the Lab
-			v.JSON, err = json.Marshal(doc)
+	if lines := c.Lines(); len(lines) > 0 { // for the replay of an app that lets its GM change it
+		if v.JSON, err = with(v.JSON, "lab_credits", lines); err != nil {
+			reply(w, 0, nil, err)
+			return
 		}
+	}
+	if c.Base == nil {
+		v.JSON, err = with(v.JSON, "lab", c.ID) // so another app can open it in the Lab
 		reply(w, http.StatusOK, contentRef{JSON: v.JSON}, err)
 		return
 	}
@@ -281,6 +362,19 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		ref.JSON = v.JSON
 	}
 	reply(w, http.StatusOK, ref, nil)
+}
+
+// with is doc with value under key.
+func with(doc json.RawMessage, key string, value any) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	err := json.Unmarshal(doc, &fields)
+	if err == nil && fields != nil {
+		fields[key], err = json.Marshal(value)
+	}
+	if err != nil || fields == nil {
+		return doc, err
+	}
+	return json.Marshal(fields)
 }
 
 // refTo is c's ContentRef without its json, so it's empty for a creature that is all json. was is the name of the block c.Name replaced.
@@ -326,21 +420,16 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 			lab.Base
 			JSON json.RawMessage `json:"json"`
 		} `json:"base"`
-		Steps []struct {
-			lab.Step
-			On *bool `json:"on"` // left out, it would read as off
-		} `json:"steps"`
+		Steps recordSteps `json:"steps"`
+		copied
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	steps := make([]lab.Step, len(in.Steps))
-	for i, s := range in.Steps {
-		if s.On == nil || s.ID == recordID {
-			writeError(w, http.StatusBadRequest, "invalid_request", "every step needs on, and an id of its own")
-			return
-		}
-		steps[i], steps[i].On = s.Step, *s.On
+	steps, err := in.Steps.all()
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
 	}
 	var base *lab.Base
 	var custom json.RawMessage
@@ -355,7 +444,14 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 		custom = in.Base.JSON
 	}
 	c, err := lab.Restore(in.Name, base, steps)
+	if err == nil {
+		err = c.CopiedFrom(in.Credits, in.Copied, lab.MaxCredits+1) // what /ref gave: those the creature keeps and its owner's own
+	}
 	if err == nil && custom != nil {
+		if len(in.Credits) > 0 {
+			reply(w, 0, nil, lab.InvalidError("base.json's license has its credits already, so credits can't be sent with it"))
+			return
+		}
 		if err = c.StartFrom(custom); err == nil && !replay.CanCredit(custom) {
 			err = lab.InvalidError("base.json's license isn't in a form the Lab can add to")
 		}
@@ -372,6 +468,12 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(c.Finished.JSON, &block) // before view put the creature's name in
 	v := view(c)
+	if v.JSON != nil && len(c.Credits) > 0 {
+		if v.JSON, err = with(v.JSON, "lab_credits", c.Credits); err != nil {
+			reply(w, 0, nil, err)
+			return
+		}
+	}
 	out := struct {
 		Replay  string          `json:"replay"`
 		Error   string          `json:"replay_error,omitempty"`
@@ -393,13 +495,48 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 // viewer sent. Where it isn't set up, everyone shares one limit.
 const viewerIPHeader = "X-Viewer-Ip"
 
-func (h creatures) rename(w http.ResponseWriter, r *http.Request) {
+// edit renames a creature, puts it on its base's other edition, or both in one write.
+func (h creatures) edit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
+		Name   *string                    `json:"name"`
+		Base   *lab.Base                  `json:"base"`
+		Params map[string]json.RawMessage `json:"params"`
 	}
-	if readJSON(w, r, &in) {
-		h.update(w, r, http.StatusOK, func(c *lab.Creature) error { return c.Rename(in.Name) })
+	if !readJSON(w, r, &in) {
+		return
 	}
+	if in.Name == nil && in.Base == nil || in.Params != nil && in.Base == nil {
+		reply(w, 0, nil, lab.InvalidError("send name, base or both, and params only with base"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), replayTime)
+	defer cancel()
+	h.update(w, r, http.StatusOK, func(c *lab.Creature) error {
+		if in.Name != nil {
+			if err := c.Rename(*in.Name); err != nil {
+				return err
+			}
+		}
+		if in.Base == nil {
+			return nil
+		}
+		was := c.Base
+		if err := c.Switch(*in.Base, in.Params); err != nil {
+			return err
+		}
+		if *was == *in.Base { // sent again, as after a lost answer
+			return nil
+		}
+		ok, err := h.replay.Counterparts(ctx, *was, *in.Base)
+		switch {
+		case err != nil:
+			slog.Warn("switch edition: couldn't check", "creature", c.ID, "err", err)
+			return errUnchecked
+		case !ok:
+			return lab.InvalidError("base must be the same creature in the other edition")
+		}
+		return nil
+	})
 }
 
 func (h creatures) delete(w http.ResponseWriter, r *http.Request) {
@@ -522,6 +659,8 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusConflict, "no_block", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())
+	case errors.Is(err, errUnchecked):
+		writeError(w, http.StatusServiceUnavailable, "pending", err.Error())
 	case errors.Is(err, store.ErrBusy):
 		writeError(w, http.StatusConflict, "busy", err.Error()+"; try again")
 	case errors.Is(err, store.ErrTooBig):

@@ -144,7 +144,7 @@ type creatureJSON struct {
 	ID    string
 	Owner string
 	Name  string
-	Base  *struct{ Version string }
+	Base  *lab.Base
 	Steps []struct {
 		ID, Kind string
 		On       bool
@@ -208,12 +208,18 @@ func (c client) as(sub, method, path, body string, want int) []byte {
 	return c.at(sub, method, "/api/ml/creatures"+path, body, want)
 }
 
-func (c client) at(sub, method, path, body string, want int) []byte {
-	c.t.Helper()
+// send sends a request as sub and returns whatever comes back.
+func (c client) send(sub, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Test-Sub", sub)
 	rec := httptest.NewRecorder()
 	c.h.ServeHTTP(rec, req)
+	return rec
+}
+
+func (c client) at(sub, method, path, body string, want int) []byte {
+	c.t.Helper()
+	rec := c.send(sub, method, path, body)
 	if rec.Code != want {
 		c.t.Fatalf("%s %s %s = %d, want %d: %s", method, path, body, rec.Code, want, rec.Body)
 	}

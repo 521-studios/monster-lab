@@ -95,17 +95,23 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
     post:
       summary: Create a creature
+      description: |
+        With `steps`, whole. With `copy_of` too, sending it again answers 200 with the creature the first one made, as it is now.
       x-scopes: [ml.write]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NewCreature" } } }
       responses:
+        "200":
+          description: This copy was already there
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
         "201":
           description: Created
           content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/AuthError" }
         "403": { $ref: "#/components/responses/AuthError" }
+        "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}:
     parameters:
@@ -121,7 +127,11 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
         "404": { $ref: "#/components/responses/Error" }
     patch:
-      summary: Rename a creature
+      summary: Rename a creature, or put it on its base's other edition
+      description: |
+        `base` must be the same published creature in the other edition: one of the two names the other in its
+        `alternate_link`. Its type and version can differ. Every step stays; those that don't fit the other edition wait or fail, and
+        work again if it's switched back. `name`, `base` and `params` are one write.
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -136,6 +146,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
     delete:
       summary: Delete a creature for good
       x-scopes: [ml.write]
@@ -195,7 +206,8 @@ paths:
         that are off, waiting or failed aren't in it. If you renamed the creature, the
         last one sets the name. With nothing to modify, it's just the published
         creature: `entry_id` (if the base has it), `game_id` and `version`. One built from scratch is only `json`, with its
-        id here as `lab`.
+        id here as `lab`. `json.lab_credits` has the copyright lines that its licence has for people, if any: send them to
+        `/replay` as `credits` if you let someone change it.
       x-scopes: [ml.read]
       parameters:
         - { $ref: "#/components/parameters/OnBehalfOf" }
@@ -237,6 +249,8 @@ paths:
                     - $ref: "#/components/schemas/Base"
                     - $ref: "#/components/schemas/CustomBase"
                 steps: { type: array, items: { $ref: "#/components/schemas/Step" }, description: A group's steps are next to each other }
+                credits: { $ref: "#/components/schemas/Credits" }
+                copied: { $ref: "#/components/schemas/Copied" }
       responses:
         "200":
           description: OK
@@ -543,18 +557,49 @@ components:
             edition: { type: string, enum: [remastered, legacy] }
             schema_version: { type: number, maximum: 1.4 }
             stat_block: { type: object }
+    Credits:
+      description: |
+        Copyright lines for whoever made what this was copied from, oldest first. They go in its licence, before its owner's
+        own, and nothing changes them later. Not with a whole creature in `base.json`, whose licence has them. In `/replay`'s
+        answer, and `/ref`'s, they're `json.lab_credits`. A creature keeps at most 10, and its owner's own line can be an 11th
+        in `/ref`, which `/replay` takes; `POST /creatures` takes 10.
+      type: array
+      maxItems: 11
+      uniqueItems: true
+      items:
+        type: object
+        additionalProperties: false
+        required: [title, author, year]
+        properties:
+          title: { $ref: "#/components/schemas/Name" }
+          author: { type: string, minLength: 1, maxLength: 100, description: Not an email address }
+          year: { type: integer, minimum: 2026 }
+    Copied:
+      type: array
+      items: { type: string, pattern: "^[0-9a-f]{32}$" }
+      description: "The list that came in `copy` with a shared creature: marks of the steps someone else made, which are never its owner's own"
     NewCreature:
       type: object
       additionalProperties: false
       properties:
         name: { $ref: "#/components/schemas/Name", default: New creature }
         base: { $ref: "#/components/schemas/Base" }
+        steps: { type: array, items: { $ref: "#/components/schemas/Step" }, description: To make it with, as a record has them. A group's steps are next to each other }
+        credits: { $ref: "#/components/schemas/Credits" }
+        copied: { $ref: "#/components/schemas/Copied" }
+        copy_of: { type: string, pattern: "^[0-9A-HJKMNP-TV-Z]{26}$", description: "The id that a creature kept in a browser has there. The same one sent again, unchanged, makes no second creature" }
     CreatureEdit:
       type: object
       additionalProperties: false
-      required: [name]
+      minProperties: 1
+      dependentRequired: { params: [base] }
       properties:
         name: { $ref: "#/components/schemas/Name" }
+        base: { $ref: "#/components/schemas/Base" }
+        params:
+          description: New params for some steps, by step id, checked as in `PATCH /steps/{step}`. An id that isn't a step's is a 400.
+          type: object
+          additionalProperties: { type: object }
     CreatureSummary:
       type: object
       required: [id, name, base, updated, level, traits, size, mixed]
@@ -581,12 +626,25 @@ components:
       allOf:
         - { $ref: "#/components/schemas/CreatureSummary" }
         - type: object
-          required: [author_name, mine, hidden, replay, json]
+          required: [author_name, mine, hidden, replay, json, changed]
           properties:
             mine: { type: boolean, description: "It's yours" }
+            changed: { type: boolean, description: "It has a change that's switched on, or a road map" }
             hidden: { type: boolean, description: Only its owner and admins get a hidden one }
             replay: { type: string, enum: [done, pending], description: "As on `Creature`" }
-            json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`. The licence credits the book it starts from (for one built from scratch, GM Core or the Gamemastery Guide) and its templates' books. A shared creature's also has a copyright line for its owner, if it's built from scratch or has a change that isn't a template or a printed option, by its name and `author_name`." }
+            json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`. The licence credits the book it starts from (for one built from scratch, GM Core or the Gamemastery Guide) and its templates' books. A shared creature's also has a copyright line for its owner, if it's built from scratch or has a change that isn't a template or a printed option, by its name and `author_name`. A copy also has the lines of whoever it was copied from." }
+            credits: { $ref: "#/components/schemas/Credits" }
+            copy:
+              description: |
+                What it takes to make your own: send it to `POST /creatures` with a name and a new `copy_of`. Not there while the
+                creature is hidden, no longer shared, or behind. With `refused`, that's why it can't be copied, and the rest is null.
+              type: object
+              properties:
+                refused: { type: string }
+                base: { $ref: "#/components/schemas/Base" }
+                steps: { type: [array, "null"], items: { $ref: "#/components/schemas/Step" }, description: The ones that were applied }
+                credits: { $ref: "#/components/schemas/Credits", description: "The creature's, and its owner's own line" }
+                copied: { $ref: "#/components/schemas/Copied" }
     ReportList:
       type: object
       required: [creatures]
@@ -624,7 +682,7 @@ components:
         creatures: { type: array, items: { $ref: "#/components/schemas/CreatureSummary" } }
     Creature:
       type: object
-      required: [id, owner, name, base, steps, updated, share, replay, results, level, read_level, mixed, json]
+      required: [id, owner, name, base, steps, updated, share, replay, results, level, read_level, mixed, json, original]
       properties:
         id: { type: string }
         owner: { type: string, description: The owner's `sub` }
@@ -633,6 +691,9 @@ components:
         steps: { type: array, items: { $ref: "#/components/schemas/Step" } }
         updated: { type: string, format: date-time }
         share: { $ref: "#/components/schemas/Share" }
+        original: { type: boolean, description: "Whether its licence has a line for its owner while it's shared: they made some of it. A template, a printed option and a step as it was copied aren't theirs" }
+        credits: { $ref: "#/components/schemas/Credits" }
+        copied: { $ref: "#/components/schemas/Copied" }
         replay: { type: string, enum: [done, pending], description: "`pending`: the replay couldn't finish, usually as the rules service was down, so `json` and the levels are behind the steps" }
         replay_error: { type: string, description: "Why there is no block, or why it's behind" }
         results: { type: array, description: "One for each step, in the same order", items: { $ref: "#/components/schemas/Result" } }

@@ -7,8 +7,11 @@ const at = (id, step) => `/api/ml/creatures/${encodeURIComponent(id)}` + (step =
 export const lab = {
   list: async () => (await request('GET', '/api/ml/creatures')).creatures,
   get: (id) => request('GET', at(id)),
-  create: (body) => request('POST', '/api/ml/creatures', { body }),
+  // copy_of: the browser's id for it, so that sending it twice makes one.
+  create: (body, options) => request('POST', '/api/ml/creatures', { body, ...options }),
   rename: (id, name) => request('PATCH', at(id), { body: { name } }),
+  // To its base's other edition, in one write: { base, name?, params?: new ones for some steps, by id }.
+  switchEdition: (id, body) => request('PATCH', at(id), { body }),
   remove: (id) => request('DELETE', at(id)),
   addStep: (id, step) => request('POST', `${at(id)}/steps`, { body: step }),
   // Several steps as one change: { steps, index }, or { steps, replaces: a step's id } to put them where its change is.
@@ -21,7 +24,7 @@ export const lab = {
   stopSharing: (id) => request('DELETE', `${at(id)}/share`),
   // Without signing in too:
   // What a record { name, base, steps } comes to. Nothing is kept.
-  replay: (record) => request('POST', '/api/ml/replay', { body: record }),
+  replay: (record, options) => request('POST', '/api/ml/replay', { body: record, ...options, tokenProvider: () => null }), // whose it is isn't sent
   community: (q, limit) => request('GET', `/api/ml/search?${new URLSearchParams({ scope: 'community', q, limit })}`),
   shared: (id) => request('GET', `${at(id)}/shared`),
   report: (id, reason) => request('POST', `${at(id)}/reports`, { body: { reason } }),

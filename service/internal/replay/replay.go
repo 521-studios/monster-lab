@@ -142,6 +142,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		}
 		doc = s.creature
 	}
+	faults, first := 0, error(nil) // logged once a run: anyone can send hundreds of steps that break
 	for _, s := range c.Steps[:n] {
 		res := lab.Result{Step: s.ID}
 		last = Row{Before: doc}
@@ -207,6 +208,11 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 					res.Status = lab.Waiting
 				}
 				f.Retry = f.Retry || no.Again
+				if no.fault != nil {
+					if faults++; first == nil {
+						first = no.fault
+					}
+				}
 			default:
 				slog.Error("replay: step", "creature", c.ID, "step", s.ID, "err", err)
 				res.Status, res.Reason, done = lab.Pending, why(err), false
@@ -215,6 +221,9 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		}
 		last.After = doc
 		f.Results = append(f.Results, res)
+	}
+	if first != nil {
+		slog.Error("replay: broke", "creature", c.ID, "steps", faults, "first", first)
 	}
 	if done {
 		f.Key, f.Data, f.JSON = Key(c), r.build, doc
@@ -262,6 +271,37 @@ func (r *Replayer) entry(ctx context.Context, b lab.Base) (json.RawMessage, erro
 		return state{creature: d}, err
 	})
 	return st.creature, err
+}
+
+// Counterparts reports whether a and b are one creature in its two editions: either names the other as its
+// alternate, as some published links go one way only. An entry that isn't there is nobody's.
+func (r *Replayer) Counterparts(ctx context.Context, a, b lab.Base) (bool, error) {
+	type ref struct {
+		Obj   string `json:"game-obj"`
+		AonID *int   `json:"aonid"`
+	}
+	type entry struct {
+		ref
+		Alternate ref `json:"alternate_link"`
+	}
+	r = &Replayer{r.rules, r.cache, r.rules.Build(ctx)} // links are corrected as data is published
+	var both [2]entry
+	for i, base := range []lab.Base{a, b} {
+		doc, err := r.entry(ctx, base)
+		if errors.As(err, new(Refused)) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if err := json.Unmarshal(doc, &both[i]); err != nil {
+			return false, err
+		}
+	}
+	names := func(link, to ref) bool {
+		return link.AonID != nil && to.AonID != nil && *link.AonID == *to.AonID && link.Obj == to.Obj
+	}
+	return names(both[0].Alternate, both[1].ref) || names(both[1].Alternate, both[0].ref), nil
 }
 
 // option applies one of the options that the creature's base prints. It's read from the base as published,
@@ -401,8 +441,7 @@ func ours(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return engineError{err}
 	}
-	slog.Error("replay: engine", "err", err)
-	return Refused{Reason: broke}
+	return Refused{Reason: broke, fault: err}
 }
 
 // cached returns the state at key, or makes and keeps it.

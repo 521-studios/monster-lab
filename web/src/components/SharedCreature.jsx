@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { CreatureStatBlock, Markdown } from '@521studios/pfsrd2-display'
+import { CreatureStatBlock } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { focusTitle } from '../focus.js'
 import { idOf } from '../ids.js'
+import { basedOn, ulid } from '../store.js'
 import Guard from './Guard.jsx'
-import { UNDER } from '../licence.js'
-import UnderEach from './UnderEach.jsx'
+import Paper from './Paper.jsx'
+import { Licence } from './UnderEach.jsx'
 
 const maxReason = 500
 
-// A shared creature as anyone sees it, signed in or not.
-export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
+// A shared creature as anyone sees it, signed in or not. onCopy(creature, id) makes their own copy and opens it; id is the same for a retry.
+export default function SharedCreature({ id, onName, onOpenOwn, onCopy, onMore }) {
   const [creature, setCreature] = useState(null)
   const [error, setError] = useState(null)
   const [tries, setTries] = useState(0)
@@ -72,8 +73,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           <details className="licence">
             <summary>Licence and credits</summary>
             <Guard block={license} message="The licence can't be drawn.">
-              <UnderEach licence={license} />
-              <Licence section={license} />
+              <Licence licence={license} />
             </Guard>
           </details>
         ) : null}
@@ -82,25 +82,44 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
         <p>
           Shared with the community by <b>{creature.author_name}</b>
         </p>
+        {creature.credits ? <p>{basedOn(creature.credits)}</p> : null}
         <p>
-          {from ? <>Based on {base ? base.name : 'a published creature'}{book ? ` (${book.name}${book.page ? ` pg. ${book.page}` : ''})` : ''}, changed in Monster Lab</> : `Built from scratch in Monster Lab${{ remastered: ' with GM Core', legacy: ' with the Gamemastery Guide' }[creature.json?.edition] ?? ''}`}
+          {from ? <>{creature.credits ? 'Started from' : 'Based on'} {base ? base.name : 'a published creature'}{book ? ` (${book.name}${book.page ? ` pg. ${book.page}` : ''})` : ''}, changed in Monster Lab</> : `Built from scratch in Monster Lab${{ remastered: ' with GM Core', legacy: ' with the Gamemastery Guide' }[creature.json?.edition] ?? ''}`}
         </p>
         <div className="row">
           {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}
+          {creature.copy && !creature.copy.refused ? <Copy primary={!creature.mine} onCopy={(as) => onCopy(creature, as)} /> : null}
           {more}
         </div>
+        {creature.copy?.refused ? <p className="mute">It can't be copied: {creature.copy.refused}.</p> : null}
+        <Paper block={creature.json} name={creature.name} licence={license} from={Boolean(from)} changed={creature.changed} author={creature.author_name} />
         {creature.mine ? null : <Report id={id} />}
       </aside>
     </div>
   )
 }
 
-function Licence({ section }) {
+function Copy({ primary, onCopy }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const as = useRef(null)
+  const copy = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    as.current ??= ulid()
+    try {
+      await onCopy(as.current)
+      as.current = null
+    } catch (e) {
+      setError(`Couldn't make your copy: ${errorMessage(e)}. Try again.`)
+    }
+    setBusy(false)
+  }
   return (
     <>
-      <h3>{section.name}</h3>
-      <Markdown block text={section.text} />
-      {(section.sections || []).filter((s) => s.name !== UNDER).map((s, i) => <Licence key={i} section={s} />)}
+      <button type="button" className={primary ? 'primary' : undefined} aria-disabled={busy} onClick={copy}>{busy ? 'Making your copy…' : 'Make my own copy'}</button>
+      {error ? <p className="error copy-error" role="alert">{error}</p> : null}
     </>
   )
 }

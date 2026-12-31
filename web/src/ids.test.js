@@ -101,3 +101,51 @@ test('rows keep both ids, and a template is applied by both', async (t) => {
   await assert.rejects(pfsrd2.applyTemplate({}, { params: { entry_id: 'e', game_id: 'g', version: '1.0' } }))
   assert.deepEqual([asked.at(-1)[1].template_entry_id, asked.at(-1)[1].template_game_id], ['e', 'g'])
 })
+
+test('the other edition of a creature that names none is found through the search, with its version as text', async (t) => {
+  const there = { entry_id: 'w2', game_id: 'v2', name: 'New', current_schema_version: '1.0' }
+  const asked = rules(t, { '/search': { results: [{ entry_id: 'e1', alternates: [there] }] }, '/entries/w2/full?version=1.0': { name: 'New', schema_version: 1.0 }, '/entries/w2': { entry: there } })
+  const got = await pfsrd2.otherEdition({ name: 'Old', edition: 'legacy', 'entry-id': 'e1', alternate_link: null })
+  assert.deepEqual([got.entry_id, got.version, got.item.name], ['w2', '1.0', 'New'])
+  assert.equal(await pfsrd2.otherEdition({ name: 'Old', edition: 'legacy', 'entry-id': 'e9' }), null)
+  assert.ok(asked.length)
+})
+
+test('a search finds either name, and gives the edition asked for if there is one', async (t) => {
+  const missile = { entry_id: 'mm', name: 'Magic Missile', type: 'spells', edition: 'legacy', aonid: 180, level: 1, current_schema_version: '1.0', attrs: { spell_type: 'spell' } }
+  const barrage = { entry_id: 'fb', name: 'Force Barrage', type: 'spells', edition: 'remastered', aonid: 1536, level: 1, current_schema_version: '1.0', attrs: { spell_type: 'spell' } }
+  const only = { ...missile, entry_id: 'ma', name: 'Magic Mailbox' }
+  const pair = (r, { entry_id, name, edition }) => ({ ...r, alternates: [{ entry_id, name, edition }] })
+  const entry = { spell: { spell_access: [{ access_type: 'tradition', name: 'arcane' }] } }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname, searchParams: p } = new URL(url, 'http://x')
+    const rows = [pair(missile, barrage), pair(barrage, missile), only].filter((r) => r.edition === p.get('edition') && r.name.toLowerCase().includes(p.get('q')))
+    return new Response(JSON.stringify(pathname.endsWith('/search') ? { results: rows.length ? rows : null } : pathname.endsWith('/full') ? entry : { entry: barrage }), { status: 200 })
+  })
+  const got = async (q, edition) => (await pfsrd2.spells(q, edition)).map((r) => [r.name, r.also, r.edition, r.aonid, r.version, r.traditions[0]])
+  assert.deepEqual(await got('magic m', 'remastered'), [['Force Barrage', 'Magic Missile', 'remastered', 1536, '1.0', 'arcane'], ['Magic Mailbox', undefined, 'legacy', 180, '1.0', 'arcane']])
+  assert.deepEqual(await got('magic missile', 'legacy'), [['Magic Missile', 'Force Barrage', 'legacy', 180, '1.0', 'arcane']])
+  assert.deepEqual(await got('barrage', 'remastered'), [['Force Barrage', 'Magic Missile', 'remastered', 1536, '1.0', 'arcane']])
+  assert.deepEqual(await got('nothing', 'legacy'), [])
+})
+
+test('an entry with several counterparts brings them all, and one of another kind stays as it was found', async (t) => {
+  const row = (name, edition, type, ...alternates) => ({ entry_id: name, name, edition, type, current_schema_version: '1.0', alternates })
+  const of = ({ entry_id, name, edition }) => ({ entry_id, name, edition })
+  const [poison, curse] = ['Neutralize Poison', 'Remove Curse'].map((n) => row(n, 'legacy', 'spells'))
+  const cleanse = row('Cleanse Affliction', 'remastered', 'spells', of(poison), of(curse))
+  poison.alternates = curse.alternates = [of(cleanse)]
+  const trap = row('Rune Trap', 'remastered', 'rituals')
+  const glyph = row('Glyph of Warding', 'legacy', 'spells', of(trap))
+  const all = [poison, curse, cleanse, trap, glyph]
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname, searchParams: p } = new URL(url, 'http://x')
+    const id = decodeURIComponent(pathname.split('/entries/')[1] ?? '')
+    const rows = all.filter((r) => r.type === p.get('type') && r.edition === p.get('edition') && r.name.toLowerCase().includes(p.get('q')))
+    return new Response(JSON.stringify(pathname.endsWith('/search') ? { results: rows } : pathname.endsWith('/full') ? {} : { entry: all.find((r) => r.entry_id === id) }), { status: 200 })
+  })
+  const got = async (q, edition) => (await pfsrd2.spells(q, edition)).map((r) => [r.name, r.also, r.edition])
+  assert.deepEqual(await got('cleanse', 'legacy'), [['Remove Curse', 'Cleanse Affliction', 'legacy'], ['Neutralize Poison', 'Cleanse Affliction', 'legacy']])
+  assert.deepEqual(await got('remove', 'remastered'), [['Cleanse Affliction', 'Remove Curse', 'remastered']])
+  assert.deepEqual(await got('glyph', 'remastered'), [['Glyph of Warding', undefined, 'legacy']])
+})

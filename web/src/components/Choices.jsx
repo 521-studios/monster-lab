@@ -97,7 +97,7 @@ function WithDeity({ bare, name, choice, params, workedOut, onAnswer }) {
   return (
     <div ref={root}>
       <Options bare={bare} name={name} selection={selection} value={finding ? [at] : value}
-        nameOf={(o, i) => (i === at && record && !finding ? <>{optionName(o)}: <b>{record.name}</b> <OtherEdition own={spec.from?.edition} value={record.edition ?? spec.from?.edition} /></> : optionName(o))}
+        nameOf={(o, i) => (i === at && record && !finding ? <>{optionName(o)}: <b>{record.name}</b> <OtherEdition own={spec.from?.edition} row={{ edition: record.edition ?? spec.from?.edition }} /></> : optionName(o))}
         onPick={(i) => {
           const on = value.includes(i)
           setFinding(i === at && !on && !finding)

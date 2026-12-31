@@ -82,13 +82,15 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet :is(.Monster__edit, .Monster__edit-note, .Monster__uma-toggle, .Monster__link) { min-height: 0; } /* inline: not our 44px buttons */
 .Monster__collapsible { border-radius: 0; } /* some have a line under them */
 @media not all and (pointer: coarse) { .Monster__rule .Monster__collapsible { min-height: 0; } }
+@media (pointer: coarse) { .sheet .Monster__alternateLink { position: relative; } .sheet .Monster__alternateLink::after { content: ''; position: absolute; inset: -12px 0; } }
 @media (pointer: coarse) { .sheet .Monster__level .Monster__edit::after { inset: 0 -8px; } } /* one digit is narrow to tap */
 .sheet :is(.Monster__edit, .Monster__edit-note):focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
 @media (pointer: coarse) { .sheet .Monster__add--inside[aria-expanded='true'] { background: linear-gradient(var(--hover), var(--hover)) 0 0 / 24px 100% no-repeat; } } /* the rest of it is under the bracket */
-.number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px); margin: 0; inset: auto; padding: 0; overflow: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
-.number-body { padding: 8px 16px 14px; }
-.number-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px, var(--box-room, 100vh)); margin: 0; inset: auto; padding: 0; overflow: hidden; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
+.number:is([open], :popover-open) { display: flex; }
+.number-body { padding: 4px 16px 14px; overflow: auto; } /* only this scrolls, so the × is always there */
+.number-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; position: relative; z-index: 2; padding: 8px 16px 0; } /* over the body, for the ring on its × */
 .number-head h2 { overflow-wrap: anywhere; }
 .number-head button { flex: none; width: 44px; padding: 0; border: 0; font-size: 24px; }
 .stepper { display: flex; gap: 4px; }
@@ -192,6 +194,8 @@ fieldset.picks { padding: 0; border: 0; }
 .swaps li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
 .swaps li button { flex: none; }
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }
+@media (pointer: coarse) { .edition-switch.link { min-height: 44px; } }
+.switched:empty { position: absolute; } /* no gap, and still there to be read out */
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
 @media (max-width: 819px) { .number .picker ul { max-height: 28vh; } } /* so that what is under it shows too */
@@ -219,3 +223,5 @@ fieldset.picks { padding: 0; border: 0; }
   .number { width: 100%; max-width: none; max-height: 58vh; inset: auto 0 0 0; border-width: 2px 0 0; border-color: var(--rule); }
   .number::backdrop { background: transparent; } /* the number stays in view above it */
 }
+.base + .base { margin-top: 0; padding-top: 0; border-top: 0; }
+.copy-error { order: 1; flex-basis: 100%; margin: 0; }

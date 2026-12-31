@@ -4,11 +4,12 @@ const when = (at) => new Date(at).toLocaleString(undefined, { ...(new Date(at).t
 // The creatures you've made, as a list of links. Also the title bar's switcher.
 // reports is how many an admin has to look at; at is the page that's open.
 // Those with the same name and level also say when they were last changed, to tell them apart.
-export default function CreatureList({ creatures, current, at, reports, onOpen, onNew, onReports }) {
+// inBrowser: how many this browser has that the account doesn't.
+export default function CreatureList({ creatures, current, at, reports, inBrowser, onOpen, onNew, onReports, onCopy }) {
   const twin = (c) => creatures.some((x) => x.id !== c.id && x.name === c.name && x.level === c.level)
   return (
     <ul className="creature-list">
-      {creatures.map((c) => (
+      {creatures.map((c) => (c.unreadable ? <li key={c.id} className="unreadable mute">A creature this version of Monster Lab can't open</li> :
         <li key={c.id}>
           <button type="button" aria-current={c.id === current ? 'page' : undefined} onClick={() => onOpen(c.id)}>
             <span className="check" aria-hidden="true">{c.id === current ? '✓' : ''}</span>
@@ -21,12 +22,22 @@ export default function CreatureList({ creatures, current, at, reports, onOpen, 
           </button>
         </li>
       ))}
-      <li className="divided">
-        <button type="button" aria-current={at === 'new' ? 'page' : undefined} onClick={onNew}>
-          <span className="check" aria-hidden="true">+</span>
-          <span>New creature</span>
-        </button>
-      </li>
+      {onNew ? (
+        <li className="divided">
+          <button type="button" aria-current={at === 'new' ? 'page' : undefined} onClick={onNew}>
+            <span className="check" aria-hidden="true">+</span>
+            <span>New creature</span>
+          </button>
+        </li>
+      ) : null}
+      {inBrowser ? (
+        <li>
+          <button type="button" onClick={onCopy}>
+            <span className="check" aria-hidden="true" />
+            <span>{inBrowser} more in this browser · Copy</span>
+          </button>
+        </li>
+      ) : null}
       {reports === undefined ? null : (
         <li>
           <button type="button" aria-current={at === 'reports' ? 'page' : undefined} onClick={onReports}>

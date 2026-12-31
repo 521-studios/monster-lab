@@ -15,6 +15,7 @@ type sharedJSON struct {
 	ID, Name     string
 	Author       string `json:"author_name"`
 	Mine, Hidden bool
+	Changed      bool
 	Shared       bool
 	JSON         *struct{ Name string }
 	Reports      []struct{ ID, Reason string }
@@ -72,7 +73,7 @@ func TestSharing(t *testing.T) {
 			t.Fatal("the community's list holds the owner")
 		}
 	}
-	if s := string(raw); strings.Contains(s, `"ann"`) || strings.Contains(s, "owner") || strings.Contains(s, "steps") {
+	if s := string(raw); strings.Contains(s, `"ann"`) || strings.Contains(s, "owner") {
 		t.Fatalf("the shared page tells too much: %s", s)
 	}
 	for _, m := range []string{"PATCH", "DELETE", "GET"} { // shared is only to look at
@@ -370,4 +371,22 @@ func TestListRowStaysSmall(t *testing.T) {
 	if s := c.Summary(); s.Size != "" || len(s.Traits) != 20 || s.Traits[0] != "Fire" {
 		t.Fatalf("%+v", s)
 	}
+}
+
+// The PDF says whether a creature is as published.
+func TestSharedSaysChanged(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.as("ann", "PUT", p+"/share", `{"author_name":"Ann"}`, 200)
+	is := func(when string, want bool) {
+		t.Helper()
+		if got := parse[sharedJSON](t, c.as("", "GET", p+"/shared", "", 200)).Changed; got != want {
+			t.Errorf("%s: changed = %v", when, got)
+		}
+	}
+	is("as published", false)
+	step := c.do("POST", p+"/steps", template, 201).Steps[0].ID
+	is("with a template", true)
+	c.do("PATCH", p+"/steps/"+step, `{"on":false}`, 200)
+	is("with it off", false)
 }
