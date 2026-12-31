@@ -411,12 +411,12 @@ func (s *Step) validate() error {
 		need = "section, item (an object), and from (if sent) as an object with game_id, version and name" + entryNeed
 	case "equip":
 		if p["item"] != nil { // replay looks it up, so runes on one sent here would be lost without a word
-			return invalid("an equip step names its item by game_id and version: it can't hold the item, or runes on it")
+			return invalid("an equip step names its item by game_id and version: it can't hold the item. Runes go in runes")
 		}
-		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && entry(p.in("replaced"))) && worn(p)
-		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed + entryNeed
+		ok = entry(p) && (p["replaces"] == nil || filled[string](p, "replaces")) && (p["replaced"] == nil || p["replaces"] != nil && plain(p.in("replaced"))) && worn(p) && runed(p)
+		need = "game_id, version, name, replaces (if sent) as the lab_id of what it takes the place of, and replaced (with armor's or a shield's replaces) as an object with game_id, version and name" + wornNeed + runeNeed + entryNeed
 	case "unequip":
-		ok, need = entry(p) && filled[string](p, "target") && p["replaced"] == nil && worn(p), "target, game_id, version and name (and no replaced)"+wornNeed+entryNeed
+		ok, need = plain(p) && filled[string](p, "target") && p["replaced"] == nil && worn(p), "target, game_id, version and name (and no replaced, runes or material)"+wornNeed+entryNeed
 	case "remove":
 		ok, need = filled[string](p, "target"), "target"
 	case "training":
@@ -457,6 +457,50 @@ func entry(p params) bool {
 	return filled[string](p, "game_id") && filled[string](p, "version") && filled[string](p, "name") && (p["entry_id"] == nil || filled[string](p, "entry_id"))
 }
 
+// plain is entry, for an item whose runes the engine reads from its gear line.
+func plain(p params) bool { return entry(p) && p["runes"] == nil && p["material"] == nil }
+
+const (
+	maxRunes   = 10 // each is a request; the most that fit one item is 5
+	maxChoices = 8  // the rules API's limits
+	maxAnswers = 20
+	maxAnswer  = 100
+	runeNeed   = ", runes (if sent) as an array of at most 10, each with game_id, version, name, grade (if sent) as a whole number and choices (if sent) as an object of 1 to 8 answers, each text or an array of 1 to 20 texts of 1 to 100 bytes, and material (if sent) as an object with game_id, version, name and grade (if sent) as low, standard or high"
+)
+
+// runed reports whether p's runes and material, if there are any, name published entries. It doesn't check that they fit
+// the item: the rules API does, at replay.
+func runed(p params) bool {
+	var runes []params
+	if p["runes"] != nil && (json.Unmarshal(p["runes"], &runes) != nil || runes == nil || len(runes) > maxRunes) {
+		return false
+	}
+	for _, r := range runes {
+		if !entry(r) || r["grade"] != nil && !is[int](r, "grade") || r["choices"] != nil && !answers(r.in("choices")) {
+			return false
+		}
+	}
+	m := p.in("material")
+	return p["material"] == nil || entry(m) && (m["grade"] == nil || filled(m, "grade", "low", "standard", "high"))
+}
+
+func answers(choices params) bool {
+	word := func(s string) bool { return strings.TrimSpace(s) != "" && len(s) <= maxAnswer }
+	for key := range choices {
+		var one string
+		var all []string
+		switch {
+		case !word(key):
+			return false
+		case json.Unmarshal(choices[key], &one) == nil && word(one):
+		case json.Unmarshal(choices[key], &all) == nil && len(all) > 0 && len(all) <= maxAnswers && !slices.ContainsFunc(all, func(s string) bool { return !word(s) }):
+		default:
+			return false
+		}
+	}
+	return len(choices) > 0 && len(choices) <= maxChoices
+}
+
 const (
 	maxWorn  = 10 // each is looked up; the published most is 2
 	wornNeed = ", and worn (if sent) as the creature's other armor, at most 10: an object of lab_id to an object with game_id, version and name"
@@ -469,7 +513,7 @@ func worn(p params) bool {
 	}
 	all := p.in("worn")
 	for id := range all {
-		if !entry(all.in(id)) {
+		if !plain(all.in(id)) {
 			return false
 		}
 	}

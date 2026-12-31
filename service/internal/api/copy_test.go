@@ -86,6 +86,7 @@ func TestLogsQuoteNoCreature(t *testing.T) {
 		record(goblin, name, template("1", "no"), template("2", "hopeless")),
 		record(`{"game_id":"odd","version":"1.4"}`, step("1", "add", `{"section":"/stat_block/offense/offensive_actions","item":{"name":"`+marker+`","text":"`+marker+`"}}`)),
 		record(whole, name, template("1", "hopeless")),
+		record(`{"game_id":"guard","version":"1.0"}`, step("1", "equip", `{"game_id":"chain","version":"1.0","name":"W","runes":[{"game_id":"winged","version":"1.0","name":"W","choices":{"to":"`+marker+`"}}]}`)),
 	} {
 		for _, path := range []string{"/api/ml/replay", "/api/ml/creatures"} {
 			if rec := c.send("ann", "POST", path, body); rec.Code >= 300 && (path == "/api/ml/replay" || !strings.Contains(body, `"json"`)) {
@@ -100,6 +101,8 @@ func TestLogsQuoteNoCreature(t *testing.T) {
 	c.do("GET", "/"+made.ID, "", 200) // it lost a step
 	c.rules.down, c.rules.build = true, "last"
 	c.do("POST", "/"+made.ID+"/steps", `{"kind":"set","params":{"target":"name","value":"`+marker+`"}}`, 201)
+	// Its first items were kept from before, so putting the rune on is what fails.
+	c.do("POST", "", record(`{"game_id":"guard","version":"1.0"}`, step("1", "equip", `{"game_id":"chain","version":"1.0","name":"W","runes":[{"game_id":"potency","version":"1.0","name":"W","choices":{"to":"`+marker+`"}}]}`)), 201)
 
 	got := log.String()
 	if strings.Contains(got, marker) {

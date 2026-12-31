@@ -6,12 +6,14 @@ import (
 )
 
 // Brings names the published entries whose content s puts on a creature, each with a licence of its own: a template
-// first, then any deity picked in it.
+// first, then any deity picked in it; an item first, then its runes and material.
 func (s Step) Brings() []Base {
 	var p struct {
 		Base
 		From       *Base             `json:"from"`
 		Selections []json.RawMessage `json:"selections"`
+		Runes      []Base            `json:"runes"`
+		Material   *Base             `json:"material"`
 	}
 	if json.Unmarshal(s.Params, &p) != nil {
 		return nil
@@ -29,7 +31,11 @@ func (s Step) Brings() []Base {
 		}
 		return all
 	case s.Kind == "equip":
-		return []Base{p.Base}
+		all := append([]Base{p.Base}, p.Runes...)
+		if p.Material != nil {
+			all = append(all, *p.Material)
+		}
+		return all
 	case s.Kind == "add" && p.From != nil:
 		return []Base{*p.From}
 	}

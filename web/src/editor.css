@@ -113,6 +113,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 @media (pointer: coarse) { .number button.link.rules-link { min-height: 44px; } }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 fieldset.picks { padding: 0; border: 0; }
+.rune-on { align-items: end; }
 .checkline { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .checkline input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
 .damage-kind { margin-top: 12px; }

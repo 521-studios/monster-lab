@@ -3,17 +3,33 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { ACTIONS } from '../strikes.js'
 import { valueAt } from '../numbers.js'
+import { asks } from '../fittings.js'
 import { MYTHIC, STRIKING, gearData, newParts, printed, readRunes, runeSteps, runedName, strikesOf, weaponLink } from '../runes.js'
 import { Remove } from './ItemDialog.jsx'
 import Popup from './Popup.jsx'
 import { Field } from './form.jsx'
 
-const Chips = ({ label, names, value, onPick }) => (
+export const Chips = ({ label, names, value, onPick }) => (
   <fieldset className="picks">
     <legend>{label}</legend>
     {names.map(([name, v]) => <button type="button" key={name} aria-pressed={v === value} onClick={() => onPick(v)}>{name}</button>)}
   </fieldset>
 )
+
+// What was chosen when a rune was made, such as fire for energy-resistant. It can be left open.
+export function Choice({ rune, value, onPick }) {
+  const ask = asks(rune)
+  if (!ask) return null
+  const said = (o) => [o].flat().join(' and ')
+  return (
+    <Field label={`${{ damage_type: 'Damage type', creature_trait: 'Creature trait' }[ask.key] ?? 'Choice'} for ${rune.toLowerCase()}`}>
+      <select value={value?.[ask.key] ? said(value[ask.key]) : ''} onChange={(e) => onPick(e.target.value ? { [ask.key]: ask.options.find((o) => said(o) === e.target.value) } : undefined)}>
+        <option value="">Not chosen</option>
+        {ask.options.map((o) => <option key={said(o)}>{said(o)}</option>)}
+      </select>
+    </Field>
+  )
+}
 
 const NONE = { fundamental: [], property: [], material: [] }
 const knownIn = (all) => ({ property: all.property.map((r) => r.name), material: all.material.map((m) => m.name) })
@@ -32,6 +48,7 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
   const fields = useRef(null)
   const [to, setTo] = useState(null) // as chosen, until it's saved
   const [picked, setPicked] = useState(null) // the property rune in the list: { rune, names: its grades, or null while they're asked for }
+  const [chosen, setChosen] = useState({}) // for its runes, by printed name: null for nothing
   const list = useRef(null)
   const saved = useRef(false)
   useEffect(() => {
@@ -68,15 +85,16 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
   }
   // What the line's data says after it, with each rune in the creature's edition.
   const dataFor = async () => {
-    const said = `${runedName(from)} ${runedName(to)}`.toLowerCase()
+    const said = `${runedName(from)} ${runedName(now)}`.toLowerCase()
     const own = (rows) => Promise.all(rows.map((r) => (said.includes(plain(r.name)) || r.slot === 'weapon_potency' ? pfsrd2.inEdition(r, creature.edition) : r)))
     const [fundamental, property, material] = await Promise.all([all.fundamental, all.property, all.material].map(own))
-    return gearData(entry, from, to, { fundamental, property, material })
+    return gearData(entry, from, now, { fundamental, property, material }, chosen)
   }
   const flush = () => {
-    if (saved.current || !to || runedName(to) === entry.name) return
+    const anew = Object.keys(chosen).length > 0
+    if (saved.current || (!to || runedName(to) === entry.name) && !anew) return
     saved.current = true
-    onSave(async (steps) => runeSteps(creature, entry, from, to, Object.fromEntries((await Promise.all(newParts(from, to).map(linkFor))).flat()), steps, await dataFor().catch(() => undefined))) // without it, the engine marks the line's runes as unknown
+    onSave(async (steps) => runeSteps(creature, entry, from, now, Object.fromEntries((await Promise.all(newParts(from, now).map(linkFor))).flat()), steps, await dataFor().catch(() => undefined), anew)) // without it, the engine marks the line's runes as unknown
   }
 
   // Choosing one in the list adds nothing yet: the arrow keys go through them all.
@@ -92,6 +110,12 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
       setPicked((p) => (p?.rune === rune ? null : p))
       setError(`Couldn't look up its grades: ${errorMessage(e)}.`)
     }
+  }
+
+  // What the line's data has chosen for one.
+  const chosenOn = (part) => {
+    const row = all.property.find((r) => part === plain(r.name) || part.endsWith(` ${plain(r.name)}`))
+    return row && entry.runes?.find((r) => r.game_id === row.game_id)?.choices
   }
 
   // The button that did it goes, so the focus goes to the list.
@@ -124,6 +148,7 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
               {now.property.map((p) => <button type="button" key={p} aria-label={`Remove ${p}`} onClick={() => setProperty(now.property.filter((x) => x !== p))}>{p} ×</button>)}
             </fieldset>
           ) : null}
+          {now.property.filter(asks).map((p) => <Choice key={p} rune={p} value={p in chosen ? chosen[p] ?? undefined : chosenOn(p)} onPick={(c) => setChosen({ ...chosen, [p]: c ?? null })} />)}
           {left.length ? (
             <Field label="Add a property rune">
               <select ref={list} value={picked?.rune.name ?? ''} onChange={(e) => pickRune(left.find((r) => r.name === e.target.value))}>

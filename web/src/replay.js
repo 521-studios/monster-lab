@@ -133,7 +133,7 @@ export function stepLabel(s, printed = []) {
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
   if (['set', 'add'].includes(s.kind) && s.params.text) return s.params.text
   const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
-  if (was && now) return `Changed ${slot} ${was} → ${now}`
+  if (was && now) return was === now ? `Changed what was chosen for ${now}'s runes` : `Changed ${slot} ${was} → ${now}`
   if (s.kind === 'equip') return s.params.slot ? gearLabel(s.params) : weaponLabel(s.params)
   if (s.kind === 'add') return `Added ${addedText(s.params)}`
   if (s.kind === 'remove' || s.kind === 'unequip') return `Removed ${s.params.name || (s.params.target ? nameOf(s.params.target) : 'an item')}`

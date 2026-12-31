@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"path"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "internal error"})
 		return
 	}
-	if strings.HasPrefix(r.URL.Path, "/entries/") {
+	if strings.HasPrefix(r.URL.Path, "/entries/") && r.Method == http.MethodGet {
 		if f.unready {
 			writeJSON(w, 404, map[string]string{"error": "not found"})
 			return
@@ -87,6 +88,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			level = 7
 		}
 		_, _ = fmt.Fprintf(w, `{"name":"Goblin","log":"","extra":[],"stat_block":{"creature_type":{"level":%d},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`, level)
+		return
+	}
+	if item, on, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/entries/"), "/apply/"); ok {
+		f.apply(w, r, item, on)
 		return
 	}
 	var in struct {
@@ -169,10 +174,51 @@ var fakeEntries = map[string]string{
 	"bow":     `{"name":"Longbow","game-obj":"Weapons","stat_block":{"offense":{"weapon_modes":[{"subtype":"ranged","damage":[{"formula":"1d8","die_size":8,"damage_type":"piercing"}]}]}}}`,
 }
 
+// apply puts a rune or a material on an item, as pfsrd2's /entries/{item}/apply/{effect} does. "winged" goes on nothing.
+func (f *fakeRules) apply(w http.ResponseWriter, r *http.Request, item, on string) {
+	q := r.URL.Query()
+	var doc map[string]any
+	if json.NewDecoder(r.Body).Decode(&doc) != nil || fakeEntries[item] == "" || r.Header.Get("X-Amz-Content-Sha256") == "" {
+		writeJSON(w, 400, map[string]string{"error": "bad item"})
+		return
+	}
+	if on == "winged" {
+		writeJSON(w, 409, map[string]string{"error": "Winged can't go on this" + quoted([]byte(q.Get("choices")))})
+		return
+	}
+	doc["type"], doc["game-id"] = "armor", strings.Repeat("c", 32)
+	block := doc["stat_block"].(map[string]any)
+	grade, _ := strconv.Atoi(q.Get("grade"))
+	made := map[string]any{"name": fakeRunes[on].name, "slot": fakeRunes[on].slot, "form": "fundamental", "level": grade, "game-id": strings.Repeat("a", 32)}
+	if made["slot"] == "" {
+		block["material"] = map[string]any{"name": made["name"], "grade": q.Get("grade"), "game-id": strings.Repeat("b", 32)}
+	} else {
+		if c := q.Get("choices"); c != "" {
+			made["choices"] = json.RawMessage(c)
+		}
+		if made["slot"] == "property" {
+			made["form"] = "property"
+		}
+		if gives := map[string]string{"potency": "ac", "resilient": "save"}[on]; gives != "" {
+			d := block["defense"].(map[string]any)
+			mods, _ := d["modifiers"].([]any)
+			d["modifiers"] = append(mods, map[string]any{"bonus_type": "item", "bonus_value": 1, "subtype": gives})
+		}
+		runes, _ := block["runes"].([]any)
+		block["runes"] = append(runes, made)
+	}
+	writeJSON(w, 200, map[string]any{"item": doc})
+}
+
+var fakeRunes = map[string]struct{ name, slot string }{
+	"potency": {"Armor Potency (+1)", "armor_potency"}, "resilient": {"Resilient", "resilient"}, "resistant": {"Energy-Resistant", "property"}, "iron": {"Cold Iron", ""},
+}
+
 // fakeCredits are the templates' licences.
 var fakeCredits = map[string]string{
 	"elite":    `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"Reserved Material"}]}`,
 	"old":      `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
+	"potency":  `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"GM Core"}]}]}`,
 	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
 }
@@ -1146,6 +1192,69 @@ func TestArmor(t *testing.T) {
 		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":"x"}`,
 		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":{"y":{"game_id":"leather"}}}`,
 		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/stat_block/gear/@x","worn":{` + many(ref("leather"), 11) + `}}`,
+	} {
+		c.do("POST", p+"/steps", "{"+bad+"}", 400)
+	}
+}
+
+// Runes and a material go on in order, count in its numbers, and are credited. One that doesn't fit fails the step, and
+// what a GM chose is in no log.
+func TestRunes(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"base":{"game_id":"guard","version":"1.0"}}`, 201).ID
+	ref := func(id string) string { return `"game_id":"` + id + `","version":"1.0","name":"W"` }
+	equip := func(more string) string {
+		return `{"kind":"equip","params":{` + ref("chain") + `,"replaces":"base.leather-armor.0","replaced":{` + ref("leather") + `}` + more + `}}`
+	}
+	const fire = `"choices":{"damage_type":"fire"}`
+	all := `,"runes":[{` + ref("potency") + `,"grade":5},{` + ref("resilient") + `,"grade":8},{` + ref("resistant") + `,"grade":8,` + fire + `}],"material":{` + ref("iron") + `,"grade":"low"}`
+	got := c.do("POST", p+"/steps", equip(all), 201)
+	if statuses(got.Results) != "applied" {
+		t.Fatalf("%+v", got.Results)
+	}
+	raw := string(c.as("ann", "GET", p, "", 200))
+	doc := parse[struct {
+		JSON struct {
+			License   map[string]any
+			StatBlock struct {
+				Gear []struct {
+					Name     string
+					Runes    []struct{ Choices map[string]string }
+					Material struct{ Grade string }
+				}
+				Defense struct{ AC struct{ Value int } }
+			} `json:"stat_block"`
+		}
+	}](t, []byte(raw)).JSON
+	line := doc.StatBlock.Gear[0]
+	if doc.StatBlock.Defense.AC.Value != 21 || line.Name != "+1 resilient energy-resistant cold iron chain mail" || len(line.Runes) != 3 || line.Runes[2].Choices["damage_type"] != "fire" || line.Material.Grade != "low" {
+		t.Errorf("%d %+v", doc.StatBlock.Defense.AC.Value, line)
+	}
+	if cr := credits(doc.License); !strings.Contains(cr, "Player Core") || !strings.Contains(cr, "GM Core") {
+		t.Errorf("credits: %s", cr)
+	}
+	if got := c.do("POST", p+"/steps", equip(`,"runes":[{`+ref("winged")+`,"choices":{"to":"`+marker+`"}}]`), 201); statuses(got.Results) != "applied failed" || !strings.Contains(got.Results[1].Reason, "can't go on this") {
+		t.Errorf("%+v", got.Results)
+	}
+	c.do("PATCH", p+"/steps/"+got.Steps[0].ID, `{"params":{`+ref("chain")+`,"replaces":"base.leather-armor.0","replaced":{`+ref("leather")+`},"runes":[]}}`, 200)
+
+	rune := func(more string) string { return `,"runes":[{` + ref("potency") + more + `}]` }
+	nine := `"a":"b"`
+	for i := range 8 {
+		nine += fmt.Sprintf(`,"k%d":"b"`, i)
+	}
+	for _, bad := range []string{
+		`,"runes":{}`, `,"runes":[3]`, `,"runes":[{"game_id":"potency"}]`, `,"runes":[` + strings.Repeat(`{`+ref("potency")+`},`, 10) + `{` + ref("potency") + `}]`,
+		rune(`,"grade":"low"`), rune(`,"grade":1.5`), rune(`,"choices":{}`), rune(`,"choices":[]`), rune(`,"choices":{` + nine + `}`), rune(`,"choices":{"a":" "}`), rune(`,"choices":{"a":3}`),
+		rune(`,"choices":{"a":[]}`), rune(`,"choices":{"a":["b",""]}`), rune(`,"choices":{"a":["b",null]}`), rune(`,"choices":{"a":"` + strings.Repeat("x", 101) + `"}`), rune(`,"choices":{" ":"b"}`),
+		`,"material":"iron"`, `,"material":{` + ref("iron") + `,"grade":2}`, `,"material":{` + ref("iron") + `,"grade":"best"}`,
+	} {
+		c.do("POST", p+"/steps", equip(bad), 400)
+	}
+	for _, bad := range []string{
+		`"kind":"unequip","params":{` + ref("chain") + `,"target":"/x"` + rune("") + `}`,
+		`"kind":"equip","params":{` + ref("chain") + `,"replaces":"x","replaced":{` + ref("leather") + rune("") + `}}`,
+		`"kind":"equip","params":{` + ref("chain") + `,"worn":{"x":{` + ref("leather") + `,"material":{` + ref("iron") + `}}}}`,
 	} {
 		c.do("POST", p+"/steps", "{"+bad+"}", 400)
 	}

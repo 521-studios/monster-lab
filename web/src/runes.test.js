@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
+import { stepLabel } from './replay.js'
 import { gearData, printed, readRunes, runeSteps, runedName, strikesOf, swapLoses, weaponLink } from './runes.js'
 
 const known = { property: ['Flaming', 'Wounding', 'Ghost Touch', 'Returning'], material: ['Cold Iron Weapon', 'Silver Weapon'] }
@@ -144,4 +145,18 @@ test("a shield's boss or spikes are not a weapon to put runes on here", () => {
   assert.equal(weaponLink(line('greater sturdy shield with a +2 striking shield boss', 'shield boss')), null)
   assert.equal(weaponLink(line('+1 crossbow with 10 bolts', 'crossbow')).name, 'crossbow')
   assert.equal(weaponLink({ name: 'longsword' }), null)
+})
+
+test('what was chosen for a rune is a change of its own, on the line', () => {
+  const runes = [{ game_id: 'a'.repeat(32), entry_type: 'equipment' }]
+  const c = make({ ...line('bane longsword'), game_id: 'b'.repeat(32), entry_type: 'weapons', qty: 1, runes })
+  const [entry] = c.stat_block.gear
+  const all = { fundamental: [], property: [{ name: 'Bane', slot: 'property', game_id: 'a'.repeat(32), grades: [{ level: 4 }] }], material: [] }
+  const from = readRunes(entry, { property: ['Bane'], material: [] })
+  const chosen = (choices) => runeSteps(c, entry, from, from, {}, [], gearData(entry, from, from, all, { bane: choices }), true)
+  const plants = { creature_trait: ['fungus', 'plant'] }
+  assert.deepEqual(run(c, chosen(plants)).stat_block.gear[0].runes[0].choices, plants)
+  assert.equal(run(c, chosen(null)).stat_block.gear[0].runes[0].choices, undefined)
+  assert.deepEqual(runeSteps(c, entry, from, from), [])
+  assert.equal(stepLabel(chosen(plants)[0]), "Changed what was chosen for bane longsword's runes")
 })
