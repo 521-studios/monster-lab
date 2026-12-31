@@ -30,6 +30,9 @@ func New() string {
 	return encode(b)
 }
 
+// From is the id that b always gives, for one that a retry has to find again. It says nothing about when.
+func From(b [16]byte) string { return encode(b) }
+
 // encode maps the 16 bytes to 26 Crockford-base32 chars (the canonical ULID
 // unrolled encoding — the first char carries the high 3 bits of byte 0).
 func encode(id [16]byte) string {

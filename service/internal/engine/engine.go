@@ -4,10 +4,12 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 
@@ -130,7 +132,16 @@ func run(ctx context.Context, fn *goja.Program, args ...any) (goja.Value, error)
 		in[i] = vm.ToValue(a)
 	}
 	v, err := call(goja.Undefined(), in...)
-	if err != nil {
+	var thrown *goja.Exception
+	switch {
+	case errors.As(err, &thrown): // errors are logged, and what was thrown can quote the creature (521-architect monster-lab.md §5.1)
+		var at bytes.Buffer
+		for _, f := range thrown.Stack() {
+			at.WriteString(" < ")
+			f.Write(&at)
+		}
+		return nil, fmt.Errorf("engine: threw%s", at.String())
+	case err != nil:
 		return nil, fmt.Errorf("engine: %w", err)
 	}
 	return v, nil

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -105,7 +106,7 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 		if f.Retry && was.Lost(f) {
 			first := was.Held.IsZero() || was.HeldFor != f.Data
 			keep := first || time.Since(was.Held) < holdTime
-			slog.Warn("replay: lost something", "creature", c.ID, "build", f.Data, "kept_last", keep, "error", f.Error, "results", f.Results)
+			slog.Warn("replay: lost something", "creature", c.ID, "build", f.Data, "kept_last", keep, "lost", lost(c, f)) // no reasons: they can quote the creature
 			if first {
 				was.Held, was.HeldFor = time.Now().UTC(), f.Data
 			}
@@ -119,6 +120,17 @@ func (h creatures) finish(ctx context.Context, c *lab.Creature) bool {
 	}
 	c.Finished = f
 	return done
+}
+
+// lost names the steps that c had and f doesn't, by kind.
+func lost(c *lab.Creature, f lab.Finished) []string {
+	out := []string{}
+	for i, r := range c.Finished.Results {
+		if r.Status == lab.Applied && (i >= len(f.Results) || f.Results[i].Status != lab.Applied) {
+			out = append(out, c.Steps[i].Kind+" "+r.Step)
+		}
+	}
+	return out
 }
 
 func (h creatures) routes(r chi.Router) {
@@ -153,18 +165,68 @@ func (h creatures) list(w http.ResponseWriter, r *http.Request) {
 
 func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	in := struct {
-		Name string    `json:"name"`
-		Base *lab.Base `json:"base"`
+		Name   string      `json:"name"`
+		Base   *lab.Base   `json:"base"`
+		Steps  recordSteps `json:"steps"`
+		CopyOf string      `json:"copy_of"`
 	}{Name: "New creature"}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	c, err := lab.New(auth.Subject(r.Context()), in.Name, in.Base)
-	if err == nil {
-		h.finish(r.Context(), &c)
-		c, err = h.store.Create(r.Context(), c)
+	steps, err := in.Steps.all()
+	if err == nil && in.CopyOf != "" && !ulid.Valid(in.CopyOf) {
+		err = lab.InvalidError("copy_of must be a ULID")
 	}
-	reply(w, http.StatusCreated, view(c), err)
+	var c lab.Creature
+	if err == nil {
+		c, err = lab.Restore(in.Name, in.Base, steps)
+	}
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
+	}
+	c.Owner = auth.Subject(r.Context())
+	if in.CopyOf != "" {
+		c.ID = copyID(in.CopyOf, &c)
+		if has, err := h.store.Get(r.Context(), c.Owner, c.ID); !errors.Is(err, store.ErrNotFound) { // sent again
+			reply(w, http.StatusOK, view(has), err)
+			return
+		}
+	}
+	h.finish(r.Context(), &c)
+	made, err := h.store.Create(r.Context(), c)
+	if in.CopyOf != "" && errors.Is(err, store.ErrBusy) { // sent twice at once
+		if has, gone := h.store.Get(r.Context(), c.Owner, c.ID); gone == nil {
+			reply(w, http.StatusOK, view(has), nil)
+			return
+		} // the other is still being written: busy, so it's sent again
+	}
+	reply(w, http.StatusCreated, view(made), err)
+}
+
+// copyID is the id of c as a copy of the creature called of in someone's browser. The same copy always has the same
+// one, so sending it again makes no second creature.
+func copyID(of string, c *lab.Creature) string {
+	b, _ := json.Marshal([]any{c.Owner, of, c.Name, c.Base, c.Steps}) // can't fail: params were checked on the way in
+	sum := sha256.Sum256(b)
+	return ulid.From([16]byte(sum[:16]))
+}
+
+// recordSteps are the steps of a record that someone else kept.
+type recordSteps []struct {
+	lab.Step
+	On *bool `json:"on"` // left out, it would read as off
+}
+
+func (in recordSteps) all() ([]lab.Step, error) {
+	steps := make([]lab.Step, len(in))
+	for i, s := range in {
+		if s.On == nil || s.ID == recordID {
+			return nil, lab.InvalidError("every step needs on, and an id of its own")
+		}
+		steps[i], steps[i].On = s.Step, *s.On
+	}
+	return steps, nil
 }
 
 func (h creatures) get(w http.ResponseWriter, r *http.Request) {
@@ -328,21 +390,15 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 			lab.Base
 			JSON json.RawMessage `json:"json"`
 		} `json:"base"`
-		Steps []struct {
-			lab.Step
-			On *bool `json:"on"` // left out, it would read as off
-		} `json:"steps"`
+		Steps recordSteps `json:"steps"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	steps := make([]lab.Step, len(in.Steps))
-	for i, s := range in.Steps {
-		if s.On == nil || s.ID == recordID {
-			writeError(w, http.StatusBadRequest, "invalid_request", "every step needs on, and an id of its own")
-			return
-		}
-		steps[i], steps[i].On = s.Step, *s.On
+	steps, err := in.Steps.all()
+	if err != nil {
+		reply(w, 0, nil, err)
+		return
 	}
 	var base *lab.Base
 	var custom json.RawMessage

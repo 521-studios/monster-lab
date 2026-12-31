@@ -95,17 +95,23 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
     post:
       summary: Create a creature
+      description: |
+        With `steps`, whole. With `copy_of` too, sending it again answers 200 with the creature the first one made, as it is now.
       x-scopes: [ml.write]
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/NewCreature" } } }
       responses:
+        "200":
+          description: This copy was already there
+          content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
         "201":
           description: Created
           content: { application/json: { schema: { $ref: "#/components/schemas/Creature" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/AuthError" }
         "403": { $ref: "#/components/responses/AuthError" }
+        "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
   /api/ml/creatures/{id}:
     parameters:
@@ -554,6 +560,8 @@ components:
       properties:
         name: { $ref: "#/components/schemas/Name", default: New creature }
         base: { $ref: "#/components/schemas/Base" }
+        steps: { type: array, items: { $ref: "#/components/schemas/Step" }, description: To make it with, as a record has them. A group's steps are next to each other }
+        copy_of: { type: string, pattern: "^[0-9A-HJKMNP-TV-Z]{26}$", description: "The id that a creature kept in a browser has there. The same one sent again, unchanged, makes no second creature" }
     CreatureEdit:
       type: object
       additionalProperties: false

@@ -212,8 +212,8 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		Error string `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&e)
-	err = fmt.Errorf("rules API: %s %s: %d %s", method, path, res.StatusCode, e.Error)
-	if e.Error == "" { // it isn't the rules API answering
+	err = fmt.Errorf("rules API: %s %s: %d", method, path, res.StatusCode) // logged, so without e.Error, which can quote the creature
+	if e.Error == "" {                                                     // it isn't the rules API answering
 		return nil, err
 	}
 	switch res.StatusCode {

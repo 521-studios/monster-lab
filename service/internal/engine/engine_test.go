@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,5 +39,14 @@ func TestStopsWithTheContext(t *testing.T) {
 	start := time.Now()
 	if _, err := run(ctx, forever); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 5*time.Second {
 		t.Fatalf("got %v after %v", err, time.Since(start))
+	}
+}
+
+// What the engine throws can quote the creature, and errors are logged.
+func TestThrownTextIsDropped(t *testing.T) {
+	throws := goja.MustCompile("throws.js", `(s) => { throw new Error('no such ' + s) }`, true)
+	_, err := run(t.Context(), throws, "XYZZY")
+	if err == nil || strings.Contains(err.Error(), "XYZZY") || !strings.Contains(err.Error(), "throws.js:1") {
+		t.Errorf("got %v", err)
 	}
 }
