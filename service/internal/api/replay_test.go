@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -31,6 +32,14 @@ type fakeRules struct {
 	calls   int
 	unready bool   // no entry is there, as while data is being published
 	build   string // of its data, if it says. The goblin is level 7 in "fixed"
+}
+
+// quoted is what a refusal says of a creature with the marker word in it, as the real ones can.
+func quoted(body []byte) string {
+	if !bytes.Contains(body, []byte(marker)) {
+		return ""
+	}
+	return ": " + string(body)
 }
 
 func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -112,11 +121,11 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		in.Template, in.Version = in.Inline.Name+string(in.Selections), "inline"
 	}
 	if err != nil || in.Version == "" || r.Header.Get("X-Amz-Content-Sha256") == "" || in.Template == "no" {
-		writeJSON(w, 400, map[string]string{"error": "bad selection"})
+		writeJSON(w, 400, map[string]string{"error": "bad selection" + quoted(body)})
 		return
 	}
 	if in.Template == "hopeless" || in.Template == "broken" && !f.fixed {
-		writeJSON(w, 500, map[string]string{"error": "internal server error"})
+		writeJSON(w, 500, map[string]string{"error": "internal server error" + quoted(body)})
 		return
 	}
 	in.Creature.Log += in.Template

@@ -283,7 +283,7 @@ func (c *Creature) place(rest, steps []Step, at int) error {
 	if at > 0 && at < len(rest) && rest[at].Group != "" && rest[at].Group == rest[at-1].Group {
 		return invalid("index %d is inside a group", at)
 	}
-	c.Steps = slices.Concat(rest[:at], steps, rest[at:])
+	c.Steps = append([]Step{}, slices.Concat(rest[:at], steps, rest[at:])...) // never null
 	return c.checkRoadmap()
 }
 
