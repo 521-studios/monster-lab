@@ -245,6 +245,27 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
   }, [still])
 
+  // In an app's pane, in-row.css counts from the pane and not the window.
+  useEffect(() => {
+    const el = root.current
+    if (!inRow || !el) return
+    let p
+    const measure = () => { // looked up each time: at another width the window may scroll instead
+      const was = p
+      p = pane(el)
+      if (p !== was) {
+        if (was) sizes.unobserve(was)
+        if (p) sizes.observe(p)
+      }
+      el.style.setProperty('--room', p ? `${p.clientHeight - parseFloat(getComputedStyle(p).paddingTop)}px` : '')
+      el.style.setProperty('--under', p ? 'calc(max(var(--top), 0px) + 64px)' : '')
+    }
+    const sizes = new ResizeObserver(measure)
+    sizes.observe(el)
+    measure()
+    return () => sizes.disconnect()
+  }, [!creature]) // nothing is drawn before that
+
   // Again once it's settled: the focus has just moved, and the page with it.
   useEffect(() => {
     if (!unseen.current || !errorLine.current) return
