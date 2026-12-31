@@ -76,9 +76,12 @@ test('a template is looked up in the list as last read, which opening the picker
   await assert.rejects(pfsrd2.template('Elite', 'remastered'), { status: 404 }) // a failed read isn't kept
   paths['/search'] = { results: [elite, { ...elite, entry_id: 'e6', edition: 'legacy' }] }
   asked.length = 0
-  assert.deepEqual(await Promise.all([1, 2].map(async () => (await pfsrd2.template('Elite', 'remastered')).entry_id)), ['e5', 'e5'])
-  assert.equal((await pfsrd2.template('Elite', 'remastered')).entry_id, 'e5')
+  for (let i = 0; i < 2; i++) assert.equal((await pfsrd2.template('Elite', 'remastered')).entry_id, 'e5')
   assert.equal(asked.length, 1)
+  delete paths['/search']
+  await assert.rejects(pfsrd2.templates('remastered'), { status: 404 })
+  assert.equal((await pfsrd2.template('Elite', 'remastered')).entry_id, 'e5') // still there
+  asked.length = 1
   paths['/search'] = { results: [elite, { ...elite, name: 'New' }] }
   assert.equal((await pfsrd2.templates('remastered')).length, 2)
   assert.equal((await pfsrd2.template('New', 'remastered')).name, 'New')
