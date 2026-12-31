@@ -62,7 +62,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
         ) : (
           <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i, e) => (c.unmet && ticks && picked(step.params, c).join() === String(i) ? clear(e, c) : onAnswer((params) => toggled(params, c, i)))} />
         )}
-        {kind === 'options' ? <p className="mute gone" role="status">{gone ? `The creature has no ${gone} for this to take away. The rest of the pick still counts.` : ''}</p> : null}
+        {kind === 'options' ? <p className="mute gone" role="status">{gone ? `The creature has no ${gone} to take away. Everything else here still applies.` : ''}</p> : null}
         {c.selection.same_count ? <p className="breaks" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
       </fieldset>
     )
