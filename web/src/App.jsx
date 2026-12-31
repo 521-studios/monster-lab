@@ -18,7 +18,7 @@ import Start from './components/Start.jsx'
 import { local, newLocal } from './local.js'
 import { newName } from './roadmaps.js'
 import { refOf } from './ids.js'
-import { ulid } from './store.js'
+import { came, ulid } from './store.js'
 
 setTokenProvider(getAccessToken)
 
@@ -172,6 +172,22 @@ export default function App() {
     open(c.id)
   }
 
+  // Puts a whole record in the account. copy_of: the same one sent twice makes one creature.
+  const copyIn = ({ name, base, steps, ...r }, copy_of) => lab.create({ name, ...(base ? { base } : {}), steps, ...came(r), copy_of }, { tokenProvider: () => tokenOf(sub) })
+  // Someone's shared creature, to change as their own.
+  const copyShared = async (c, copy_of) => {
+    const record = { ...c.copy, name: c.name }
+    if (!user) {
+      keep({ ...record, level: c.level })
+      return focusTitle() // the button is gone
+    }
+    const made = await copyIn(record, copy_of)
+    changed(made)
+    if (viewInURL().shared !== c.id) return // they've gone on to something else
+    open(made.id)
+    focusTitle()
+  }
+
   const build = async (road_map) => {
     if (!user) return keep({ name: newName(road_map), steps: [{ id: ulid(), kind: 'roadmap', on: true, v: 1, params: { road_map, level: 1 } }], level: 1 })
     const { id } = await lab.create({ name: newName(road_map) })
@@ -206,7 +222,7 @@ export default function App() {
     focusTitle()
   }
   const kept = (className, all = true) => (user ? null : <Kept className={className} count={readable.length} onSignIn={signIn} onDeleteAll={all ? deleteAll : null} />)
-  const page = shared ? <SharedCreature key={shared} id={shared} onName={setSharedName} onOpenOwn={open} onMore={() => go()} /> : null
+  const page = shared ? <SharedCreature key={shared} id={shared} onName={setSharedName} onOpenOwn={open} onCopy={copyShared} onMore={() => go()} /> : null
   return (
     <>
       <div className="top">
@@ -237,7 +253,7 @@ export default function App() {
           key={`${sub} ${Boolean(offer.asked)}`}
           focus={offer.asked}
           offered={left}
-          copy={({ id: copy_of, name, base, steps }) => lab.create({ name, ...(base ? { base } : {}), steps, copy_of }, { tokenProvider: () => tokenOf(sub) })}
+          copy={({ id, ...record }) => copyIn(record, id)}
           onCopied={(from, c) => { changed(c); if (from === viewInURL().localId) open(c.id) }}
           onChange={reread}
           onClose={() => { setOffer(null); focusTitle() }}
