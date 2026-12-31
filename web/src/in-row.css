@@ -8,11 +8,12 @@
 .lab.in-row .panel { display: none; margin-bottom: 12px; }
 .lab.in-row.unfolded .panel { display: block; }
 .lab.in-row .sheet { box-shadow: none; }
+.in-row .sheet :is(button, input, select, textarea) { scroll-margin-top: var(--under, 0px); } /* keyboard focus never lands under the bar in a pane; for the window, the app has its own scroll-padding */
 .lab.in-row .level-line :is(b, .level-edit) { font-size: 20px; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 @container (min-width: 820px) {
   .in-row .both { display: grid; grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); gap: 16px; align-items: start; }
   .in-row .both .sheet-side { grid-area: 1 / 1; }
-  .lab.in-row .panel { display: block; grid-area: 1 / 2; position: sticky; top: calc(var(--top) + 64px); max-height: calc(100vh - var(--top) - 76px); overflow: auto; margin: 0; }
+  .lab.in-row .panel { display: block; grid-area: 1 / 2; position: sticky; top: calc(var(--top) + 64px); max-height: calc(var(--room, 100vh) - var(--top) - 76px); overflow: auto; margin: 0; }
   .lab.in-row .fold { display: none; }
 }
 @media (max-width: 819px) { .lab.in-row:has(.number) { padding-bottom: 60vh; } } /* so what's changed can move above the sheet */
