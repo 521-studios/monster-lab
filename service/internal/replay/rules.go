@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/521studios/monster-lab/internal/engine"
@@ -27,8 +28,9 @@ const maxReply = 16 << 20
 // thing. Any other error from Rules means it's down.
 type Refused struct {
 	Reason string
-	Again  bool // it may answer differently later
-	Waits  bool // what the step changes isn't on the creature
+	Again  bool  // it may answer differently later
+	Waits  bool  // what the step changes isn't on the creature
+	fault  error // what broke, for the log. nil if nothing did
 }
 
 func (r Refused) Error() string { return r.Reason }
@@ -40,6 +42,7 @@ type Rules struct {
 
 	Recheck time.Duration // how long to go by a build before asking again
 	build   chan build    // whoever has received it owns it
+	warned  atomic.Int64  // when a version fallback was last logged, in Unix ns: a request can cause thousands
 }
 
 type build struct {
@@ -202,7 +205,8 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 	if res.StatusCode == http.StatusOK {
 		// The version asked for is gone, so this is another one's record. The page says so if a saved creature's numbers
 		// change; this is for whoever runs the service.
-		if f := res.Header.Values("X-Version-Fallback"); len(f) > 0 {
+		now, last := time.Now().UnixNano(), r.warned.Load()
+		if f := res.Header.Values("X-Version-Fallback"); len(f) > 0 && now-last > int64(time.Minute) && r.warned.CompareAndSwap(last, now) {
 			slog.Warn("replay: the rules API served another version than asked for", "method", method, "path", path, "fallback", f)
 		}
 		return res, nil
@@ -223,8 +227,7 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		return nil, Refused{Reason: e.Error, Again: true}
 	case http.StatusInternalServerError:
 		if method == http.MethodPost { // up, but applying this template breaks it, perhaps every time
-			slog.Error("replay: refused", "err", err)
-			return nil, Refused{Reason: "the rules service had a problem with it", Again: true}
+			return nil, Refused{Reason: "the rules service had a problem with it", Again: true, fault: err}
 		}
 	}
 	return nil, err
