@@ -412,6 +412,8 @@ test('what a template comes to can be worked out before it is saved, and a swap 
   await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
   await h.run(act.template('Elite', 'Weak', async () => template('Elite')))
   assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Elite'], 4])
+  await h.run(act.withTemplates(steps()[0], [], async () => [template('Vampire')]))
+  assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Vampire', 'Elite'], 5])
 })
 
 test('a template that another tab took off stays off', async () => {
@@ -450,8 +452,8 @@ test('a swap is all or none, wherever a call fails or only its reply is lost', a
     t.now = () => JSON.stringify(t.steps())
     return t
   }
-  for (const list of ['Weak', 'Ghoul Weak Weak Ghoul', 'Weak Weak Weak', 'Elite- Weak Weak', 'Weak Weak note']) {
-    const calls = list.split(' ').filter((n) => n === 'Weak').length + (/^Elite-|note$/.test(list) ? 1 : 0) // a Weak that's the last change is swapped in one save
+  for (const list of ['Weak', 'Ghoul Weak Weak Ghoul', 'Weak Weak Weak', 'Elite- Weak Weak', 'Weak note']) {
+    const calls = list.split(' ').filter((n) => n === 'Weak').length + (list === 'Weak' ? 0 : 1) // one Weak, as the last change, is swapped in one save
     for (let n = 1; n <= calls; n++) for (const saved of [false, true]) {
       const what = `${list}, call ${n}, ${saved ? 'saved' : 'not saved'}`
       const t = await make(list)
