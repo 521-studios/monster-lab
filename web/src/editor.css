@@ -226,3 +226,5 @@ fieldset.picks { padding: 0; border: 0; }
   .number { width: 100%; max-width: none; max-height: 58vh; inset: auto 0 0 0; border-width: 2px 0 0; border-color: var(--rule); }
   .number::backdrop { background: transparent; } /* the number stays in view above it */
 }
+.base + .base { margin-top: 0; padding-top: 0; border-top: 0; }
+.copy-error { order: 1; flex-basis: 100%; margin: 0; }

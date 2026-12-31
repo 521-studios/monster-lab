@@ -73,7 +73,7 @@ func TestSharing(t *testing.T) {
 			t.Fatal("the community's list holds the owner")
 		}
 	}
-	if s := string(raw); strings.Contains(s, `"ann"`) || strings.Contains(s, "owner") || strings.Contains(s, "steps") {
+	if s := string(raw); strings.Contains(s, `"ann"`) || strings.Contains(s, "owner") {
 		t.Fatalf("the shared page tells too much: %s", s)
 	}
 	for _, m := range []string{"PATCH", "DELETE", "GET"} { // shared is only to look at

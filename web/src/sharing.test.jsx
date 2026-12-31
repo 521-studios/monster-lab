@@ -67,3 +67,8 @@ test('one that cannot be opened is listed, with no button; what only the browser
   assert.match(html, /<li class="unreadable mute">A creature this version of Monster Lab can&#x27;t open<\/li>/)
   assert.match(html, /2 more in this browser · Copy/)
 })
+
+test('whoever shares is told that others can copy it, and whether they get a line', () => {
+  const draw = (share, original) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, share, original, json: {} }} />)
+  assert.match(draw({ on: true, author_name: 'Ann' }), /make their own copy, with every change you have switched on/)
+})
