@@ -53,7 +53,7 @@ export function DeityPicker({ spec, onPick, onClose }) {
         {hits?.map((d) => (
           <li key={idOf(d)}>
             <button type="button" onClick={() => onPick(d)}>
-              <b>{d.name}</b> <OtherEdition own={own} value={from} />
+              <b>{d.name}</b> <OtherEdition own={own} row={{ edition: from }} />
               <small className="about">{[d.category, d.source].filter(Boolean).join(' · ')}</small>
             </button>
           </li>

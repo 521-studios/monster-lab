@@ -21,7 +21,7 @@ export function WeaponSearch({ creature, edition, settled, replaces, q, onType, 
           {rows.map((w) => (
             <li key={idOf(w)}>
               <button type="button" disabled={!settled || (w.refused && !onRefused)} onClick={() => (w.refused ? onRefused(w, w.refused[1]) : onAdd(weaponStep(w, replaces)))}>
-                <b>{w.name}</b> <OtherEdition own={edition} value={from} />
+                <b>{w.name}</b> <OtherEdition own={edition} row={w} />
                 {w.refused ? <small className="about mute">{w.refused[0]}</small> : w.lines.map((line) => <small className="about" key={line}>{line}</small>)}
               </button>
             </li>
