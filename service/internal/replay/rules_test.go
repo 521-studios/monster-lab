@@ -24,12 +24,16 @@ func TestVersionFallbackIsLogged(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"stat_block":{}}`))
 		}))
-		doc, err := NewRules(api.URL).entry(t.Context(), lab.Base{GameID: "guard", Version: "1.0"})
+		rules := NewRules(api.URL)
+		doc, err := rules.entry(t.Context(), lab.Base{GameID: "guard", Version: "1.0"})
+		if err == nil {
+			_, err = rules.entry(t.Context(), lab.Base{GameID: "ghoul", Version: "1.0"}) // not logged so soon after
+		}
 		api.Close()
 		if err != nil || len(doc) == 0 {
 			t.Fatalf("%s, %v", doc, err)
 		}
-		if got := log.String(); strings.Contains(got, "another version") != (served != "") || !strings.Contains(got, served) {
+		if got := log.String(); strings.Count(got, "another version") != min(len(served), 1) || !strings.Contains(got, served) {
 			t.Errorf("served %q, logged %q", served, got)
 		}
 	}
