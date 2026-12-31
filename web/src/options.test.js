@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, picked, toggled } from './choices.js'
 import { option } from './engine.js'
-import { alreadyIn, asksOf, brought, choicesOf, placesOf, stepOf, templatesOf } from './options.js'
+import { alreadyIn, asksOf, brought, choicesOf, givenTwice, giversOf, placesOf, stepOf, templatesOf } from './options.js'
 import { drift } from './numbers.js'
 import { changeLabel, replay, stepLabel } from './replay.js'
 
@@ -113,4 +113,17 @@ test('finds where an option is printed: a sidebar of its name, or else a plain s
   assert.deepEqual(placesOf(all, { name: 'Simurgh' }), [[simurgh, own]])
   assert.deepEqual(placesOf(all, { name: 'Greater Jacks' }), [[jacks]])
   assert.deepEqual(placesOf(undefined, { name: 'Gone' }), [])
+})
+
+test('one thing given up for two options is a break from the book, and one added by two is not', () => {
+  const choice = (id, ...ops) => ({ id, effects: ops.map((operation) => ({ operation })) })
+  const [rear, horned] = [choice('rear-back', 'remove_item'), choice('horned', 'remove_item', 'add_item')]
+  const option = (id) => ({ id, name: id, changes: [{ effects: [{ operation: 'select', selection: { id: 'replaces', options: [rear, horned, choice('yank', 'remove_item')] } }] }] })
+  const all = [option('Block'), option('Blows')]
+  const step = (name, pick, on = true) => ({ id: name, kind: 'option', on, params: { option: name, picks: { replaces: [pick] } } })
+  const says = (steps, c = rear) => [giversOf(all, steps)(c), steps.map((s) => givenTwice(all, steps, s))]
+  assert.deepEqual(says([step('Blows', 'rear-back'), step('Block', 'rear-back')]), [['Block', 'Blows'], [true, true]])
+  assert.deepEqual(says([step('Blows', 'yank'), step('Block', 'rear-back')]), [['Block'], [false, false]])
+  assert.deepEqual(says([step('Blows', 'rear-back', false), step('Block', 'rear-back')])[0], ['Block'])
+  assert.deepEqual(says([step('Blows', 'horned'), step('Block', 'horned')], horned), [[], [false, false]])
 })

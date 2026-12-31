@@ -28,6 +28,19 @@ export const alreadyIn = (options, steps, step) => (choice) => {
   return other && options.find((o) => o.id === other.params.option).name
 }
 
+// Whether a choice only takes something off, in trade for its option.
+export const givesUp = (choice) => Boolean(choice.effects?.length) && choice.effects.every((e) => e.operation === 'remove_item')
+
+// The options that are on and give a choice up, by name. The book trades one for one, so two are a break from it.
+export const giversOf = (options, steps) => (choice) =>
+  givesUp(choice) ? options.filter((o) => pickedIn(o, stepOf(steps, o)?.params ?? {}).some((x) => x.id === choice.id)).map((o) => o.name) : []
+
+// Whether an option's step gives up what another one does.
+export const givenTwice = (options, steps, step) => {
+  const o = options.find((x) => x.id === step.params.option)
+  return Boolean(o) && pickedIn(o, step.params).some((x) => giversOf(options, steps)(x).length > 1)
+}
+
 // The templates that print puts on with an option: its own, and those of the choices picked in params.
 export const templatesOf = (o, params) => templates([o, ...pickedIn(o, params)])
 
