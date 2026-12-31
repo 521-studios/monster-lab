@@ -3,7 +3,7 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { ACTIONS } from '../strikes.js'
 import { valueAt } from '../numbers.js'
-import { MYTHIC, STRIKING, newParts, printed, readRunes, runeSteps, runedName, strikesOf, weaponLink } from '../runes.js'
+import { MYTHIC, STRIKING, gearData, newParts, printed, readRunes, runeSteps, runedName, strikesOf, weaponLink } from '../runes.js'
 import { Remove } from './ItemDialog.jsx'
 import Popup from './Popup.jsx'
 import { Field } from './form.jsx'
@@ -16,6 +16,7 @@ const Chips = ({ label, names, value, onPick }) => (
 )
 
 const NONE = { fundamental: [], property: [], material: [] }
+const knownIn = (all) => ({ property: all.property.map((r) => r.name), material: all.material.map((m) => m.name) })
 const plain = (name) => printed(name).replace(/^(low|standard|high)-grade /, '')
 
 // Names the runes and material of a weapon on the Items line, as the book prints them. It changes
@@ -25,25 +26,35 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
   const link = weaponLink(entry)
   const [all, setAll] = useState(null) // the catalog's for this weapon
   const [error, setError] = useState(null)
+  const [failed, setFailed] = useState(false) // its runes couldn't be looked up
+  const [tries, setTries] = useState(0)
+  const [looking, setLooking] = useState(false) // trying again
+  const fields = useRef(null)
   const [to, setTo] = useState(null) // as chosen, until it's saved
   const [picked, setPicked] = useState(null) // the property rune in the list: { rune, names: its grades, or null while they're asked for }
   const list = useRef(null)
   const saved = useRef(false)
   useEffect(() => {
     let alive = true
-    pfsrd2.runes(link).then(
+    pfsrd2.runes(link, entry.entry_type === 'weapons' ? entry.entry_id : undefined).then( // a staff's own entry is equipment, which takes no runes
       (found) => {
         if (!alive) return
+        setError(null)
+        setFailed(false)
+        setLooking(false)
         setAll(found || NONE)
+        setTo((t) => t && readRunes({ ...entry, name: runedName(t) }, knownIn(found || NONE))) // chosen while they were missing
         if (!found) setError("This weapon isn't in the published rules, so only its potency and striking runes can be named here.")
       },
-      (e) => alive && (setAll(NONE), setError(`Couldn't look up its runes: ${errorMessage(e)}. Close this and try again for more than potency and striking.`)),
+      (e) => alive && (setAll(NONE), setFailed(true), setLooking(false), setError(`Couldn't look up its runes: ${errorMessage(e)}. You can still name its potency and striking, but other apps won't know about them.`)),
     )
     return () => { alive = false }
-  }, [link['game-obj'], link.aonid])
+  }, [link['game-obj'], link.aonid, entry.entry_id, tries])
 
-  const known = all && { property: all.property.map((r) => r.name), material: all.material.map((m) => m.name) }
-  const from = all && readRunes(entry, known)
+  // Try again goes once it has worked, and the focus with it.
+  useEffect(() => { if (tries && !failed && document.activeElement === document.body) fields.current?.querySelector('button')?.focus() }, [failed])
+
+  const from = all && readRunes(entry, knownIn(all))
   const now = to ?? from
   const put = (changes) => setTo({ ...now, ...changes })
 
@@ -55,10 +66,17 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
     const item = await pfsrd2.item(row).catch(() => null) // the name matters more than its link
     return item ? [[part, { aonid: item.aonid, 'game-obj': item['game-obj'] }]] : []
   }
+  // What the line's data says after it, with each rune in the creature's edition.
+  const dataFor = async () => {
+    const said = `${runedName(from)} ${runedName(to)}`.toLowerCase()
+    const own = (rows) => Promise.all(rows.map((r) => (said.includes(plain(r.name)) || r.slot === 'weapon_potency' ? pfsrd2.inEdition(r, creature.edition) : r)))
+    const [fundamental, property, material] = await Promise.all([all.fundamental, all.property, all.material].map(own))
+    return gearData(entry, from, to, { fundamental, property, material })
+  }
   const flush = () => {
     if (saved.current || !to || runedName(to) === entry.name) return
     saved.current = true
-    onSave(async (steps) => runeSteps(creature, entry, from, to, Object.fromEntries((await Promise.all(newParts(from, to).map(linkFor))).flat()), steps))
+    onSave(async (steps) => runeSteps(creature, entry, from, to, Object.fromEntries((await Promise.all(newParts(from, to).map(linkFor))).flat()), steps, await dataFor().catch(() => undefined))) // without it, the engine marks the line's runes as unknown
   }
 
   // Choosing one in the list adds nothing yet: the arrow keys go through them all.
@@ -94,9 +112,10 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
           ))}. Swapping the weapon later takes the runes off again.
         </> : 'This names what is on it. No Strike on the stat block uses it, so no numbers change.'}
       </p>
-      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error ? <p className={looking ? 'mute' : 'error'} role="alert">{looking ? 'Looking up its runes…' : error}</p> : null}
+      {failed ? <p><button type="button" aria-disabled={looking} onClick={() => { if (!looking) { setLooking(true); setTries(tries + 1) } }}>Try again</button></p> : null}
       {!now ? <p className="mute">Loading…</p> : (
-        <fieldset className="runes" disabled={!settled}>
+        <fieldset className="runes" ref={fields} disabled={!settled}>
           <Chips label="Potency" names={[['None', 0], ...[1, 2, 3, ...(mythic ? [4] : [])].map((n) => [`+${n}`, n])]} value={now.potency} onPick={(potency) => put({ potency })} />
           <Chips label="Striking" names={[['None', ''], ...[...STRIKING, ...(mythic ? [MYTHIC] : [])].map((s) => [s === 'striking' ? 'Striking' : s[0].toUpperCase() + s.slice(1).replace(' striking', ''), s])]} value={now.striking} onPick={(striking) => put({ striking })} />
           {now.property.length ? (

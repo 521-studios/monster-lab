@@ -95,13 +95,24 @@ export const pfsrd2 = {
     return items.get(key)
   },
 
-  // The runes and materials that can go on the weapon a stat block's link means, or null if it isn't published.
-  async runes(link) {
-    const { entry } = await get(`/entries/by-aonid/${encodeURIComponent(link['game-obj'])}/${link.aonid}`).catch((e) => { if (e.status === 404) return {}; throw e })
+  // The runes and materials that can go on the weapon a gear line is, or null if it isn't published. The line's own
+  // entry_id goes before its link, which can name the other edition's weapon.
+  async runes(link, entry_id) {
+    const { entry } = entry_id ? { entry: { entry_id } } : await get(`/entries/by-aonid/${encodeURIComponent(link['game-obj'])}/${link.aonid}`).catch((e) => { if (e.status === 404) return {}; throw e })
     if (!entry) return null
     const { runes, materials } = await get(`/entries/${idOf(entry)}/eligible`)
     const byName = (all) => [...(all || [])].sort((a, b) => a.name.localeCompare(b.name))
     return { fundamental: runes?.fundamental || [], property: byName(runes?.property), material: byName(materials) }
+  },
+
+  // A rune's or material's row as the edition has it, or the row itself if that has none: runes() gives the weapon's
+  // edition, and some weapons are only in the other one.
+  async inEdition(row, edition) {
+    const { edition: own, alternate_link: link } = await this.item(row)
+    const other = own !== edition && link ? await this.linked(link) : null
+    if (!other) return row
+    const grades = (other.item.stat_block?.variants || []).map(({ level }) => ({ level }))
+    return { ...row, entry_id: other.entry_id, game_id: other.game_id, grades }
   },
 
   // The ability of one name that the rules give many monsters, such as Grab, as a row with its item, or null.

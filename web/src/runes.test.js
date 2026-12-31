@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { printed, readRunes, runeSteps, runedName, swapLoses, weaponLink } from './runes.js'
+import { gearData, printed, readRunes, runeSteps, runedName, swapLoses, weaponLink } from './runes.js'
 
 const known = { property: ['Flaming', 'Wounding', 'Ghost Touch', 'Returning'], material: ['Cold Iron Weapon', 'Silver Weapon'] }
 const link = (type, name) => ({ type: 'link', 'game-obj': type, name, alt: name, aonid: 1 })
@@ -47,6 +47,53 @@ test('naming runes changes the line and the Strikes with it, but no number', () 
   assert.equal(back.stat_block.gear[0].name, 'longsword')
   assert.deepEqual(back.stat_block.gear[0].links.map((l) => l.name), ['longsword'])
   assert.deepEqual(back.stat_block.offense.offensive_actions.map((a) => a.attack.traits.map((t) => t.name)), [['versatile P'], [], []])
+})
+
+test('a link that names the runes too leaves the weapon its own name', () => {
+  const entry = line('+1 hatchet', '+1 hatchet')
+  assert.deepEqual([readRunes(entry, known).potency, readRunes(entry, known).base], [1, 'hatchet'])
+  assert.equal(readRunes(line('+1 striking spiked gauntlet', '+1 striking spiked gauntlet'), known).striking, 'striking')
+})
+
+const row = (name, id, ...levels) => ({ name, game_id: id, entry_id: `e-${id}`, slot: 'property', grades: levels.map((level) => ({ level })) })
+const catalog = {
+  fundamental: [row('Striking', 'str', 4, 12, 19), row('Weapon Potency', 'pot', 2, 10, 16), row('Mythic Striking', 'mstr', 20), row('Mythic Weapon Potency', 'mpot', 20)],
+  property: [row('Flaming', 'fla', 8, 15), row('Returning', 'ret', 3)],
+  material: [row('Cold Iron Weapon', 'iron'), row('Silver Weapon', 'silv')],
+}
+const obj = (id, grade) => ({ game_id: id, entry_id: `e-${id}`, entry_type: 'equipment', ...(grade ? { grade } : {}) })
+const data = (entry, to) => { const from = readRunes(entry, known); return gearData(entry, from, { ...from, ...to }, catalog) }
+
+test("the line's data gets the runes and material its name says", () => {
+  const plain = { ...line('longsword'), game_id: 'w', qty: 1 }
+  assert.deepEqual(data(plain, { potency: 2, striking: 'greater striking', property: ['greater flaming', 'returning'], material: 'low-grade cold iron' }), {
+    runes: [obj('pot', 10), obj('str', 12), obj('fla', 15), obj('ret')], material: obj('iron', 'low'),
+  })
+  assert.deepEqual(data(plain, { potency: 4, striking: 'mythic striking', material: 'silver' }), { runes: [obj('mpot'), obj('mstr')], material: obj('silv') })
+  assert.deepEqual(data(line('+1 longsword'), { striking: 'striking' }).runes, [obj('pot', 2), obj('str', 4)]) // before the data has any
+})
+
+test("a published line's own runes stay, and only what goes is taken off", () => {
+  const own = { ...obj('pot', 2), note: 'its own', lab_id: 'x' }
+  const entry = { ...line('+1 striking vicious silver longsword'), game_id: 'w', runes: [own, obj('str', 4), obj('vic')], material: obj('silv') }
+  const { lab_id, ...kept } = own
+  assert.deepEqual(data(entry, { striking: '' }), { runes: [kept, obj('vic')], material: obj('silv') }) // vicious isn't in this catalog
+  assert.deepEqual(data(entry, { potency: 0, striking: '', material: '' }), { runes: [obj('vic')], material: null })
+  const odd = { ...line('+1 mithral longsword'), game_id: 'w', runes: [obj('pot', 2)], material: obj('mith') } // nor is mithral
+  assert.deepEqual(data(odd, { potency: 2 }), { runes: [obj('pot', 10)], material: obj('mith') })
+})
+
+test('no data when part of it is unknown, so that the engine marks the line', () => {
+  const plain = { ...line('longsword'), game_id: 'w' }
+  assert.equal(data(plain, { property: ['wounding'] }), undefined)
+  assert.equal(data(plain, { property: ['greater returning'] }), undefined) // it has no such grade
+  assert.equal(data(plain, { material: 'glass' }), undefined)
+  assert.equal(data({ ...line('+1 longsword'), game_id: 'w', runes: [] }, { potency: 0 }), undefined) // the name and the data differ
+  assert.equal(data({ ...line('+1 vicious longsword'), game_id: 'w', pending: 'rune' }, { potency: 2 }), undefined)
+  assert.deepEqual(data({ ...line('+1 longsword'), game_id: 'w', pending: 'rune' }, { potency: 2 }).runes, [obj('pot', 10)]) // known again
+  assert.equal(data(line('+1 vicious longsword'), { potency: 2 }), undefined) // no data of its own to go by
+  const [step] = runeSteps(make(plain), make(plain).stat_block.gear[0], readRunes(plain, known), { ...readRunes(plain, known), potency: 1 })
+  assert.ok(!('gear' in step.params))
 })
 
 test("the last rune off leaves a printed magical trait", () => {
