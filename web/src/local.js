@@ -1,13 +1,13 @@
 // Creatures kept in this browser, for someone who isn't signed in (521-architect monster-lab.md section 5.1).
 // One key each, so two tabs on two creatures don't overwrite each other:
-// { format, id, name, base, steps, updated, rev, summary: { level, traits, size, mixed } or null }.
+// { format, id, name, base, steps, updated, rev, summary: { level, traits, size, mixed } or null }, and in format 2 credits and copied.
 // What can't be read, or is from a newer release, is never overwritten or deleted.
 import { hostStore } from './host.js'
-import { ulid } from './store.js'
+import { came, ulid } from './store.js'
 
 const PREFIX = 'monsterlab.creature.'
 const COPYING = 'monsterlab.copying' // { copied: { id: when the one that is in an account was changed }, later: true once "Not now" was pressed }
-const FORMAT = 1
+const FORMAT = 2
 
 const alike = (a, b) => JSON.stringify([a.name, a.base, a.steps]) === JSON.stringify([b.name, b.base, b.steps])
 // Whether two are one save, or both nothing. rev isn't enough: two tabs can each have saved their own.
@@ -61,16 +61,18 @@ export function localCreatures(storage = () => window.localStorage) {
         .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''))
     },
 
-    // Saves { name, base, steps } over had, the record it was changed from (null: a new one), and returns the new record.
+    // Saves { name, base, steps, credits?, copied? } over had, the record it was changed from (null: a new one), and returns the new record.
     // Throws if another has taken had's place. If the browser won't store it, it's kept until the page closes, and
     // keeps(id) is false.
-    save(id, { name, base, steps, summary }, had) {
+    save(id, { name, base, steps, summary, ...r }, had) {
       const at = stored(id)
       const mine = loose.get(id)
       const ousted = mine && !same(at, mine.over)
       if (ousted) loose.delete(id) // another tab's stands
       if (ousted || !same(mine?.record ?? at, had)) throw new Error('it was changed in another tab')
-      const record = { format: FORMAT, id, name, base, steps, updated: new Date().toISOString(), rev: (had?.rev ?? 0) + 1, summary: summary ?? read(id)?.summary ?? null }
+      const more = came(r)
+      const format = Object.keys(more).length ? FORMAT : 1 // the release before this one can still read what it can keep whole
+      const record = { format, id, name, base, steps, ...more, updated: new Date().toISOString(), rev: (had?.rev ?? 0) + 1, summary: summary ?? read(id)?.summary ?? null }
       const ok = tried((s) => { s.setItem(PREFIX + id, JSON.stringify(record)); return true }, false)
       if (ok) loose.delete(id)
       else loose.set(id, { record, over: at })
@@ -141,9 +143,9 @@ export function localStore({ record, kept, replay, on, wait }) {
 }
 
 // A new one's id. summary: what the list says of it until the server has worked it out.
-export function newLocal(kept, { name, base = null, steps = [], level = null }) {
+export function newLocal(kept, { name, base = null, steps = [], level = null, ...r }) {
   const id = ulid()
   kept.offerAgain()
-  kept.save(id, { name, base, steps, summary: { level, traits: [], size: '', mixed: false } }, null)
+  kept.save(id, { name, base, steps, ...came(r), summary: { level, traits: [], size: '', mixed: false } }, null)
   return id
 }

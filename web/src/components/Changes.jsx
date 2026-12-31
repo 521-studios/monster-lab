@@ -92,7 +92,7 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, givers, 
 // bringsOf(step) is the templates that the book has with a printed option, { name, on }; onBring(step, one of them) puts it on, or takes it off.
 // lastRow(step) is its row from the last replay that finished, with the params it had then, so the choices its
 // template asks for stay put while a new one runs.
-export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bringsOf, onSelect, onToggle, onEdit, onMove, onRemove, onBring }) {
+export default function Changes({ steps, rows, source, origin, after, doing, selected, edition, lastRow, printed, bringsOf, onSelect, onToggle, onEdit, onMove, onRemove, onBring }) {
   const changes = changesOf(steps)
   const road = steps[0]?.kind === 'roadmap' ? 1 : 0 // where it starts, not a change
   const count = changes.length - road
@@ -166,6 +166,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
           .reverse()}
       </ol>
       {after ? <p className="mute">{after}</p> : null}
+      {source ? <p className="base">{source}</p> : null}
       {origin ? <p className="base">{origin}</p> : null}
     </section>
   )

@@ -3,6 +3,7 @@ import { lab } from '../api/lab.js'
 import { errorMessage } from '../api/errors.js'
 import { focusTitle } from '../focus.js'
 import { local, localStore } from '../local.js'
+import { came } from '../store.js'
 import DeleteCreature from './DeleteCreature.jsx'
 import Editor from './Editor.jsx'
 import Paper from './Paper.jsx'
@@ -46,7 +47,7 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
     if (!store) return
     const at = latest.current
     const had = local.read(id) ?? record
-    lab.replay({ name: had.name, base: had.base, steps: had.steps }).then(
+    lab.replay({ name: had.name, base: had.base, steps: had.steps, ...came(had) }).then(
       (r) => {
         if (latest.current !== at) return
         if (r.replay === 'done') {
