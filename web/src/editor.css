@@ -129,6 +129,9 @@ fieldset.picks { padding: 0; border: 0; }
 :is(.toggle, .picks button, .editions button)[aria-pressed=true] { background: var(--fg); color: var(--sheet); border-color: var(--fg); }
 @media (pointer: coarse) { .runes-about button.link { min-height: 44px; } }
 .picker .about { display: block; }
+.deities > button { margin-top: 8px; }
+.deity { margin: 12px 0 0 28px; }
+.change-deity { min-height: 44px; margin: 4px 0 0 28px; }
 .remove { margin-top: 12px; }
 :is(.own, .swap) { display: block; margin-top: 12px; }
 @media (pointer: coarse) { :is(.own, .swap, .remove) { min-height: 44px; } }
@@ -137,7 +140,7 @@ fieldset.picks { padding: 0; border: 0; }
 .level-line :is(b, .level-edit) { font: 700 40px/1 'Roboto Condensed', Roboto, sans-serif; }
 .level-edit { justify-self: start; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline dotted 2px; text-underline-offset: 6px; }
 .level-edit[aria-expanded='true'] { background: var(--hover); }
-.level-mode legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(.level-mode legend, .unseen) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .level-mode { margin: 8px 0 0; padding: 0; border: 0; }
 .level-mode label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .level-mode input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
@@ -156,7 +159,7 @@ fieldset.picks { padding: 0; border: 0; }
 .selected .step-name { font-weight: 700; }
 .effect.to-check { font-style: italic; }
 .effect:is(.todo, .breaks) { color: var(--fg); font-weight: 700; }
-.effect.todo::before, .step-more [role='alert']::before, .breaks:not(:empty)::before { content: '!' / ''; display: inline-block; width: 18px; margin-right: 6px; border-radius: 50%; background: var(--org); color: #1d1206; line-height: 18px; text-align: center; }
+:is(.effect, .deity > p, .deity .choice > p).todo::before, .step-more [role='alert']::before, .breaks:not(:empty)::before { content: '!' / ''; display: inline-block; width: 18px; margin-right: 6px; border-radius: 50%; background: var(--org); color: #1d1206; line-height: 18px; text-align: center; }
 /* A break from the rules, not something left to do. */
 .breaks:not(:empty)::before { background: var(--error); color: var(--sheet); }
 .failed .step-name { color: var(--muted); }
@@ -194,6 +197,7 @@ fieldset.picks { padding: 0; border: 0; }
 .off { margin: 0; }
 
 .parts ul { max-height: 52vh; }
+.deities ul { max-height: 40vh; }
 .picker li.mute { padding: 8px 4px 2px; }
 .item-form .about { display: block; margin-top: 4px; }
 .item-form .left { margin: 4px 0 0; padding-left: 20px; }

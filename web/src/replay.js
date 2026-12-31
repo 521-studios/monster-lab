@@ -3,6 +3,7 @@
 // The rules API applies templates, and engine.js, which the Lab API runs too, applies
 // every other kind it knows. Any other kind is kept, and shown as not applied.
 import { apply as applyChange, option, tag, untagItems } from './engine.js'
+import { bareName, deityOf } from './deities.js'
 import { partsIn } from './history.js'
 import { gearLabel } from './gear.js'
 import { published, templateLabel } from './ids.js'
@@ -122,7 +123,7 @@ export function changeLabel(all, printed) {
 
 const list = new Intl.ListFormat('en-GB')
 export function stepLabel(s, printed = []) {
-  if (s.kind === 'template') return templateLabel(s.params)
+  if (s.kind === 'template') return deityOf(s.params) ? `${s.params.name} (${bareName(deityOf(s.params).name)})` : templateLabel(s.params)
   if (s.kind === 'option') {
     const picks = picksIn(printed, s)
     return `${s.params.name || nameOf(s.params.option)}${picks.length ? `: ${picks.map((names) => list.format(names)).join('; ')}` : ''}`

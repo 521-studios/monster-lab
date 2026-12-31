@@ -1,3 +1,5 @@
+import { decidedBy } from './deities.js'
+
 // The choices a template asks for. /templates/apply lists them in patches.selections:
 // { id, selection: { description, min, max, options, action }, unmet? }. An answer is
 // { id, option_indices }, { id, skill } or { id, spell_swaps }, kept in the step's params.selections. An option the
@@ -47,7 +49,8 @@ export function answered(params, id, value) {
 // Whether a choice the template insists on is still open. It doesn't insist on one whose condition isn't met (unmet: listed as it has a pick).
 export const needsChoice = (params, list) =>
   list.some((c) => {
-    if (c.unmet) return false
+    if (c.unmet || decidedBy(params, list, c)) return false
+    if (c.questions?.some((q) => q.open)) return true
     const kind = choiceKind(c)
     if (kind === 'skill') return !pickedSkill(params, c)
     return kind === 'options' && picked(params, c).length < (c.selection.min || 0)

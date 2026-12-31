@@ -3,6 +3,7 @@ import { toCheck } from '../borrow.js'
 import { STAYS, changesOf } from '../history.js'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice, uneven } from '../choices.js'
+import { deityOf } from '../deities.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { alreadyIn, picksIn } from '../options.js'
@@ -18,6 +19,8 @@ const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
 function refused(step, error) {
+  const deity = /deity .* not found/.test(errorMessage(error)) && deityOf(step.params)
+  if (deity) return `The rules no longer have ${deity.name}. Choose another.`
   const skill = /invalid skill name/.test(errorMessage(error)) && step.params.selections?.find((a) => a.skill)?.skill
   return skill ? `“${skill}” isn't a skill. Pick one from the list, or type a Lore such as Legal Lore.` : `One of the choices made here isn't one this ${step.kind} offers. Choose again, or clear them.`
 }
@@ -84,7 +87,7 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }
 // doing: a sentence on a change that's being saved, if that can take long.
 // printed: the options its book has for it.
 // bringsOf(step) is the templates that the book has with a printed option, { name, on }; onBring(step, one of them) puts it on, or takes it off.
-// lastRow(step) is its row from the last replay that finished, so the choices its
+// lastRow(step) is its row from the last replay that finished, with the params it had then, so the choices its
 // template asks for stay put while a new one runs.
 export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bringsOf, onSelect, onToggle, onEdit, onMove, onRemove, onBring }) {
   const changes = changesOf(steps)

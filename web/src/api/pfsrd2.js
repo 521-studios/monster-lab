@@ -27,6 +27,9 @@ export const pfsrd2 = {
   // Every spell with a trait, in one edition: about 50 at most.
   spellsWith: async (trait, edition) => (await get(`/search?${new URLSearchParams({ type: 'spells', traits: trait, edition, limit: '500' })}`)).results || [],
 
+  // Every deity of one edition, about 450 at most.
+  deities: async (edition) => (await get(`/search?${new URLSearchParams({ type: 'deities', edition, limit: '500' })}`)).results || [],
+
   // The first traits that match q in one edition, each with the first line of its rules.
   async traits(q, edition) {
     const results = (await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)).results || [] // null when nothing matches

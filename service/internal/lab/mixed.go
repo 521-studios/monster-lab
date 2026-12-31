@@ -5,22 +5,35 @@ import (
 	"slices"
 )
 
-// Brings names the published entry whose content s puts on a creature, which has a licence of its own. Zero if there is none.
-func (s Step) Brings() (b Base) {
+// Brings names the published entries whose content s puts on a creature, each with a licence of its own: a template
+// first, then any deity picked in it.
+func (s Step) Brings() []Base {
 	var p struct {
 		Base
-		From *Base `json:"from"`
+		From       *Base             `json:"from"`
+		Selections []json.RawMessage `json:"selections"`
 	}
 	if json.Unmarshal(s.Params, &p) != nil {
-		return b
+		return nil
 	}
 	switch {
-	case s.Kind == "template", s.Kind == "equip":
-		return p.Base
+	case s.Kind == "template":
+		all := []Base{p.Base}
+		for _, a := range p.Selections {
+			var pick struct {
+				Record *Base `json:"record"`
+			}
+			if json.Unmarshal(a, &pick) == nil && pick.Record != nil {
+				all = append(all, *pick.Record)
+			}
+		}
+		return all
+	case s.Kind == "equip":
+		return []Base{p.Base}
 	case s.Kind == "add" && p.From != nil:
-		return *p.From
+		return []Base{*p.From}
 	}
-	return b
+	return nil
 }
 
 // Mixed reports whether the finished block is under both the ORC License and the OGL, which it may be, shared or not
