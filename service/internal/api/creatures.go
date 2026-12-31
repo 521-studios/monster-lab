@@ -43,10 +43,12 @@ type creatureView struct {
 	Reads   *int            `json:"read_level"`
 	Mixed   bool            `json:"mixed"`
 	JSON    json.RawMessage `json:"json"`
+	// Whether sharing it adds a copyright line for its owner.
+	Original bool `json:"original"`
 }
 
 func view(c lab.Creature) creatureView {
-	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Mixed: c.Mixed(), JSON: c.Finished.JSON}
+	v := creatureView{Creature: c, Replay: "done", Error: c.Finished.Error, Results: c.Finished.Results, Level: c.Finished.Level, Mixed: c.Mixed(), JSON: c.Finished.JSON, Original: c.Original()}
 	if c.Finished.Key != replay.Key(&c) {
 		v.Replay = lab.Pending
 	}
@@ -61,8 +63,8 @@ func view(c lab.Creature) creatureView {
 			doc["stat_block"], _ = json.Marshal(block)
 		}
 		v.JSON, _ = json.Marshal(doc)
-		if c.Share != nil && c.Share.On && c.Original() {
-			credited, err := replay.CreditOwner(v.JSON, c.Name, c.Share.Author, c.Updated.Year())
+		for _, l := range c.Lines() {
+			credited, err := replay.CreditOwner(v.JSON, l.Title, l.Author, l.Year)
 			if err != nil {
 				slog.Error("credit owner", "creature", c.ID, "err", err)
 			} else {
@@ -169,6 +171,7 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 		Base   *lab.Base   `json:"base"`
 		Steps  recordSteps `json:"steps"`
 		CopyOf string      `json:"copy_of"`
+		copied
 	}{Name: "New creature"}
 	if !readJSON(w, r, &in) {
 		return
@@ -180,6 +183,9 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	var c lab.Creature
 	if err == nil {
 		c, err = lab.Restore(in.Name, in.Base, steps)
+	}
+	if err == nil {
+		err = c.CopiedFrom(in.Credits, in.Copied)
 	}
 	if err != nil {
 		reply(w, 0, nil, err)
@@ -207,9 +213,19 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 // copyID is the id of c as a copy of the creature called of in someone's browser. The same copy always has the same
 // one, so sending it again makes no second creature.
 func copyID(of string, c *lab.Creature) string {
-	b, _ := json.Marshal([]any{c.Owner, of, c.Name, c.Base, c.Steps}) // can't fail: params were checked on the way in
+	parts := []any{c.Owner, of, c.Name, c.Base, c.Steps}
+	if c.Credits != nil || c.Copied != nil { // else the ids made before there were any would change
+		parts = append(parts, c.Credits, c.Copied)
+	}
+	b, _ := json.Marshal(parts) // can't fail: params were checked on the way in
 	sum := sha256.Sum256(b)
 	return ulid.From([16]byte(sum[:16]))
+}
+
+// copied is what a copy of a shared creature came with.
+type copied struct {
+	Credits []lab.Credit `json:"credits"`
+	Copied  []string     `json:"copied"`
 }
 
 // recordSteps are the steps of a record that someone else kept.
@@ -330,13 +346,14 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no_block", "there is no finished stat block: "+why)
 		return
 	}
-	if c.Base == nil {
-		var doc map[string]json.RawMessage
-		err := json.Unmarshal(v.JSON, &doc)
-		if err == nil {
-			doc["lab"], _ = json.Marshal(c.ID) // so another app can open it in the Lab
-			v.JSON, err = json.Marshal(doc)
+	if lines := c.Lines(); len(lines) > 0 { // for the replay of an app that lets its GM change it
+		if v.JSON, err = with(v.JSON, "lab_credits", lines); err != nil {
+			reply(w, 0, nil, err)
+			return
 		}
+	}
+	if c.Base == nil {
+		v.JSON, err = with(v.JSON, "lab", c.ID) // so another app can open it in the Lab
 		reply(w, http.StatusOK, contentRef{JSON: v.JSON}, err)
 		return
 	}
@@ -345,6 +362,19 @@ func (h creatures) ref(w http.ResponseWriter, r *http.Request) {
 		ref.JSON = v.JSON
 	}
 	reply(w, http.StatusOK, ref, nil)
+}
+
+// with is doc with value under key.
+func with(doc json.RawMessage, key string, value any) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	err := json.Unmarshal(doc, &fields)
+	if err == nil && fields != nil {
+		fields[key], err = json.Marshal(value)
+	}
+	if err != nil || fields == nil {
+		return doc, err
+	}
+	return json.Marshal(fields)
 }
 
 // refTo is c's ContentRef without its json, so it's empty for a creature that is all json. was is the name of the block c.Name replaced.
@@ -391,6 +421,7 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 			JSON json.RawMessage `json:"json"`
 		} `json:"base"`
 		Steps recordSteps `json:"steps"`
+		copied
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -413,7 +444,14 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 		custom = in.Base.JSON
 	}
 	c, err := lab.Restore(in.Name, base, steps)
+	if err == nil {
+		err = c.CopiedFrom(in.Credits, in.Copied)
+	}
 	if err == nil && custom != nil {
+		if len(in.Credits) > 0 {
+			reply(w, 0, nil, lab.InvalidError("base.json's license has its credits already, so credits can't be sent with it"))
+			return
+		}
 		if err = c.StartFrom(custom); err == nil && !replay.CanCredit(custom) {
 			err = lab.InvalidError("base.json's license isn't in a form the Lab can add to")
 		}
@@ -430,6 +468,12 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(c.Finished.JSON, &block) // before view put the creature's name in
 	v := view(c)
+	if v.JSON != nil && len(c.Credits) > 0 {
+		if v.JSON, err = with(v.JSON, "lab_credits", c.Credits); err != nil {
+			reply(w, 0, nil, err)
+			return
+		}
+	}
 	out := struct {
 		Replay  string          `json:"replay"`
 		Error   string          `json:"replay_error,omitempty"`

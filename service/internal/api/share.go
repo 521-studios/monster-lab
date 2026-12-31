@@ -76,7 +76,7 @@ func (h creatures) stopSharing(w http.ResponseWriter, r *http.Request) {
 	h.update(w, r, http.StatusOK, func(c *lab.Creature) error { c.StopSharing(); return nil })
 }
 
-// shared is a creature as its page shows it to anyone: without its steps or owner.
+// shared is a creature as its page shows it to anyone, with what it takes to copy it. It never names the owner.
 func (h creatures) shared(w http.ResponseWriter, r *http.Request) {
 	c, err := h.readable(r)
 	if err == nil && c.Share == nil { // your own, never shared
@@ -87,6 +87,14 @@ func (h creatures) shared(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := view(c)
+	var copied *lab.Copy
+	if c.Listed() && v.Replay == "done" && v.Level != nil {
+		it := c.Copy()
+		if b, _ := json.Marshal(it); len(b) > maxBody-2<<10 { // it has to fit in the request that makes the copy
+			it = lab.Copy{Refused: "it has too many changes"}
+		}
+		copied = &it
+	}
 	reply(w, http.StatusOK, struct {
 		lab.Summary
 		Mine    bool            `json:"mine"`
@@ -94,7 +102,9 @@ func (h creatures) shared(w http.ResponseWriter, r *http.Request) {
 		Replay  string          `json:"replay"`
 		JSON    json.RawMessage `json:"json"`
 		Changed bool            `json:"changed"`
-	}{v.Listing(), c.Owner == auth.Subject(r.Context()), c.Share.Hidden, v.Replay, v.JSON, slices.ContainsFunc(c.Steps, func(s lab.Step) bool { return s.On })}, nil)
+		Credits []lab.Credit    `json:"credits,omitempty"` // those it came with
+		Copy    *lab.Copy       `json:"copy,omitempty"`
+	}{v.Listing(), c.Owner == auth.Subject(r.Context()), c.Share.Hidden, v.Replay, v.JSON, slices.ContainsFunc(c.Steps, func(s lab.Step) bool { return s.On }), c.Credits, copied}, nil)
 }
 
 func (h creatures) report(w http.ResponseWriter, r *http.Request) {

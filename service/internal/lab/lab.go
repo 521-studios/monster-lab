@@ -38,6 +38,10 @@ type Creature struct {
 	Updated time.Time `json:"updated"`
 	Share   *Share    `json:"share"` // nil = never shared
 
+	// Only a copy of someone's shared creature has these, and nothing changes them later.
+	Credits []Credit `json:"credits,omitempty"`
+	Copied  []string `json:"copied,omitempty"` // the marks of the steps it was made with
+
 	Finished Finished `json:"-"` // stored and returned apart from the rest
 
 	Custom     json.RawMessage `json:"-"` // a whole creature to start from in place of Base, which only another app keeps
