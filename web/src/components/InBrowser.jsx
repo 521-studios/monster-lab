@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
+import { useBack } from '../focus.js'
 import { local } from '../local.js'
 
 const creatures = (n) => `${n} creature${n === 1 ? '' : 's'}`
@@ -8,14 +9,17 @@ const minus = (n) => String(n).replace('-', '−')
 // Where a signed-out visitor's creatures are, under their list.
 export function Kept({ className, count, onSignIn, onDeleteAll }) {
   const [asking, setAsking] = useState(false)
+  const back = useBack(asking)
   if (!count) return null
   return (
     <div className={`in-browser ${className ?? ''}`}>
-      <p className="mute">
-        Kept only in this browser, where anyone using it can see them. If its data is cleared, they're gone.{' '}
-        <button type="button" className="link" onClick={onSignIn}>Sign in</button> to keep them in your account.
-      </p>
-      {onDeleteAll ? <button type="button" className="quiet" onClick={() => setAsking(true)}>Delete them all</button> : null}
+      {local.keepsAll() ? ( // else it isn't true of them all, and signing in leaves the page
+        <p className="mute">
+          Kept only in this browser, where anyone using it can see them. If its data is cleared, they're gone.{' '}
+          <button type="button" className="link" onClick={onSignIn}>Sign in</button> to keep them in your account.
+        </p>
+      ) : null}
+      {onDeleteAll ? <button type="button" ref={back} className="quiet" onClick={() => setAsking(true)}>Delete them all</button> : null}
       {asking ? (
         <div className="notice" role="group" aria-label="Delete them all">
           <p>Delete {count === 1 ? 'the 1 creature' : `all ${count} creatures`} from this browser? This can't be undone.</p>

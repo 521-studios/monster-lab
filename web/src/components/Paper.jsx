@@ -10,12 +10,12 @@ const THIRD = 310 // px, a third of a page: what's taller may break
 // The finished creature as it prints, and the button that opens the print window, where it can be
 // saved as a PDF. The sheet is always on the page, out of sight, so the browser's own Print has it too.
 // block: what the stat block shows, or null while licence may be of another change. behind: whether the server has yet to
-// work out the last one. from: whether it started from a published creature. changed: whether a change is switched on.
-export default function Paper({ block, name, licence, from, changed, author, behind }) {
+// work out the last one, and again: what to do then. from: whether it started from a published creature. changed: whether a change is switched on.
+export default function Paper({ block, name, licence, from, changed, author, behind, again }) {
   return (
     <div className="export">
       <button type="button" disabled={!block} aria-describedby="export-how" onClick={() => window.print()}>Export as PDF</button>
-      <p id="export-how" className="mute">{behind ? "Your last change isn't finished. Reload the page, then export." : 'Choose Save as PDF.'}</p>
+      <p id="export-how" className="mute">{behind ? `Your last change isn't finished. ${again ?? 'Reload the page'}, then export.` : 'Choose Save as PDF.'}</p>
       {block ? <Sheet {...{ block, name, licence, from, changed, author }} /> : null}
     </div>
   )
@@ -30,7 +30,7 @@ const Sheet = memo(function Sheet({ block, name, licence, from, changed, author 
       document.title = name // the file's name
       const { style } = page.current
       style.cssText = `display: block; position: absolute; width: ${WIDTH}` // it has no height until it's laid out
-      page.current.querySelectorAll('.Monster__abilities > div, .Monster__offense > div').forEach((e) => e.classList.toggle('long', e.offsetHeight > THIRD))
+      page.current.querySelectorAll('.Monster__abilities > div, .Monster__offense > div, .Monster__sidebar').forEach((e) => e.classList.toggle('long', e.offsetHeight > THIRD))
       style.cssText = ''
     }
     const after = () => {

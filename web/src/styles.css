@@ -52,6 +52,9 @@ h2.label { flex: 0 1 auto; }
 .start .in-browser { max-width: 70ch; padding-inline: 4px; }
 .in-browser p { margin: 0; }
 .in-browser .quiet { font-size: 14px; }
+.lab > :is(.notice, .error) { grid-column: 2 / -1; margin: 0; }
+.columns:has(> .lab > :is(.notice, .error)) > nav { grid-row: 1 / span 3; }
+.no-list > .lab > :is(.notice, .error) { grid-column: 1 / -1; }
 .narrow { display: none; } /* where there's no room for the list */
 .unreadable { padding: 12px 12px 12px 36px; }
 .copy-offer { margin: 12px max(16px, 1.5vw) 0; }
@@ -90,6 +93,7 @@ h2.label { flex: 0 1 auto; }
   .start, .alone { grid-column: 1 / -1; }
   .columns > nav { display: none; }
   .narrow { display: block; }
+  .columns > .lab > :is(.notice, .error) { grid-column: 1 / -1; order: -2; }
   .columns > .in-browser { grid-column: 1 / -1; }
 }
 @media (max-width: 819px) {
@@ -107,19 +111,19 @@ h2.label { flex: 0 1 auto; }
 .export { margin: 20px 0; }
 
 /* The creature on paper: Paper.jsx. It is measured on the screen, so only what shows it is under print. */
-.paper { --muted: #595959; display: none; color-scheme: light; background: #fff; color: #000; font: 10.5pt/1.35 Roboto, system-ui, sans-serif; overflow-wrap: anywhere; }
+.paper { --muted: #595959; display: none; orphans: 3; widows: 3; color-scheme: light; background: #fff; color: #000; font: 10.5pt/1.35 Roboto, system-ui, sans-serif; overflow-wrap: anywhere; }
 .paper :is(button, a) { min-height: 0; padding: 0; border: 0; color: inherit; font: inherit; text-decoration: none; cursor: auto; }
 .paper .Monster { --pf-text: #000; --pf-muted: #000; --pf-faint: #000; overflow: visible; color: #000; } /* a box that scrolls is never split */
 .paper .Monster__trait { border-color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .paper :has(> .Monster__collapsible[aria-expanded='false']), .paper .Monster__collapse-icon { display: none; } /* folded, so it has no text */
 .paper .Monster > hr:has(+ .Monster__template):not(:has(~ .Monster__template > [aria-expanded='true'])) { display: none; } /* the templates' rule */
-.paper :is(.Monster__header, .Monster > hr, .Monster__traits, .Monster__section-title, h3) { break-after: avoid; }
-.paper :is(.Monster__abilities, .Monster__offense) > div { break-inside: avoid; orphans: 3; widows: 3; }
-.paper :is(.Monster__abilities, .Monster__offense) > .long { break-inside: auto; }
+.paper :is(.Monster__sidebar-heading, .Monster__header, .Monster > hr, .Monster__traits, .Monster__section-title, h3) { break-after: avoid; }
+.paper :is(:is(.Monster__abilities, .Monster__offense) > div, .Monster__sidebar) { break-inside: avoid; }
+.paper :is(:is(.Monster__abilities, .Monster__offense) > div, .Monster__sidebar).long { break-inside: auto; }
 .paper .Monster__ability_success { break-before: avoid; break-inside: avoid; }
 .paper .Monster__source { break-before: avoid; color: inherit; }
 .paper .made { break-before: avoid; margin: 4pt 0 12pt; color: var(--muted); font-size: 8pt; }
-.paper .terms { columns: 2; column-gap: 0.3in; font-size: 7pt; line-height: 1.3; orphans: 3; widows: 3; }
+.paper .terms { columns: 2; column-gap: 0.3in; font-size: 7pt; line-height: 1.3; }
 .paper .terms h3 { margin: 6pt 0 2pt; font-size: 8pt; }
 .paper .terms .under { margin: 0 0 6pt; }
 @page { margin: 0.6in; }

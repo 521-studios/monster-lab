@@ -94,12 +94,16 @@ export default function App() {
       window.location.reload()
     }
     window.addEventListener('pageshow', onShow)
+    // One the browser won't keep goes with the page: it asks first.
+    const onLeave = (e) => { if (!local.keepsAll()) e.preventDefault() }
+    window.addEventListener('beforeunload', onLeave)
     const off = onUserChange(setUser)
     onRenewal(unsaved, setRenewing)
     return () => {
       window.removeEventListener('popstate', onPop)
       window.removeEventListener('storage', reread)
       window.removeEventListener('pageshow', onShow)
+      window.removeEventListener('beforeunload', onLeave)
       off()
     }
   }, [])
@@ -259,7 +263,7 @@ export default function App() {
             </div>
           ) : at === 'local' ? (
             <>
-              <LocalCreature key={localId} id={localId} titleActions={actions} onChange={reread} onDeleted={() => { reread(); go(); focusTitle() }} onNew={() => go()} onSignIn={user ? null : signIn} />
+              <LocalCreature key={localId} id={localId} titleActions={actions} onChange={reread} onDeleted={() => { reread(); go(); focusTitle() }} onNew={() => go()} onSignIn={user ? null : signIn} onCopy={user && !offer && left.some((c) => c.id === localId) ? () => setOffer({ asked: true }) : null} />
               {kept('narrow', false)}
             </>
           ) : at === 'mine' ? (

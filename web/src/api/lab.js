@@ -24,7 +24,7 @@ export const lab = {
   stopSharing: (id) => request('DELETE', `${at(id)}/share`),
   // Without signing in too:
   // What a record { name, base, steps } comes to. Nothing is kept.
-  replay: (record) => request('POST', '/api/ml/replay', { body: record }),
+  replay: (record, options) => request('POST', '/api/ml/replay', { body: record, ...options, tokenProvider: () => null }), // whose it is isn't sent
   community: (q, limit) => request('GET', `/api/ml/search?${new URLSearchParams({ scope: 'community', q, limit })}`),
   shared: (id) => request('GET', `${at(id)}/shared`),
   report: (id, reason) => request('POST', `${at(id)}/reports`, { body: { reason } }),

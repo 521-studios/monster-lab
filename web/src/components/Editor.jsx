@@ -43,7 +43,7 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
-// ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go. note: goes over the block.
+// ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go. note: goes over it all.
 // children(tools) goes under the changes. Its block is the finished creature, once it's settled.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
@@ -658,7 +658,6 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const sheet = (
     <div className="sheet-side">
       {inRow ? null : nameField}
-      {note}
       {error ? <p className="error" role="alert" ref={errorLine}>{error}</p> : null}
       {scratch && shown && !block ? (
         <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
@@ -816,6 +815,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   return (
     <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} data-saving={saving ? '' : undefined} ref={root} onPointerDown={used} onFocus={used}>
       {titleActions && createPortal(undoRedo, titleActions)}
+      {note}
       {inRow ? (
         <div className="bar">
           {nameField}

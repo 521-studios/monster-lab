@@ -41,6 +41,7 @@ export function localCreatures(storage = () => window.localStorage) {
   return {
     read,
     keeps: (id) => !loose.has(id),
+    keepsAll: () => !loose.size,
     ids: () => [...new Set([...tried((s) => Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length)), []), ...loose.keys()])],
 
     // As the account's list has them, last changed first. unreadable: this release can't open it. copied: an account has it as it is now.
@@ -75,6 +76,7 @@ export function localCreatures(storage = () => window.localStorage) {
 
     later: () => Boolean(copying().later),
     askLater: () => setCopying({ later: true }),
+    offerAgain: () => { if (copying().later) setCopying({ later: false }) }, // there's a new one
     copied: (id, rev) => setCopying({ copied: { ...copying().copied, [id]: rev } }),
   }
 }
@@ -122,6 +124,7 @@ export function localStore({ record, kept, replay, on, wait }) {
 // A new one's id. summary: what the list says of it until the server has worked it out.
 export function newLocal(kept, { name, base = null, steps = [], level = null }) {
   const id = ulid()
+  kept.offerAgain()
   kept.save(id, { name, base, steps, summary: { level, traits: [], size: '', mixed: false } }, 0)
   return id
 }

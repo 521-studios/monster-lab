@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { lab } from './api/lab.js'
+import { setTokenProvider } from './api/token.js'
 import { localCreatures, localStore, newLocal } from './local.js'
 
 const settle = async () => { for (let i = 0; i < 20; i++) await null }
@@ -94,6 +96,7 @@ test('what a full or blocked browser will not take is there until the page close
   await t.store.rename('', 'x'.repeat(400))
   await settle()
   assert.deepEqual([kept.keeps(id), kept.read(id).name.length, kept.list().length], [false, 400, 1])
+  assert.equal(kept.keepsAll(), false)
   assert.equal(localCreatures(() => at).read(id).name, 'Goblin') // after a reload
   await t.store.rename('', 'Boss') // there's room again
   await settle()
@@ -147,6 +150,17 @@ test('a copied one is offered again only once it has changed', () => {
   assert.equal(copied(), true)
   kept.askLater()
   assert.deepEqual([kept.later(), copied()], [true, true])
+  newLocal(kept, { name: 'Imp', base })
+  assert.equal(kept.later(), false)
+  assert.ok(kept.remove(kept.list().find((c) => c.name === 'Imp').id))
   kept.save(id, { name: 'Boss', base, steps: [] }, 1)
   assert.equal(copied(), false)
+})
+
+test('working a creature out never says who is signed in', async (t) => {
+  setTokenProvider(async () => 'secret')
+  t.after(() => setTokenProvider(async () => null))
+  let sent
+  await lab.replay({ name: 'Goblin', base, steps: [] }, { fetchImpl: async (_, o) => { sent = o.headers; return new Response('{}') } })
+  assert.ok(sent['Content-Type'] && !('X-Access-Token' in sent))
 })
