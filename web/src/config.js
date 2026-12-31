@@ -11,6 +11,6 @@ export const config = {
   rulesURL: env.VITE_RULES_URL,
   apiBase: env.VITE_API_BASE || '', // same origin
   sso: env.VITE_OIDC_SSO === '1',
-  reports: env.VITE_REPORTS === '1', // Report a problem: staging only until it's released everywhere (tpp4w)
+  reports: env.VITE_REPORTS === '1', // Report a problem (tpp4w)
   build: env.VITE_BUILD,
 }
