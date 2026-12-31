@@ -3,6 +3,7 @@ import { Action, Markdown } from '@521studios/pfsrd2-display'
 import { answered, choiceKind, cleared, howMany, notThere, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
 import { decidedBy, decidedText, deityAt, recordIn, withDeity } from '../deities.js'
 import { sameEntry } from '../ids.js'
+import { givesUp } from '../options.js'
 import { DeityPicker, DeityQuestions } from './Deity.jsx'
 import { OtherEdition } from './form.jsx'
 import SpellSwaps from './SpellSwaps.jsx'
@@ -11,7 +12,8 @@ const SKILLS = ['Arcana', 'Crafting', 'Deception', 'Diplomacy', 'Intimidation', 
 
 // The choices a template leaves to the GM. Each answer saves as it's made. row is what
 // the step did: the creature before it, and what its template asks for. already(option) names another of the book's options that has it on.
-export default function Choices({ step, row, edition, already, onAnswer }) {
+// givers(option) names those that give it up.
+export default function Choices({ step, row, edition, already, givers, onAnswer }) {
   const at = useId() // a printed option's choices are shown twice, and radio buttons of one name are one set
   const list = row?.choices || row?.patches?.selections || []
   // It isn't listed once it's cleared, so the focus goes to the change it's in.
@@ -45,7 +47,8 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
       )
     const ticks = kind === 'options' && !onlyOne(c.selection) // so it can be unticked
     const odds = uneven(step.params, list, c)
-    const gone = notThere(step.params, row.patches, c).join(' or ')
+    const twice = kind === 'options' && givers ? picked(step.params, c).map((i) => c.selection.options[i]).filter((o) => givers(o).length > 1) : []
+    const gone = twice.length ? '' : notThere(step.params, row.patches, c).join(' or ')
     // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
     const bare = !said || /^(- )?choose one of:/i.test(said)
     return (
@@ -63,6 +66,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
           <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i, e) => (c.unmet && ticks && picked(step.params, c).join() === String(i) ? clear(e, c) : onAnswer((params) => toggled(params, c, i)))} />
         )}
         {kind === 'options' ? <p className="mute gone" role="status">{gone ? `The creature has no ${gone} to take away. Everything else here still applies.` : ''}</p> : null}
+        {givers ? <p className="breaks" role="status">{twice.map((o) => `${optionName(o)} is given up for ${new Intl.ListFormat('en-GB').format(givers(o))}: the book swaps them one for one.`).join(' ')}</p> : null}
         {c.selection.same_count ? <p className="breaks" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
       </fieldset>
     )
@@ -141,7 +145,7 @@ function Options({ already, bare, name, selection, value, nameOf = optionName, o
                 {nameOf(o, i)}
                 {o.default ? <span className="mute"> (usual)</span> : null}
                 {brings ? <span className="mute"> (with {brings})</span> : null}
-                {from ? <span className="mute"> (already on from {from})</span> : null}
+                {from ? <span className="mute"> (already {givesUp(o) ? 'given up for' : 'on from'} {from})</span> : null}
               </span>
             </label>
           </Option>

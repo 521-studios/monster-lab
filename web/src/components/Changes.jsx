@@ -6,7 +6,7 @@ import { needsChoice, uneven } from '../choices.js'
 import { deityOf } from '../deities.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
-import { alreadyIn, picksIn } from '../options.js'
+import { alreadyIn, givenTwice, giversOf, picksIn } from '../options.js'
 import { changeLabel, stepLabel } from '../replay.js'
 import { published, sameEntry } from '../ids.js'
 import Choices from './Choices.jsx'
@@ -15,6 +15,7 @@ import RoadMap from './RoadMap.jsx'
 const NEEDS = 'needs a choice'
 const UNMET = "condition isn't met"
 const UNEVEN = "picks don't match"
+const TWICE = 'given up twice'
 const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
@@ -26,7 +27,7 @@ function refused(step, error) {
 }
 
 // What a step did, in a word or two for its row.
-function effect(step, row, steps) {
+function effect(step, row, steps, printed) {
   if (!step.on) return 'off'
   if (!row) return '…'
   if (row.error) return row.refused ? NEEDS : 'not applied'
@@ -49,12 +50,13 @@ function effect(step, row, steps) {
   if (needsChoice(step.params, asks)) return NEEDS
   if (asks.some((c) => c.unmet)) return UNMET
   if (asks.some((c) => uneven(step.params, asks, c))) return UNEVEN
+  if (step.kind === 'option' && givenTwice(printed, steps, step)) return TWICE
   const d = creatureLevel(row.after) - creatureLevel(row.before)
   return d ? `level ${d > 0 ? '+' : '−'}${Math.abs(d)}` : step.kind === 'option' ? '' : 'same level'
 }
 
 // The same for a change of several steps: whatever most needs a look.
-const effectOf = (all) => [NEEDS, 'not applied', 'waiting', UNMET, UNEVEN, CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
+const effectOf = (all) => [NEEDS, 'not applied', 'waiting', UNMET, UNEVEN, TWICE, CHECK].find((e) => all.includes(e)) ?? (all.length > 1 ? all.find((e) => ['off', '…', 'not shown yet'].includes(e)) ?? '' : all[0])
 
 // Applying a template twice is allowed; say so, so it doesn't look like a slip.
 function repeat(steps, i) {
@@ -71,12 +73,12 @@ function takenBy(steps, rows, s) {
 }
 
 // What became of one step, and what it still asks for. by: the change that took away what it changes.
-function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }) {
+function Detail({ step: s, row, by, lastRow, edition, printed, already, givers, onEdit }) {
   return (
     <>
       {row?.refused ? <p role="alert">{refused(s, row.error)}</p> : row?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(row.error)}</p> : null}
       {row?.waiting ? <p>{by ? `Waiting because of ${stepLabel(by, printed)}, which takes that off the creature.` : `${row.waiting}.`} This applies again when it's back.</p> : null}
-      <Choices step={s} row={lastRow(s)} edition={edition} already={already} onAnswer={(change) => onEdit(s, change)} />
+      <Choices step={s} row={lastRow(s)} edition={edition} already={already} givers={givers} onAnswer={(change) => onEdit(s, change)} />
       {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : null}
       {row?.choices ? <button type="button" onClick={() => onEdit(s, ({ selections, picks, ...rest }) => rest)}>Clear its choices</button> : null}
     </>
@@ -109,7 +111,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
         {changes
           .map((group, n) => {
             const [s] = group
-            const did = group.map((x) => effect(x, rows?.[placeOf(x)], steps))
+            const did = group.map((x) => effect(x, rows?.[placeOf(x)], steps, printed))
             const all = effectOf(did)
             const open = group.some((x) => x.id === selected)
             const bad = group.some((x) => rows?.[placeOf(x)]?.error || rows?.[placeOf(x)]?.waiting)
@@ -128,7 +130,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                     {label}
                     {group.length === 1 ? repeat(steps, placeOf(s)) : null}
                   </span>
-                  <span className={`effect ${all === NEEDS ? 'todo' : [UNMET, UNEVEN].includes(all) ? 'breaks' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
+                  <span className={`effect ${all === NEEDS ? 'todo' : [UNMET, UNEVEN, TWICE].includes(all) ? 'breaks' : all === CHECK ? 'to-check' : ''}`}>{group.some((x, k) => did[k] === NEEDS && x.kind === 'option' && picksIn(printed, x).length) ? 'needs another choice' : all}</span>
                 </button>
                 {open ? (
                   <div className="step-more">
@@ -138,7 +140,7 @@ export default function Changes({ steps, rows, origin, after, doing, selected, e
                         <li key={x.id}>
                           {group.length > 1 ? stepLabel(x, printed).replace(/^Borrowed (.*) from .*$/, '$1') : null}
                           {group.length > 1 && did[k] && s.on ? <span className="mute"> · {did[k]}</span> : null}
-                          <Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} already={x.kind === 'option' ? alreadyIn(printed, steps, x) : undefined} {...{ lastRow, edition, printed, onEdit }} />
+                          <Detail step={x} row={rows?.[placeOf(x)]} by={takenBy(steps, rows, x)} already={x.kind === 'option' ? alreadyIn(printed, steps, x) : undefined} givers={x.kind === 'option' ? giversOf(printed, steps) : undefined} {...{ lastRow, edition, printed, onEdit }} />
                         </li>
                       ))}
                     </ul>
