@@ -17,6 +17,11 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
   const [, redraw] = useState(0)
   const latest = useRef(0) // counts changes, so an older answer is dropped
   const hurry = useRef(() => {}) // tries again now
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const told = useRef(onChange)
   told.current = onChange
 
@@ -29,6 +34,7 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
       hurry.current = () => { clearTimeout(t); done() }
     }),
     on: {
+      open: () => here.current,
       changed() { latest.current += 1; setMade(null); redraw((n) => n + 1); told.current() },
       made(r) { setMade(r); setBehind(null); told.current() },
       behind: (why, status) => setBehind({ why, status }),
@@ -39,14 +45,14 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
   useEffect(() => {
     if (!store) return
     const at = latest.current
-    const { name, base, steps, rev } = local.read(id) ?? record
-    lab.replay({ name, base, steps }).then(
+    const had = local.read(id) ?? record
+    lab.replay({ name: had.name, base: had.base, steps: had.steps }).then(
       (r) => {
         if (latest.current !== at) return
         if (r.replay === 'done') {
           setMade(r)
           setBehind(null)
-          local.summarise(id, r, rev)
+          local.summarise(id, r, had)
           told.current()
         } else setBehind({ why: errorMessage(new Error(r.replay_error)) })
       },

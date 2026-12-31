@@ -39,7 +39,7 @@ export function Kept({ className, count, onSignIn, onDeleteAll }) {
 export function CopyOffer({ offered, copy, onCopied, onChange, onClose, focus }) {
   const [ticked, setTicked] = useState([])
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(null) // { copied: [{ id, rev }], failed: [{ id, name, why }], of }
+  const [done, setDone] = useState(null) // { copied: [record], failed: [{ id, name, why }], of }
   const box = useRef(null)
   const alive = useRef(true)
   useEffect(() => {
@@ -62,8 +62,8 @@ export function CopyOffer({ offered, copy, onCopied, onChange, onClose, focus })
         if (!record) throw new Error("it isn't in this browser any more")
         const c = await copy(record)
         if (!alive.current) return
-        local.copied(id, record.rev)
-        copied.push({ id, rev: record.rev })
+        local.copied(record)
+        copied.push(record)
         onCopied(id, c)
       } catch (e) {
         if (!alive.current) return
@@ -77,7 +77,7 @@ export function CopyOffer({ offered, copy, onCopied, onChange, onClose, focus })
     onChange()
   }
   const remove = () => {
-    done.copied.forEach(({ id, rev }) => local.remove(id, rev)) // one that was changed since stays
+    done.copied.forEach((record) => local.remove(record.id, record)) // one that was changed since stays
     onChange()
     onClose()
   }

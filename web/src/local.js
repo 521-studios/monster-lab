@@ -6,8 +6,12 @@ import { hostStore } from './host.js'
 import { ulid } from './store.js'
 
 const PREFIX = 'monsterlab.creature.'
-const COPYING = 'monsterlab.copying' // { copied: { id: the rev that is in an account }, later: true once "Not now" was pressed }
+const COPYING = 'monsterlab.copying' // { copied: { id: when the one that is in an account was changed }, later: true once "Not now" was pressed }
 const FORMAT = 1
+
+const alike = (a, b) => JSON.stringify([a.name, a.base, a.steps]) === JSON.stringify([b.name, b.base, b.steps])
+// Whether two are one save, or both nothing. rev isn't enough: two tabs can each have saved their own.
+const same = (a, b) => (a && b ? !a.unreadable && !b.unreadable && a.rev === b.rev && alike(a, b) : !a && !b)
 
 const parse = (id, text) => {
   try {
@@ -25,7 +29,7 @@ const summaryOf = ({ level, mixed, json }) => {
 }
 
 export function localCreatures(storage = () => window.localStorage) {
-  // What the browser wouldn't store, until the page closes: id: { record, over: the stored rev it would replace }.
+  // What the browser wouldn't store, until the page closes: id: { record, over: the stored one it would replace, or null }.
   const loose = new Map()
   // Where storage is blocked, even reading the property throws.
   const tried = (call, otherwise) => {
@@ -53,49 +57,49 @@ export function localCreatures(storage = () => window.localStorage) {
     list() {
       const { copied = {} } = copying()
       return this.ids().map(read).filter(Boolean)
-        .map(({ id, name, updated, rev, summary, unreadable }) => (unreadable ? { id, unreadable } : { id, name, updated, rev, level: summary?.level ?? null, copied: copied[id] === rev }))
+        .map(({ id, name, updated, summary, unreadable }) => (unreadable ? { id, unreadable } : { id, name, updated, level: summary?.level ?? null, copied: copied[id] === updated }))
         .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''))
     },
 
-    // Saves { name, base, steps, summary } over the one at rev (0: a new one), and returns its new rev. Throws if it isn't
-    // at rev any more. If the browser won't store it, it's kept until the page closes, and keeps(id) is false.
-    save(id, { name, base, steps, summary }, rev) {
-      const had = stored(id)
-      const over = had?.rev ?? 0
-      if (had?.unreadable || over !== (loose.get(id)?.over ?? rev)) {
-        loose.delete(id) // the other tab's stands
-        throw new Error('it was changed in another tab')
-      }
-      const record = { format: FORMAT, id, name, base, steps, updated: new Date().toISOString(), rev: rev + 1, summary: summary ?? read(id)?.summary ?? null }
+    // Saves { name, base, steps } over had, the record it was changed from (null: a new one), and returns the new record.
+    // Throws if another has taken had's place. If the browser won't store it, it's kept until the page closes, and
+    // keeps(id) is false.
+    save(id, { name, base, steps, summary }, had) {
+      const at = stored(id)
+      const mine = loose.get(id)
+      const ousted = mine && !same(at, mine.over)
+      if (ousted) loose.delete(id) // another tab's stands
+      if (ousted || !same(mine?.record ?? at, had)) throw new Error('it was changed in another tab')
+      const record = { format: FORMAT, id, name, base, steps, updated: new Date().toISOString(), rev: (had?.rev ?? 0) + 1, summary: summary ?? read(id)?.summary ?? null }
       const ok = tried((s) => { s.setItem(PREFIX + id, JSON.stringify(record)); return true }, false)
       if (ok) loose.delete(id)
-      else loose.set(id, { record, over })
-      return rev + 1
+      else loose.set(id, { record, over: at })
+      return record
     },
 
-    // What the list says of it, once the server has worked out the one at rev. It isn't a change, so rev stays.
-    summarise(id, made, rev) {
+    // What the list says of it, once the server has worked had out. It isn't a change.
+    summarise(id, made, had) {
       const now = read(id)
-      if (now?.rev !== rev) return
+      if (!now || !same(now, had)) return
       const record = { ...now, summary: summaryOf(made) }
       if (loose.has(id)) loose.get(id).record = record
       else tried((s) => s.setItem(PREFIX + id, JSON.stringify(record)))
     },
 
-    // Whether it went. With rev, only if it hasn't changed since.
-    remove(id, rev) {
+    // Whether it went. With had, only if it's still that one.
+    remove(id, had) {
       const now = read(id)
-      if (!now || now.unreadable || (rev !== undefined && now.rev !== rev)) return false
-      const over = loose.get(id)?.over
+      if (!now || now.unreadable || (had && !same(now, had))) return false
+      const mine = loose.get(id)
       loose.delete(id)
-      if (over === undefined || (stored(id)?.rev ?? 0) === over) tried((s) => s.removeItem(PREFIX + id)) // else another tab has changed it since
+      if (!mine || same(stored(id), mine.over)) tried((s) => s.removeItem(PREFIX + id)) // else another tab has changed it since
       return true
     },
 
     later: () => Boolean(copying().later),
     askLater: () => setCopying({ later: true }),
     offerAgain: () => { if (copying().later) setCopying({ later: false }) }, // there's a new one
-    copied: (id, rev) => setCopying({ copied: { ...copying().copied, [id]: rev } }),
+    copied: ({ id, updated }) => setCopying({ copied: { ...copying().copied, [id]: updated } }),
   }
 }
 
@@ -104,10 +108,11 @@ export const local = localCreatures()
 // The editor's store for one of them, from its record. Each change is saved before the server has worked it out, so
 // closing the page loses nothing.
 // on.changed(): one was, and is saved. on.made(record): the server's answer to the latest. on.behind(why, status): it
-// isn't answering. on.reopen(record, why): this store is over; go on from record, or null if it's gone.
+// isn't answering. on.reopen(record, why): this store is over; go on from record, or null if it's gone. on.open(): false
+// once they've left it, as a change may still be on its way then.
 export function localStore({ record, kept, replay, on, wait }) {
   const { id } = record
-  let { rev } = record
+  let had = record
   let status
   return hostStore({
     value: record,
@@ -115,17 +120,18 @@ export function localStore({ record, kept, replay, on, wait }) {
     wait,
     onChange(r) {
       if (r.failing) on.behind(r.failing, status)
-      if (r.pending) {
-        rev = kept.save(id, r, rev)
-        on.changed()
-      } else {
-        kept.summarise(id, r, rev)
+      if (!r.pending) {
+        kept.summarise(id, r, had)
         on.made(r)
+      } else if (!alike(r, had)) { // else it's only told again that the server isn't answering
+        had = kept.save(id, r, had)
+        on.changed()
       }
     },
     onRefused(last, why) {
+      if (!on.open()) return // they may have it open again, and go on from what's kept
       try {
-        kept.save(id, last, rev) // the server refused a change: what it took last is what's kept
+        kept.save(id, last, had) // the server refused a change: what it took last is what's kept
       } catch {
         // Another tab changed it, so that one stands.
       }
@@ -138,6 +144,6 @@ export function localStore({ record, kept, replay, on, wait }) {
 export function newLocal(kept, { name, base = null, steps = [], level = null }) {
   const id = ulid()
   kept.offerAgain()
-  kept.save(id, { name, base, steps, summary: { level, traits: [], size: '', mixed: false } }, 0)
+  kept.save(id, { name, base, steps, summary: { level, traits: [], size: '', mixed: false } }, null)
   return id
 }
