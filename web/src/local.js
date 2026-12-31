@@ -48,6 +48,7 @@ export function localCreatures(storage = () => window.localStorage) {
   const setCopying = (more) => tried((s) => s.setItem(COPYING, JSON.stringify({ ...copying(), ...more }))) // else it's offered again
 
   return {
+    opened: new Map(), // id: the `on` of the store that opened it last
     read,
     keeps: (id) => !loose.has(id),
     keepsAll: () => !loose.size,
@@ -110,12 +111,13 @@ export const local = localCreatures()
 // The editor's store for one of them, from its record. Each change is saved before the server has worked it out, so
 // closing the page loses nothing.
 // on.changed(): one was, and is saved. on.made(record): the server's answer to the latest. on.behind(why, status): it
-// isn't answering. on.reopen(record, why): this store is over; go on from record, or null if it's gone. on.open(): false
-// once they've left it, as a change may still be on its way then.
+// isn't answering. on.reopen(record, why): this store is over; go on from record, or null if it's gone. A store
+// left with a change on its way tells the one that has opened it since.
 export function localStore({ record, kept, replay, on, wait }) {
   const { id } = record
   let had = record
   let status
+  kept.opened.set(id, on)
   return hostStore({
     value: record,
     replay: (r) => replay(r).then((made) => { status = undefined; return made }, (e) => { status = e.status; throw e }),
@@ -131,13 +133,14 @@ export function localStore({ record, kept, replay, on, wait }) {
       }
     },
     onRefused(last, why) {
-      if (!on.open()) return // they may have it open again, and go on from what's kept
+      const now = kept.opened.get(id)
       try {
         kept.save(id, last, had) // the server refused a change: what it took last is what's kept
       } catch {
-        // Another tab changed it, so that one stands.
+        // It was changed since, in another tab or after they came back to it, so that one stands.
+        if (now !== on) return
       }
-      on.reopen(kept.read(id), why)
+      now.reopen(kept.read(id), why)
     },
   })
 }

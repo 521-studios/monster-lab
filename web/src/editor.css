@@ -87,7 +87,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet :is(.Monster__edit, .Monster__edit-note):focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
 @media (pointer: coarse) { .sheet .Monster__add--inside[aria-expanded='true'] { background: linear-gradient(var(--hover), var(--hover)) 0 0 / 24px 100% no-repeat; } } /* the rest of it is under the bracket */
-.number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px); margin: 0; inset: auto; padding: 0; overflow: hidden; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
+.number { width: min(370px, calc(100vw - 16px)); max-height: min(74vh, 660px, var(--box-room, 100vh)); margin: 0; inset: auto; padding: 0; overflow: hidden; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; }
 .number:is([open], :popover-open) { display: flex; }
 .number-body { padding: 4px 16px 14px; overflow: auto; } /* only this scrolls, so the × is always there */
 .number-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; position: relative; z-index: 2; padding: 8px 16px 0; } /* over the body, for the ring on its × */
