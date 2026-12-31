@@ -644,6 +644,36 @@ test('an option is ticked and pressed against what is saved by then', async () =
     assert.equal(order(t.steps), 'Greater* Elite*')
   }
 
+  // Weak went on while the option was off: it goes when the option is back, pressed or ticked, wherever a call fails.
+  for (const on of [(t) => t.act.option(jacks, find), (t) => t.act.toggle(t.steps()[0])]) {
+    const t = setup()
+    await t.h.run(t.act.option(jacks, find)); await t.h.run(t.act.toggle(t.steps()[0]))
+    await t.h.run(t.act.add(T('Ghoul'))); await t.h.run(t.act.template('Weak', 'Elite', async () => T('Weak')))
+    const was = JSON.stringify(t.steps())
+    assert.equal(order(t.steps), 'Greater-* Elite-* Ghoul Weak')
+    for (const c of ['editStep', 'removeStep']) for (const saved of [false, true]) {
+      const real = t.api[c]
+      t.api[c] = async (...args) => { t.api[c] = real; if (saved) await real(...args); throw new Error('offline') }
+      await t.h.run(on(t)); assert.equal(JSON.stringify(t.steps()), was, `${c} ${saved}`)
+    }
+    assert.equal(t.errors.length, 4)
+    await t.h.run(on(t)); assert.equal(order(t.steps), 'Greater* Elite* Ghoul')
+    await t.h.undo(); assert.equal(JSON.stringify(t.steps()), was)
+    await t.h.redo(); assert.equal(order(t.steps), 'Greater* Elite* Ghoul')
+    // Off again, and with an Elite of the GM's own beside a Weak: both stay, as the option brings neither.
+    await t.h.run(t.act.toggle(t.steps()[0])); await t.h.run(t.act.add(T('Elite'))); await t.h.run(t.act.add(T('Weak')))
+    await t.h.run(t.act.toggle(t.steps()[0])); assert.equal(order(t.steps), 'Greater Ghoul Elite Weak')
+  }
+
+  // The same when the Elite came with a choice made in it, which the button isn't told of.
+  for (const on of [(t) => t.act.option({ ...jacks, templates: [] }, async () => []), (t) => t.act.toggle(t.steps()[0])]) {
+    const t = setup()
+    await t.h.run(t.act.option(jacks, find)); await t.h.run(t.act.toggle(t.steps()[0])); await t.h.run(t.act.add(T('Weak')))
+    const was = JSON.stringify(t.steps())
+    await t.h.run(on(t)); assert.equal(order(t.steps), 'Greater* Elite*')
+    await t.h.undo(); assert.equal(JSON.stringify(t.steps()), was)
+  }
+
   // Weak is taken off but the reply is lost: it goes back to its place.
   ;({ h, act, api, steps, errors } = setup())
   await h.run(act.add(T('Ghoul'))); await h.run(act.add(T('Weak')))

@@ -209,15 +209,19 @@ export function actions(api, id, latest, ahead = () => {}) {
         undo: () => action.undo(),
       }
     },
-    // A printed option comes back on without a template that's on by now, as when it's added.
-    toggle(step) {
+    // A printed option comes back on without a template that's on by now, as when it's added, and takes off an Elite
+    // or Weak against the ones it brings, unless alone.
+    toggle(step, alone = false) {
       let action
       const pick = () => {
         const { steps } = latest()
         const { group } = steps[place(step)] ?? step
         const all = steps.filter((s) => group && s.group === group)
         const others = steps.filter((s) => !all.includes(s))
-        const twice = !step.on && all[0]?.kind === 'option' ? all.filter((s) => templateOn(others, s.params.name)) : []
+        const comes = !step.on && all[0]?.kind === 'option'
+        const twice = comes ? all.filter((s) => templateOn(others, s.params.name)) : []
+        const other = comes && !alone && clash(step, all.filter((s) => !twice.includes(s)).map((s) => s.params))
+        if (other) return this.press(() => false, other, async () => this.toggle(step, true))
         if (twice.length) return this.swap(step, (was) => was.filter((s) => !twice.some((t) => t.id === s.id)).map((s) => ({ ...s, on: true })))
         return {
           do: () => api.editStep(id, step.id, { on: !step.on }),
@@ -375,7 +379,7 @@ export function actions(api, id, latest, ahead = () => {}) {
             const all = latest().steps.filter(mine)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
             const going = on ? [] : latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other)
-            action = on ? this.off(on) : off ? this.toggle(off) : await make(going) // with an id, it can be taken back if the reply is lost
+            action = on ? this.off(on) : off ? this.toggle(off, going.length > 0) : await make(going) // with an id, it can be taken back if the reply is lost
             others = going.map((s) => this.off(s))
           }
           const tried = []
