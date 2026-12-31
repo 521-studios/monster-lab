@@ -317,7 +317,7 @@ func TestLogsQuoteNoCreature(t *testing.T) {
 	if strings.Contains(got, marker) {
 		t.Errorf("the log quotes the creature:\n%s", got)
 	}
-	for _, want := range []string{"replay: refused", "replay: lost something", "replay: step", "template 01MB6MF1HAMT0AKRMWB916MEC1"} {
+	for _, want := range []string{"replay: broke", "replay: lost something", "replay: step", "template 01MB6MF1HAMT0AKRMWB916MEC1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in the log:\n%s", want, got)
 		}

@@ -27,8 +27,9 @@ const maxReply = 16 << 20
 // thing. Any other error from Rules means it's down.
 type Refused struct {
 	Reason string
-	Again  bool // it may answer differently later
-	Waits  bool // what the step changes isn't on the creature
+	Again  bool  // it may answer differently later
+	Waits  bool  // what the step changes isn't on the creature
+	fault  error // what broke, for the log. nil if nothing did
 }
 
 func (r Refused) Error() string { return r.Reason }
@@ -223,8 +224,7 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		return nil, Refused{Reason: e.Error, Again: true}
 	case http.StatusInternalServerError:
 		if method == http.MethodPost { // up, but applying this template breaks it, perhaps every time
-			slog.Error("replay: refused", "err", err)
-			return nil, Refused{Reason: "the rules service had a problem with it", Again: true}
+			return nil, Refused{Reason: "the rules service had a problem with it", Again: true, fault: err}
 		}
 	}
 	return nil, err
