@@ -215,3 +215,10 @@ test("an app's record keeps the credits it came with, back to the last one the s
   await t.name('B')
   assert.deepEqual((await t.store.get()).credits, from.credits)
 })
+
+test("a whole creature's own licence has the credits, so they aren't sent beside it", async () => {
+  const asked = []
+  const t = host({ from: { ...value, base: { json: { name: 'Hag' } }, credits: [{ title: 'Hag', author: 'Ann', year: 2026 }] }, replay: async (r) => { asked.push(r); return made(r) } })
+  await t.name('A')
+  assert.deepEqual(asked.map((r) => 'credits' in r), [false])
+})

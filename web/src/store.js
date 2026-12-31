@@ -14,8 +14,8 @@ export function ulid() {
 const refuse = (status, message) => { throw Object.assign(new Error(message), { status, body: { error: status === 409 ? 'step_exists' : 'invalid_request', error_description: message } }) }
 
 // What a copy of someone's shared creature came with, which goes wherever its record does and never changes
-// (521-architect monster-lab.md section 5.2): credits, for its licence, and copied, which tells their changes from yours.
-export const came = ({ credits, copied }) => ({ ...(credits?.length ? { credits } : {}), ...(copied?.length ? { copied } : {}) })
+// (521-architect monster-lab.md section 5.2): credits, for its licence (a whole creature in base.json has them in it already, and /replay refuses both), and copied, which tells their changes from yours.
+export const came = ({ base, credits, copied }) => ({ ...(credits?.length && !base?.json ? { credits } : {}), ...(copied?.length ? { copied } : {}) })
 
 export const basedOn = (credits) => (credits?.length ? `Based on ${credits.at(-1).title} by ${credits.at(-1).author}` : '')
 
