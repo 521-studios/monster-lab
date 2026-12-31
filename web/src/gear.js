@@ -85,6 +85,9 @@ export function wornText(steps) {
   return text && `${text[0].toUpperCase()}${text.slice(1)}.`
 }
 
+// Each resistance's number, by its name. One with words of its own ("except silver") is another, which no armor changes.
+const resists = (c) => new Map((valueAt(c, '/stat_block/defense/hitpoints/0/resistances') || []).filter((r) => typeof r.value === 'number' && !r.modifiers?.length).map((r) => [lower(r.name), r.value]))
+
 const strikes = (c) => (valueAt(c, ACTIONS) || []).flatMap(({ attack }) => attack?.weapon || [])
 
 // What changes from one creature to another, in the order the stat block has it.
@@ -99,9 +102,12 @@ export function changes(a, b) {
   const ac = '/stat_block/defense/ac/value'
   const note = raised(b) !== raised(a) && raised(b)
   const now = valueAt(b, ac)
+  const [had, has] = [resists(a), resists(b)]
   return [
     ...(raised(a) && !raised(b) ? [`AC ${now} (no longer ${raised(a)})`] : note ? [`AC ${now === valueAt(a, ac) ? '' : `${valueAt(a, ac)} → `}${now} (${note})`] : moved(ac, 'AC').map((m) => m.text)),
     ...grouped([['fort', 'Fortitude'], ['ref', 'Reflex'], ['will', 'Will']].flatMap(([k, name]) => moved(`/stat_block/defense/saves/${k}/value`, name, true))),
+    ...[...had].filter(([type]) => !has.has(type)).map(([type, value]) => `loses its ${type} resistance ${value}`),
+    ...[...has].filter(([type, value]) => had.get(type) !== value).map(([type, value]) => `${type} resistance ${had.has(type) ? `${had.get(type)} → ` : ''}${value}`),
     ...grouped(each('/stat_block/offense/speed/movement', ({ movement_type: t }, i) => moved(`/stat_block/offense/speed/movement/${i}/value`, !t || t === 'walk' ? 'Speed' : `${t} Speed`, false, ' feet'))),
     ...grouped(each('/stat_block/statistics/skills', ({ name }, i) => moved(`/stat_block/statistics/skills/${i}/value`, name, true))),
     ...strikes(a).filter((w) => !strikes(b).includes(w)).map((w) => `loses its ${w} Strike`), // a shield's boss or spikes

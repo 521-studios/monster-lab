@@ -78,6 +78,7 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, givers, 
     <>
       {row?.refused ? <p role="alert">{refused(s, row.error)}</p> : row?.error ? <p>It couldn't be applied, so the creature is shown without it: {errorMessage(row.error)}</p> : null}
       {row?.waiting ? <p>{by ? `Waiting because of ${stepLabel(by, printed)}, which takes that off the creature.` : `${row.waiting}.`} This applies again when it's back.</p> : null}
+      {row?.notes?.map((note) => <p key={note}>{note[0].toUpperCase() + note.slice(1)}.</p>)}
       <Choices step={s} row={lastRow(s)} edition={edition} already={already} givers={givers} onAnswer={(change) => onEdit(s, change)} />
       {s.kind === 'roadmap' ? <RoadMap params={s.params} onEdit={(change) => onEdit(s, change)} /> : null}
       {row?.choices ? <button type="button" onClick={() => onEdit(s, ({ selections, picks, ...rest }) => rest)}>Clear its choices</button> : null}

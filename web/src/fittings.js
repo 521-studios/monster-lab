@@ -118,15 +118,13 @@ export const withAnswers = (name, runes = []) => runes.reduce((said, { choices }
 }, name)
 
 // What a property rune does and the stat block won't say, or '' if it was on the line already: a printed creature may have it.
-// ponytail: the engine puts on only potency, resilient and reinforcing. The resistances go once it puts them on too.
+// ponytail: the engine puts on only potency, resilient, reinforcing and the resistances.
 export function leftOut(p, was) {
   if (was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices))) return ''
   const name = printed(p.row.name)
-  const type = RUNE_CHOICES[name]?.key === 'damage_type' && p.choices?.damage_type
-  return [
-    ...(type ? [`${titled(type)} resistance ${p.at ? 10 : 5} isn't added to the stat block. Add it under Resistances.`] : []),
-    ...(type && name === 'energy-resistant' ? [] : [`What ${name} does isn't added to the stat block.`]),
-  ].join(' ')
+  if (RUNE_CHOICES[name]?.key !== 'damage_type') return `What ${name} does isn't added to the stat block.`
+  if (!p.choices?.damage_type) return 'Choose a damage type, or its resistance isn\'t added to the stat block.'
+  return name === 'energy-resistant' ? '' : "Its reaction isn't added to the stat block."
 }
 
 // The words that go before the item's name: "+1 resilient energy-resistant (fire) cold iron".

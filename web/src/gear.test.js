@@ -169,3 +169,17 @@ test('taking off a shield, or swapping it, says that its boss goes too', () => {
   assert.equal(previewOff(tagged, { entry: tagged.stat_block.gear[0], row: row('steel') }), 'loses its shield boss Strike')
   assert.match(previewGear(tagged, { ...row('steel'), name: 'Other shield' }, { entry: tagged.stat_block.gear[0], row: row('steel') }).text, /loses its shield boss Strike/)
 })
+
+test("a resistance rune's number shows before it's saved, and a printed suit's comes off with a note", async () => {
+  const cold = structuredClone(raw)
+  cold.stat_block.gear[1].name = '+1 cold-resistant studded leather'
+  cold.stat_block.defense.hitpoints = [{ hp: 30, resistances: [{ name: 'cold', value: 5 }, { name: 'physical', value: 3, modifiers: [{ name: 'except silver' }] }] }]
+  const c = tag(cold, 'base')
+  const worn = { entry: c.stat_block.gear[1], row: row('leather') }
+  const fire = { ...row('chain'), item: { ...items.chain, stat_block: { ...items.chain.stat_block, runes: [{ form: 'property', name: 'greater energy-resistant', choices: { damage_type: 'fire' } }] } } }
+  assert.match(previewGear(c, fire, worn).text, /loses its cold resistance 5, fire resistance 10/)
+  assert.match(previewOff(c, worn), /loses its cold resistance 5/)
+  const { creature: bare, rows } = await replay(cold, [{ id: 'S', on: true, v: 1, kind: 'unequip', params: takeOff(worn) }], null, new Map(), async ({ game_id }) => items[game_id])
+  assert.deepEqual(rows[0].notes, ['cold resistance 5 came off with the armor'])
+  assert.deepEqual(bare.stat_block.defense.hitpoints[0].resistances.map((r) => r.name), ['physical'])
+})
