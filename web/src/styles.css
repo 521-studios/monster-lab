@@ -6,7 +6,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto
 .brand-band { background: var(--org); color: #1d1206; }
 .brand-band h1 { font-size: 21px; }
 .brand-band .menu-trigger .release-tag { color: inherit; }
-.brand-band .apps { flex: none; } /* a long email gives way before the app's name */
+.brand-band .apps, .band-right .account { flex: none; } /* a long email gives way first */
 .band-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .band-right .email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-bar { background: var(--dark); color: #f3ece1; }
