@@ -88,7 +88,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}
           {more}
         </div>
-        <Paper block={creature.json} name={creature.name} licence={license} from={Boolean(from)} author={creature.author_name} />
+        <Paper block={creature.json} name={creature.name} licence={license} from={Boolean(from)} changed={creature.changed} author={creature.author_name} />
         {creature.mine ? null : <Report id={id} />}
       </aside>
     </div>

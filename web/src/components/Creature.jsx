@@ -12,7 +12,7 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
       {({ creature, block, settled, quietly, onError }) => (
         <>
           <Sharing creature={creature} onShare={(author) => quietly(() => lab.share(id, author))} onStop={() => quietly(() => lab.stopSharing(id))} onOpen={() => onOpenShared(id)} />
-          <Paper block={settled && creature.replay === 'done' ? block : null} name={creature.name} licence={creature.json?.license} from={Boolean(creature.base)} author={creature.share?.on ? creature.share.author_name : null} behind={creature.replay !== 'done'} />
+          <Paper block={settled && creature.replay === 'done' ? block : null} name={creature.name} licence={creature.json?.license} from={Boolean(creature.base)} changed={creature.steps.some((s) => s.on)} author={creature.share?.on ? creature.share.author_name : null} behind={creature.replay !== 'done'} />
           <DeleteCreature name={creature.name} onDelete={() => lab.remove(id).catch((e) => { if (e.status !== 404) throw e }).then(() => onDeleted(id), (e) => onError(`Couldn't delete it: ${errorMessage(e)}`))} />
         </>
       )}

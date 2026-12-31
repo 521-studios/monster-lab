@@ -10,18 +10,18 @@ const THIRD = 310 // px, a third of a page: what's taller may break
 // The finished creature as it prints, and the button that opens the print window, where it can be
 // saved as a PDF. The sheet is always on the page, out of sight, so the browser's own Print has it too.
 // block: what the stat block shows, or null while licence may be of another change. behind: whether the server has yet to
-// work out the last one. from: whether it started from a published creature.
-export default function Paper({ block, name, licence, from, author, behind }) {
+// work out the last one. from: whether it started from a published creature. changed: whether a change is switched on.
+export default function Paper({ block, name, licence, from, changed, author, behind }) {
   return (
     <div className="export">
       <button type="button" disabled={!block} aria-describedby="export-how" onClick={() => window.print()}>Export as PDF</button>
-      <p id="export-how" className="mute">{behind ? "Part of it couldn't be worked out just now. Reload the page to export it." : 'Choose Save as PDF.'}</p>
-      {block ? <Sheet {...{ block, name, licence, from, author }} /> : null}
+      <p id="export-how" className="mute">{behind ? "Your last change isn't finished. Reload the page, then export." : 'Choose Save as PDF.'}</p>
+      {block ? <Sheet {...{ block, name, licence, from, changed, author }} /> : null}
     </div>
   )
 }
 
-const Sheet = memo(function Sheet({ block, name, licence, from, author }) {
+const Sheet = memo(function Sheet({ block, name, licence, from, changed, author }) {
   const page = useRef(null)
   useEffect(() => {
     let title = null
@@ -50,7 +50,7 @@ const Sheet = memo(function Sheet({ block, name, licence, from, author }) {
       <Guard block={block} message="This stat block can't be drawn.">
         <CreatureStatBlock data={{ ...block, name, alternate_link: null }} openSections />
       </Guard>
-      <p className="made">{name}, {from ? 'changed' : 'built'} in Monster Lab{author ? ` by ${author}` : ''}</p>
+      <p className="made">{name}, {!from ? 'built in' : changed ? 'changed in' : 'from'} Monster Lab{author ? ` by ${author}` : ''}</p>
       {licence ? <Guard block={licence} message="The licence can't be drawn."><div className="terms"><Licence licence={licence} /></div></Guard> : null}
     </div>,
     document.body,
