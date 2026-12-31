@@ -9,12 +9,13 @@ const THIRD = 310 // px, a third of a page: what's taller may break
 
 // The finished creature as it prints, and the button that opens the print window, where it can be
 // saved as a PDF. The sheet is always on the page, out of sight, so the browser's own Print has it too.
-// block: what the stat block shows. from: whether it started from a published creature.
-export default function Paper({ block, name, licence, from, author, disabled }) {
+// block: what the stat block shows, or null while licence may be of another change. behind: whether the server has yet to
+// work out the last one. from: whether it started from a published creature.
+export default function Paper({ block, name, licence, from, author, behind }) {
   return (
     <div className="export">
-      <button type="button" disabled={disabled || !block} aria-describedby="export-how" onClick={() => window.print()}>Export as PDF</button>
-      <p id="export-how" className="mute">Choose Save as PDF.</p>
+      <button type="button" disabled={!block} aria-describedby="export-how" onClick={() => window.print()}>Export as PDF</button>
+      <p id="export-how" className="mute">{behind ? "Part of it couldn't be worked out just now. Reload the page to export it." : 'Choose Save as PDF.'}</p>
       {block ? <Sheet {...{ block, name, licence, from, author }} /> : null}
     </div>
   )
