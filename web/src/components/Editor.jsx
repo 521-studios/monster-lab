@@ -183,7 +183,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
       if (root.current?.querySelector('dialog .runes')) return // its name isn't saved until it closes, and was read from what an undo would change
       if (inRow && (e.target === document.body ? lastUsed !== root.current : !root.current?.contains(e.target) || e.target.closest('.slot'))) return // the app's own undo
       e.preventDefault()
-      e.shiftKey ? history.redo() : history.undo()
+      holding(e.shiftKey ? history.redo : history.undo)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -192,7 +192,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const firstShown = (...all) => all.map((s) => root.current.querySelector(s)).find((el) => el?.offsetParent)
 
   // A button that was just pressed and is now off would drop the focus to the page: its change takes it, or Undo from Redo and back.
-  const mover = useRef(null) // its row is put in again at its new place, which takes the focus before this runs
+  const mover = useRef(null) // the button, as the focus can be gone before this runs: a moved row is put in again, and older browsers drop it at once
+  const holding = (go) => { mover.current = document.activeElement; go() }
   useLayoutEffect(() => {
     const el = document.activeElement === document.body ? mover.current : document.activeElement
     if (!saving) mover.current = null // the move is over
@@ -425,8 +426,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const nameField = <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
   const undoRedo = (
     <>
-      <button type="button" className="undo-redo" disabled={!history.canUndo()} onClick={history.undo} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-      <button type="button" className="undo-redo" disabled={!history.canRedo()} onClick={history.redo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+      <button type="button" className="undo-redo" disabled={!history.canUndo()} onClick={() => holding(history.undo)} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" className="undo-redo" disabled={!history.canRedo()} onClick={() => holding(history.redo)} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
     </>
   )
   const findTemplate = async (name) => {
@@ -563,7 +564,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
         onEdit={editStep}
         onToggle={(s) => history.run(act.toggle(s))}
-        onMove={(s, by) => { mover.current = document.activeElement; history.run(act.move(s, by)) }}
+        onMove={(s, by) => holding(() => history.run(act.move(s, by)))}
         onRemove={(s) => history.run(act.remove(s))}
         printed={printed}
         bringsOf={bringsOf}
