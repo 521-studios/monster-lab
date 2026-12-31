@@ -121,7 +121,11 @@ paths:
         "403": { $ref: "#/components/responses/AuthError" }
         "404": { $ref: "#/components/responses/Error" }
     patch:
-      summary: Rename a creature
+      summary: Rename a creature, or put it on its base's other edition
+      description: |
+        `base` must be the same published creature in the other edition: one of the two names the other in its
+        `alternate_link`. Its type and version can differ. Every step stays; those that don't fit the other edition wait or fail, and
+        work again if it's switched back. `name`, `base` and `params` are one write.
       x-scopes: [ml.write]
       requestBody:
         required: true
@@ -136,6 +140,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
     delete:
       summary: Delete a creature for good
       x-scopes: [ml.write]
@@ -552,9 +557,15 @@ components:
     CreatureEdit:
       type: object
       additionalProperties: false
-      required: [name]
+      minProperties: 1
+      dependentRequired: { params: [base] }
       properties:
         name: { $ref: "#/components/schemas/Name" }
+        base: { $ref: "#/components/schemas/Base" }
+        params:
+          description: New params for some steps, by step id, checked as in `PATCH /steps/{step}`. An id that isn't a step's is a 400.
+          type: object
+          additionalProperties: { type: object }
     CreatureSummary:
       type: object
       required: [id, name, base, updated, level, traits, size, mixed]

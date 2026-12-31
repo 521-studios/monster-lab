@@ -9,6 +9,8 @@ export const lab = {
   get: (id) => request('GET', at(id)),
   create: (body) => request('POST', '/api/ml/creatures', { body }),
   rename: (id, name) => request('PATCH', at(id), { body: { name } }),
+  // To its base's other edition, in one write: { base, name?, params?: new ones for some steps, by id }.
+  switchEdition: (id, body) => request('PATCH', at(id), { body }),
   remove: (id) => request('DELETE', at(id)),
   addStep: (id, step) => request('POST', `${at(id)}/steps`, { body: step }),
   // Several steps as one change: { steps, index }, or { steps, replaces: a step's id } to put them where its change is.

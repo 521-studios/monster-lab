@@ -837,3 +837,25 @@ test('after a lost reply the creature is read again later, until that works or t
   close()
   assert.equal(await after(60000), 3)
 })
+
+test('a switch to the other edition is one write, and undo sends all of it back', async () => {
+  const old = { game_id: 'white', version: '1.3' }
+  let now = { name: 'Mine', base: old, steps: [{ id: 'a', params: { game_id: 'old elite' } }, { id: 'b', params: {} }] }
+  const sent = []
+  const api = {
+    switchEdition: async (_, { base, name = now.name, params }) => {
+      sent.push({ base, name, params })
+      return (now = { name, base, steps: now.steps.map((s) => (params[s.id] ? { ...s, params: params[s.id] } : s)) })
+    },
+  }
+  const was = structuredClone(now)
+  const h = createHistory({ onCreature: () => {}, onError: (e) => { throw e } })
+  await h.run(actions(api, 'x', () => now, () => {}).switchEdition({ base: { game_id: 'rime', version: '1.4' }, params: { a: { game_id: 'new elite' } }, name: undefined }))
+  assert.equal(now.steps[0].params.game_id, 'new elite')
+  const after = structuredClone(now)
+  await h.undo()
+  assert.deepEqual(now, was)
+  await h.redo()
+  assert.deepEqual(now, after)
+  assert.equal(sent.length, 3)
+})

@@ -128,7 +128,7 @@ func (h creatures) routes(r chi.Router) {
 	r.Get("/api/ml/creatures", h.list)
 	r.Post("/api/ml/creatures", h.create)
 	r.Get("/api/ml/creatures/{id}", h.get)
-	r.Patch("/api/ml/creatures/{id}", h.rename)
+	r.Patch("/api/ml/creatures/{id}", h.edit)
 	r.Delete("/api/ml/creatures/{id}", h.delete)
 	r.Post("/api/ml/creatures/{id}/steps", h.addStep)
 	r.Post("/api/ml/creatures/{id}/groups", h.addGroup)
@@ -200,6 +200,8 @@ func (h creatures) caughtUp(ctx context.Context, c lab.Creature) lab.Creature {
 
 // holdTime is a var for the tests.
 var holdTime = time.Hour
+
+var errUnchecked = errors.New("the other edition couldn't be checked just now; try again")
 
 var errChanged = errors.New("changed since it was replayed")
 
@@ -393,13 +395,48 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 // viewer sent. Where it isn't set up, everyone shares one limit.
 const viewerIPHeader = "X-Viewer-Ip"
 
-func (h creatures) rename(w http.ResponseWriter, r *http.Request) {
+// edit renames a creature, puts it on its base's other edition, or both in one write.
+func (h creatures) edit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
+		Name   *string                    `json:"name"`
+		Base   *lab.Base                  `json:"base"`
+		Params map[string]json.RawMessage `json:"params"`
 	}
-	if readJSON(w, r, &in) {
-		h.update(w, r, http.StatusOK, func(c *lab.Creature) error { return c.Rename(in.Name) })
+	if !readJSON(w, r, &in) {
+		return
 	}
+	if in.Name == nil && in.Base == nil || in.Params != nil && in.Base == nil {
+		reply(w, 0, nil, lab.InvalidError("send name, base or both, and params only with base"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), replayTime)
+	defer cancel()
+	h.update(w, r, http.StatusOK, func(c *lab.Creature) error {
+		if in.Name != nil {
+			if err := c.Rename(*in.Name); err != nil {
+				return err
+			}
+		}
+		if in.Base == nil {
+			return nil
+		}
+		was := c.Base
+		if err := c.Switch(*in.Base, in.Params); err != nil {
+			return err
+		}
+		if *was == *in.Base { // sent again, as after a lost answer
+			return nil
+		}
+		ok, err := h.replay.Counterparts(ctx, *was, *in.Base)
+		switch {
+		case err != nil:
+			slog.Warn("switch edition: couldn't check", "creature", c.ID, "err", err)
+			return errUnchecked
+		case !ok:
+			return lab.InvalidError("base must be the same creature in the other edition")
+		}
+		return nil
+	})
 }
 
 func (h creatures) delete(w http.ResponseWriter, r *http.Request) {
@@ -522,6 +559,8 @@ func reply(w http.ResponseWriter, status int, body any, err error) {
 		writeError(w, http.StatusConflict, "no_block", err.Error())
 	case errors.Is(err, lab.ErrStepExists):
 		writeError(w, http.StatusConflict, "step_exists", err.Error())
+	case errors.Is(err, errUnchecked):
+		writeError(w, http.StatusServiceUnavailable, "pending", err.Error())
 	case errors.Is(err, store.ErrBusy):
 		writeError(w, http.StatusConflict, "busy", err.Error()+"; try again")
 	case errors.Is(err, store.ErrTooBig):

@@ -88,6 +88,17 @@ export const pfsrd2 = {
     return { entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }) }
   },
 
+  // The same creature in the other edition, as a row with its item, or null. A few links go one way only, but the
+  // search knows both.
+  async otherEdition({ alternate_link: link, name, edition, 'entry-id': own }) {
+    if (link?.aonid != null) return this.linked(link)
+    const { results } = await get(`/search?${new URLSearchParams([['type', 'monsters'], ['type', 'npcs'], ['q', name], ['edition', edition], ['limit', '100']])}`)
+    const [other] = results?.find((r) => r.entry_id === own)?.alternates ?? []
+    if (!other) return null
+    const { entry_id, game_id, name: there, current_schema_version: version } = (await get(`/entries/${encodeURIComponent(other.entry_id)}`)).entry
+    return { entry_id, game_id, name: there, version, item: await this.item({ entry_id, game_id, version }) }
+  },
+
   // A published item's entry, kept: the creature is worked out again at every change.
   item(ref) {
     const key = `${ref.entry_id}@${ref.game_id}@${ref.version}` // either id can have found it

@@ -138,6 +138,10 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // fakeEntries are a creature with a Strike, and weapons.
 var fakeEntries = map[string]string{
+	// The pair is linked one way only.
+	"white":     `{"name":"White Dragon","game-obj":"Monsters","aonid":1,"alternate_link":{"game-obj":"NPCs","aonid":2},"stat_block":{"creature_type":{"level":6}}}`,
+	"rime":      `{"name":"Rime Dragon","game-obj":"NPCs","aonid":2,"stat_block":{"creature_type":{"level":7}}}`,
+	"unnamed":   `{"name":"Nobody","game-obj":"Monsters","aonid":null,"alternate_link":null,"stat_block":{"creature_type":{"level":1}}}`,
 	"condition": `{"name":"Prone"}`,
 	"fencer": `{"name":"Fencer","edition":"remastered","stat_block":{"creature_type":{"level":2},"statistics":{"str":3,"dex":1},"offense":{"offensive_actions":[
 		{"name":"Melee","offensive_action_type":"attack","attack":{"attack_type":"melee","weapon":"fist","traits":[{"name":"agile"}],"bonus":{"bonuses":[9,5,1]},"damage":[{"formula":"1d4+3","damage_type":"bludgeoning"}]}}]}}}`,

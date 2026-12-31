@@ -144,7 +144,7 @@ type creatureJSON struct {
 	ID    string
 	Owner string
 	Name  string
-	Base  *struct{ Version string }
+	Base  *lab.Base
 	Steps []struct {
 		ID, Kind string
 		On       bool

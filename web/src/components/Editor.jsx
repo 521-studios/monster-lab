@@ -7,8 +7,9 @@ import { errorMessage } from '../api/errors.js'
 import { AGAINST, actions, changesOf, createHistory, levelStep, templateOn } from '../history.js'
 import { focusTitle } from '../focus.js'
 import { marksOn } from '../marks.js'
-import { changeLabel, replayWorn, ruledOut, stepLabel } from '../replay.js'
+import { changeLabel, replay, replayWorn, ruledOut, stepLabel } from '../replay.js'
 import { EDITIONS, editionOf } from '../roadmaps.js'
+import { OTHER, carried, moved, nameOn, withParams } from '../edition.js'
 import { GEAR, lineOf, takeOff, wornSteps, wornText } from '../gear.js'
 import { ACTIONS } from '../strikes.js'
 import { takesWords } from '../hpline.js'
@@ -23,6 +24,7 @@ import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
 import { Words } from './HPLine.jsx'
 import ItemDialog, { Checked, RemoveItem } from './ItemDialog.jsx'
+import EditionDialog from './EditionDialog.jsx'
 import NumberDialog from './NumberDialog.jsx'
 import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
@@ -51,7 +53,9 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
-  const [base, setBase] = useState(null)
+  const [loaded, setLoaded] = useState(null) // { at: which base, entry }: the last one, until a switched creature's new one is here
+  const [other, setOther] = useState(null) // { at, row }: the same creature in the other edition, or null
+  const [switched, setSwitched] = useState(null) // { creature, says }: until its next change
   const [shown, setShown] = useState(null) // { creature, rows, steps, dressed, worn }: the last replay, and with the app's gear on
   const [selected, setSelected] = useState(null) // a step's id
   const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row
@@ -152,32 +156,46 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   }, [saving])
 
   const from = creature?.base
+  const baseAt = from && (from.json ?? `${idOf(from)}@${from.version}`)
+  const base = loaded?.entry ?? null
+  const behind = Boolean(from) && loaded?.at !== baseAt
   useEffect(() => {
     if (!from) return
     let alive = true
     setBaseError(null)
     const { options, ...json } = from.json ? untagItems(from.json) : {} // only a published creature has printed options
-    ;(from.json ? Promise.resolve(json) : pfsrd2.entry(from)).then(
-      (b) => alive && setBase(b),
+    ;(from.json ? Promise.resolve(json) : pfsrd2.item(from)).then(
+      (entry) => alive && setLoaded({ at: baseAt, entry }),
       (e) => alive && setBaseError(`Couldn't load the published creature this started from: ${errorMessage(e)}`),
     )
     return () => {
       alive = false
     }
-  }, [from && (from.json ?? idOf(from)), from?.version, tries])
+  }, [baseAt, tries])
+
+  // Where the creature is kept has to be able to switch it. Without an answer there's no switch: it's offered next time.
+  const switches = Boolean(api.switchEdition) && base?.edition in OTHER && !from?.json
+  useEffect(() => {
+    if (!switches || behind) return
+    let alive = true
+    pfsrd2.otherEdition(base).then((row) => alive && setOther(row && { at: baseAt, row }), () => alive && setOther(null))
+    return () => {
+      alive = false
+    }
+  }, [base, switches, behind])
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
   const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
-  ahead.current = (steps) => { if (base || !creature.base) work(steps).catch(() => {}) } // for the cache
+  ahead.current = (steps) => { if (!behind) work(steps).catch(() => {}) } // for the cache
   useEffect(() => {
-    if (!creature || (creature.base && !base)) return
+    if (!creature || behind) return
     let alive = true
-    work(creature.steps).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
+    work(creature.steps).then((r) => alive && setShown({ ...r, steps: creature.steps, worn, from: base }))
     return () => {
       alive = false
     }
-  }, [base, creature?.steps, worn, tries])
+  }, [base, behind, creature?.steps, worn, tries])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -231,7 +249,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     el.style.scrollMarginTop = ''
   }, [shown])
 
-  const still = !saving && shown && shown.steps === creature?.steps && shown.worn === worn
+  useLayoutEffect(() => {
+    const el = root.current?.querySelector('.Monster__alternateLink')
+    el?.setAttribute('aria-haspopup', 'dialog')
+    el?.setAttribute('aria-expanded', String(opened?.edition === 'sheet'))
+  })
+
+  const still = !saving && !behind && shown && shown.steps === creature?.steps && shown.worn === worn && shown.from === base
   useEffect(() => {
     if (!still || !next.current) return
     const { list, i, plus } = next.current
@@ -322,13 +346,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
   const again = <button type="button" onClick={() => { inRow ? root.current.querySelector('.bar input').focus() : focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
-  const waiting = shown?.steps !== creature.steps || shown.worn !== worn
+  const waiting = behind || shown?.steps !== creature.steps || shown.worn !== worn || shown.from !== base
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
   const finished = shown && !row?.after
   const level = shown ? levelOf(shown.creature) : undefined
   const range = road && [-1, 24].map((l) => l + level - road.params.level) // the book's tables, under any other level change
-  const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened ? pathAt(block, opened.target) : null
+  const editing = opened?.skill ? skillPath(block, opened.skill) : opened?.line ? LEVEL : opened?.target ? pathAt(block, opened.target) : null
   // Its item is gone: closed for good, or a redo would open it again.
   if (settled && shown && opened?.target && editing === null) setEditing(null)
   const levelLabel = `Level ${minus(level)}, change`
@@ -466,6 +490,21 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     return templateStep(t)
   }
   const printed = base?.options ?? []
+  const there = switches && other ? OTHER[base.edition] : null // still the last one's just after a switch: the button stays for the focus
+  const checkSwitch = async () => {
+    const { row } = other
+    const { params, stays } = await moved(creature.steps, base.edition, pfsrd2.template)
+    const { rows } = await replay(row.item, withParams(creature.steps, params), pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+    return { to: row.item, params, stays, ...carried(creature.steps, shown.rows, rows) }
+  }
+  const switchTo = ({ to, params, lost }) => {
+    closed()
+    setSelected(null)
+    root.current.querySelector('.Monster__alternateLink')?.focus()
+    const action = act.switchEdition({ base: refOf({ ...other.row, name: undefined }), params, name: nameOn(creature.name, base.name, to.name) })
+    const says = `Now ${EDITIONS[there]}.${lost.length ? ` ${lost.length} ${lost.length === 1 ? "change doesn't" : "changes don't"} fit.` : ''}`
+    save({ ...action, do: async () => { const c = await action.do(); setSwitched({ creature: c, says }); return c }, says: `Switching to ${EDITIONS[there]}…` })
+  }
   const optionOn = (o) => (saving ? pressed[`option ${o.id}`] : undefined) ?? Boolean(stepOf(creature.steps, o))
   const findTemplates = (names) => Promise.all(names.map(findTemplate))
   // from the panel, choices are made in the sidebar that has the rules for them.
@@ -509,6 +548,11 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const other = AGAINST[name]
     setPressed({ ...pressed, [name]: !on, ...(on ? {} : { [other]: false }) })
     save(on ? act.template(name, other, () => findTemplate(name)) : act.withTemplates(s, [{ name }], () => findTemplates([name])))
+  }
+  // The library draws this button, so what it opens is told to it here.
+  const openSwitch = () => {
+    root.current.querySelector('.Monster__alternateLink').setAttribute('aria-expanded', 'true')
+    setEditing({ edition: 'sheet' })
   }
   const count = changesOf(creature.steps).length - (road ? 1 : 0)
 
@@ -590,7 +634,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         steps={creature.steps}
         rows={waiting ? null : shown.rows}
         after={shown ? wornText(shown.worn.filter((_, i) => shown.dressed.rows[i].after)) : ''}
-        origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && `Started from ${base.name}`}
+        origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && (there ? <>Started from {base.name} ({EDITIONS[base.edition]}) · <button type="button" className="link edition-switch" aria-haspopup="dialog" aria-expanded={opened?.edition === 'panel'} disabled={!finished} onClick={() => setEditing({ edition: 'panel' })}>Switch to {EDITIONS[there]}</button></> : `Started from ${base.name}`)}
         doing={history.doing()}
         selected={selected}
         onSelect={setSelected}
@@ -661,10 +705,13 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               <button type="button" onClick={() => fix(s)}>Change it</button>
             </p>
           ))}
+          {behind && baseError ? <p className="error" role="alert">{baseError} {again}</p> : null}
+          <p className="mute switched" role="status">{switched?.creature === creature ? switched.says : ''}</p>
           <div className="sheet" aria-busy={waiting}>
             <Guard block={block} message="This stat block can't be drawn. Switch off or delete the change that broke it.">
               <CreatureStatBlock
-                data={{ ...block, name: creature.name }}
+                data={{ ...block, name: creature.name, alternate_link: there && finished ? { aonid: 0, alternate_type: there } : null }}
+                onLoadMonster={openSwitch}
                 patches={patches}
                 get={pfsrd2.get}
                 editLabel={(path) => {
@@ -687,7 +734,18 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               />
             </Guard>
           </div>
-          {number ? (
+          {opened?.edition && there ? (
+            <EditionDialog
+              key={baseAt}
+              base={base}
+              edition={there}
+              printed={printed}
+              ready={settled && other.at === baseAt}
+              find={checkSwitch}
+              onSwitch={switchTo}
+              onClose={() => setEditing((e) => (e === opened ? null : e))}
+            />
+          ) : number ? (
             <NumberDialog
               key={opened.line ? 'line' : number.target} // the level's two buttons each get their own
               number={number}

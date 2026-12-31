@@ -82,6 +82,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet :is(.Monster__edit, .Monster__edit-note, .Monster__uma-toggle, .Monster__link) { min-height: 0; } /* inline: not our 44px buttons */
 .Monster__collapsible { border-radius: 0; } /* some have a line under them */
 @media not all and (pointer: coarse) { .Monster__rule .Monster__collapsible { min-height: 0; } }
+@media (pointer: coarse) { .sheet .Monster__alternateLink { position: relative; } .sheet .Monster__alternateLink::after { content: ''; position: absolute; inset: -12px 0; } }
 @media (pointer: coarse) { .sheet .Monster__level .Monster__edit::after { inset: 0 -8px; } } /* one digit is narrow to tap */
 .sheet :is(.Monster__edit, .Monster__edit-note):focus-visible { outline: 3px solid var(--change); }
 .sheet .Monster__edit[aria-expanded='true'] { background: var(--hover); }
@@ -192,6 +193,8 @@ fieldset.picks { padding: 0; border: 0; }
 .swaps li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
 .swaps li button { flex: none; }
 .base { border-top: 2px solid var(--rule); padding-top: 10px; }
+@media (pointer: coarse) { .edition-switch.link { min-height: 44px; } }
+.switched:empty { position: absolute; } /* no gap, and still there to be read out */
 .picker { margin-top: 12px; }
 .picker ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
 @media (max-width: 819px) { .number .picker ul { max-height: 28vh; } } /* so that what is under it shows too */
