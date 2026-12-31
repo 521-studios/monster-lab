@@ -5,9 +5,10 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 // What was pressed to open el. Looked up each time: a change to the creature can replace it.
 const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
 
-// The app's pane that el scrolls in, or undefined if the window scrolls.
+// The app's pane that el scrolls in, or undefined if the window scrolls. By its style alone, as how much is in it can
+// depend on this. A box with only overflow-x would count too.
 export const pane = (el) => {
-  for (let p = el.closest('.lab').parentElement; p && p !== document.body; p = p.parentElement) if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p
+  for (let p = el.closest('.lab').parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p
 }
 
 // Where the headers that stay on the screen end. In another app's row the editor's bar is

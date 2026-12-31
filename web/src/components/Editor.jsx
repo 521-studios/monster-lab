@@ -250,13 +250,19 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const el = root.current
     if (!inRow || !el) return
     let p
-    const sizes = new ResizeObserver(() => {
-      if (!p && (p = pane(el))) sizes.observe(p) // once it has enough in it to scroll
-      if (!p) return
-      el.style.setProperty('--room', `${p.clientHeight - parseFloat(getComputedStyle(p).paddingTop)}px`)
-      el.style.setProperty('--under', 'calc(max(var(--top), 0px) + 64px)')
-    })
+    const measure = () => { // looked up each time: at another width the window may scroll instead
+      const was = p
+      p = pane(el)
+      if (p !== was) {
+        if (was) sizes.unobserve(was)
+        if (p) sizes.observe(p)
+      }
+      el.style.setProperty('--room', p ? `${p.clientHeight - parseFloat(getComputedStyle(p).paddingTop)}px` : '')
+      el.style.setProperty('--under', p ? 'calc(max(var(--top), 0px) + 64px)' : '')
+    }
+    const sizes = new ResizeObserver(measure)
     sizes.observe(el)
+    measure()
     return () => sizes.disconnect()
   }, [!creature]) // nothing is drawn before that
 
