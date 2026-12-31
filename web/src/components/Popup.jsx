@@ -12,13 +12,13 @@ export const pane = (el) => {
 }
 
 // Where the headers that stay on the screen end. In another app's row the editor's bar is
-// one of them once it has scrolled up to the app's. --top is from the top of what scrolls, inside its padding.
+// one of them once it has scrolled up to the app's, and so is Monster Lab's notice to renew the sign-in. --top is from the top of what scrolls, inside its padding.
 export const headers = (el) => {
   const buttons = el.closest('.lab').querySelector('.bar-buttons')
   const p = pane(el)
   const from = p ? p.getBoundingClientRect().top + parseFloat(getComputedStyle(p).paddingTop) : 0
   const top = from + (parseFloat(buttons ? getComputedStyle(buttons).top : getComputedStyle(el).getPropertyValue('--top')) || 0) // that app's --top can be a calc(), which only a real property gives in px
-  const bar = buttons?.getBoundingClientRect()
+  const bar = (buttons ?? document.querySelector('.renew'))?.getBoundingClientRect()
   return bar ? Math.max(top, Math.min(bar.bottom, top + bar.height)) : top
 }
 
