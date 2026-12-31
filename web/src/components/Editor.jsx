@@ -179,6 +179,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.target.closest('input:not([type=checkbox], [type=radio]), textarea')) return
+      if ([...document.querySelectorAll('dialog:modal')].some((d) => !d.contains(root.current) && !root.current?.contains(d))) return // the page behind a window of the app's, such as Report a problem
       if (root.current?.querySelector('dialog .runes')) return // its name isn't saved until it closes, and was read from what an undo would change
       if (inRow && (e.target === document.body ? lastUsed !== root.current : !root.current?.contains(e.target) || e.target.closest('.slot'))) return // the app's own undo
       e.preventDefault()

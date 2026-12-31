@@ -1,7 +1,11 @@
+import { ReportButton } from '@521studios/report-a-problem'
+import '@521studios/report-a-problem/style.css'
+import { callReports } from '../api/reports.js'
 import Menu from './Menu.jsx'
 import { config } from '../config.js'
 import { accountLinks, appLinks } from '../links.js'
 
+// data-report-hide keeps an email out of a report's picture: mark anything else that shows one.
 export default function BrandBand({ signedIn, email, onSignOut }) {
   const account = accountLinks(config, window.location.href)
   return (
@@ -36,33 +40,32 @@ export default function BrandBand({ signedIn, email, onSignOut }) {
         </ul>
       </Menu>
       {signedIn ? (
-        <Menu
-          className="account"
-          align="right"
-          label={`Account menu${email ? ` (${email})` : ''}`}
-          trigger={
-            <>
-              {email ? <span className="email">{email}</span> : null}
-              <span className="account-avatar" aria-hidden="true">{(email || '?')[0].toUpperCase()}</span>
-            </>
-          }
-        >
-          <ul>
-            {account.map((a) => (
-              <li key={a.name}>
-                <a href={a.href}>{a.name}</a>
+        <div className="band-right">
+          {email ? <span className="email" data-report-hide>{email}</span> : null}
+          {config.reports ? <ReportButton app="monster-lab" version={config.build} call={callReports} adminHref={config.ebURL && `${config.ebURL}/?view=reports`} /> : null}
+          <Menu
+            className="account"
+            align="right"
+            label={`Account menu${email ? ` (${email})` : ''}`}
+            trigger={<span className="account-avatar" aria-hidden="true">{(email || '?')[0].toUpperCase()}</span>}
+          >
+            <ul>
+              {account.map((a) => (
+                <li key={a.name}>
+                  <a href={a.href}>{a.name}</a>
+                </li>
+              ))}
+              <li className="divided">
+                <button type="button" onClick={onSignOut}>
+                  <span>
+                    Sign out
+                    {config.sso ? <span className="note">of every 521 app in this browser</span> : null}
+                  </span>
+                </button>
               </li>
-            ))}
-            <li className="divided">
-              <button type="button" onClick={onSignOut}>
-                <span>
-                  Sign out
-                  {config.sso ? <span className="note">of every 521 app in this browser</span> : null}
-                </span>
-              </button>
-            </li>
-          </ul>
-        </Menu>
+            </ul>
+          </Menu>
+        </div>
       ) : null}
     </header>
   )
