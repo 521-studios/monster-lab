@@ -561,9 +561,10 @@ components:
       description: |
         Copyright lines for whoever made what this was copied from, oldest first. They go in its licence, before its owner's
         own, and nothing changes them later. Not with a whole creature in `base.json`, whose licence has them. In `/replay`'s
-        answer, and `/ref`'s, they're `json.lab_credits`.
+        answer, and `/ref`'s, they're `json.lab_credits`. A creature keeps at most 10, and its owner's own line can be an 11th
+        in `/ref`, which `/replay` takes; `POST /creatures` takes 10.
       type: array
-      maxItems: 10
+      maxItems: 11
       uniqueItems: true
       items:
         type: object

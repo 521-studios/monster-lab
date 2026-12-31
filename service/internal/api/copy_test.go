@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -241,6 +242,31 @@ func TestCopyCredits(t *testing.T) {
 	if got := c.at("", "POST", "/api/ml/replay", `{"name":"Boss","base":{"json":{}},"credits":[`+good+`]}`, 400); !strings.Contains(string(got), "credits already") {
 		t.Errorf("with a whole creature: %s", got)
 	}
+
+	// /ref's lines are the ten a creature can keep and its owner's own, and an app sends all of them to /replay.
+	many := func(n int) string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf(`{"title":"T%d","author":"A","year":2026}`, i))
+		}
+		return `"credits":[` + strings.Join(out, ",") + `]`
+	}
+	post(`,`+many(11), 400)
+	full := "/" + post(`,`+many(10), 201)
+	c.do("POST", full+"/steps", `{"kind":"set","params":{"target":"/stat_block/x","value":"own"}}`, 201)
+	c.do("PUT", full+"/share", `{"author_name":"Ann"}`, 200)
+	ref := parse[struct {
+		JSON struct {
+			Credits []lab.Credit `json:"lab_credits"`
+		}
+	}](t, c.as("ann", "GET", full+"/ref", "", 200))
+	if len(ref.JSON.Credits) != 11 {
+		t.Fatalf("/ref has %d lines", len(ref.JSON.Credits))
+	}
+	sent, _ := json.Marshal(ref.JSON.Credits)
+	const record = `{"name":"Boss","base":{"game_id":"g1","version":"1.4"},"steps":[],`
+	c.at("", "POST", "/api/ml/replay", record+`"credits":`+string(sent)+`}`, 200)
+	c.at("", "POST", "/api/ml/replay", record+many(12)+`}`, 400)
 }
 
 const marker = "XYZZYMARKER"
