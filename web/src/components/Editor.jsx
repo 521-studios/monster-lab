@@ -44,7 +44,7 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
-// children(tools) goes under the changes.
+// children(tools) goes under the changes. Its block is the finished creature, once it's settled.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
 // was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
@@ -648,7 +648,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         bringsOf={bringsOf}
         onBring={bring}
       />
-      {children?.({ creature, quietly, onError: fail })}
+      {children?.({ creature, block: shown?.creature, settled, quietly, onError: fail })}
     </aside>
   )
 
