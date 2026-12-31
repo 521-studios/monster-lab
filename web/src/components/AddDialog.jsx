@@ -155,7 +155,7 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
       </Field>
       {f.save ? (
         <>
-          <Field label="DC" hint={step ? 'as you wrote it: later changes, such as Weak, come on top' : 'changes with the creature’s level'}><input type="number" min="1" max="99" value={f.dc} onChange={put('dc')} /></Field>
+          <Field label="DC" hint="later changes, such as Weak, come on top"><input type="number" min="1" max="99" value={f.dc} onChange={put('dc')} /></Field>
           <label className="checkline"><input type="checkbox" checked={f.basic} onChange={put('basic')} /><span>Basic save</span></label>
         </>
       ) : null}

@@ -4,6 +4,7 @@ import { tag } from './engine.js'
 import { SPEEDS, newSpeed, abilityFields, abilityStep, addedText, alignmentOf, alignmentStep, defenseItem, endAt, itemAt, itemText, removeParams, speedItem, staysOf, traitItem, traitStep, writtenBy } from './items.js'
 import { numberAt, parts, pathAt, targetAt, valueAt } from './numbers.js'
 import { marksOn } from './marks.js'
+import { movedIds, withIds } from './strikes.js'
 import { replay, stepLabel } from './replay.js'
 
 const raw = {
@@ -125,6 +126,17 @@ test('a written save is a number that moves, in the text too', async () => {
   const { creature } = await run(step, { kind: 'bonus', params: { target: number.target, amount: -2, on: 'value' } })
   const { saving_throw: [save], text } = valueAt(creature, at)
   assert.deepEqual([save.dc, save.text, text], [15, 'DC 15 basic Fortitude', 'Whoever breathes it attempts a DC 15 save.'])
+})
+
+test('a change to a written ability\'s DC stays on it when it\'s renamed or becomes a reaction', async () => {
+  const fields = { name: 'Aura', action: '', traits: [], trigger: '', text: 'Hot.', save: 'Ref', dc: 17, basic: false }
+  const { section } = end('defense/automatic_abilities')
+  const was = abilityStep(section, fields)
+  const now = abilityStep(section, { ...fields, name: 'Other', action: 'Reaction' })
+  const { target } = numberAt((await run(was)).creature, '/stat_block/defense/automatic_abilities/0/saving_throw/0')
+  const params = withIds({ target, amount: 3, on: 'value' }, movedIds(was.params.item, now.params.item, 'S0', [was.params.section, now.params.section]))
+  const { creature } = await run(now, { kind: 'bonus', params })
+  assert.equal(valueAt(creature, '/stat_block/defense/reactive_abilities/0/saving_throw/0/dc'), 20)
 })
 
 test('removes an item, and what else names it', async () => {

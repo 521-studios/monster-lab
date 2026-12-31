@@ -106,11 +106,12 @@ export function ownStrike({ section, item }) {
     return false
   }
 }
-// The Strike's id if it changes when a step with this id adds now instead of was, as [[old, new]]: it's made from its
-// kind, and the later changes to the Strike must follow.
-export function movedIds(was, now, id) {
+// What a step with this id adds has another id once it adds now instead of was: a Strike's is made from its kind, an
+// ability's from its name. An ability can also go to another list, from one section to the other. As [old, new][],
+// which the later changes to it must follow.
+export function movedIds(was, now, id, [from, to] = []) {
   const [a, b] = [was, now].map((x) => tag({ x: [x] }, id).x[0])
-  return a.lab_id === b.lab_id ? [] : [[a.lab_id, b.lab_id]]
+  return [...(from === to ? [] : [[`${from}/@${a.lab_id}`, `${to}/@${b.lab_id}`]]), ...(a.lab_id === b.lab_id ? [] : [[a.lab_id, b.lab_id]])]
 }
 // A step's params with those ids moved.
 export const withIds = (params, moved) =>
