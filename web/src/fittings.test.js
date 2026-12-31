@@ -76,3 +76,9 @@ test('the box says what a rune does that the stat block will not', () => {
   assert.match(leftOut(put('Energy-Absorbing', 0, 'acid'), NONE), /^Acid resistance 5 .* What energy-absorbing does/) // its reaction too
   assert.equal(leftOut(fire, { ...NONE, property: [fire] }), '')
 })
+
+test("a shield's reinforcing rune is unknown in an edition that has none, so the box says it would go", () => {
+  const { now, unknown } = read('lesser reinforcing steel shield', 'Steel Shield', {}, 'shield', { fundamental: [], property: [], material: [] })
+  assert.equal(now.tough, 0)
+  assert.equal(unknown, 'lesser reinforcing')
+})

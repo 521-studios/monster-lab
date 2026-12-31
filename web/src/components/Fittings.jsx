@@ -66,7 +66,7 @@ export default function Fittings({ worn, all: suits, creature, settled, flush, o
   const change = (i, p) => put({ property: property.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const grades = material ? [...new Set(material.row.grade_prices?.map((g) => g.grade))] : []
   const left = all.property.filter((r) => asks(r.name) || !property.some((p) => p.row === r)) // two that differ in what was chosen both count
-  if (read.now.tough > toughs) return <p>Armor with a mythic resilient rune can't be changed here yet: its saves would come out wrong.</p>
+  if (slot === 'armor' && read.now.tough > TOUGH.armor.tiers.length) return <p>Armor with a mythic resilient rune can't be changed here yet: its saves would come out wrong.</p>
   if (!potencies && !toughs && !all.property.length && !all.material.length) return <p className="mute">No published rune or material goes on it.</p>
   return (
     <>

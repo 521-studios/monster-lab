@@ -65,7 +65,7 @@ export function readFittings(entry, item, slot, all) {
   }
   const { slot: name, tiers } = TOUGH[slot]
   const potency = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
-  const tough = take(new RegExp(`(?<!\\S)(?:(${[...tiers, 'mythic'].filter(Boolean).join('|')}) )?${name}(?!\\S)`))
+  const tough = slotted(all, name) && take(new RegExp(`(?<!\\S)(?:(${[...tiers, 'mythic'].filter(Boolean).join('|')}) )?${name}(?!\\S)`))
   const one = (rows, grades) => {
     const names = [...rows].sort((a, b) => b.name.length - a.name.length)
     const m = rows.length ? take(new RegExp(`(?<!\\S)(?:(${grades}) )?(${names.map((r) => escaped(printed(r.name))).join('|')})(?!\\S)`)) : null
