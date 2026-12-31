@@ -95,13 +95,11 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
 
   return (
     <dialog ref={root} className="number" aria-labelledby="number-name" onClick={(e) => e.target === root.current && dismiss(e.target)}>
-      <div className="number-body">
-        <div className="number-head">
-          <h2 id="number-name">{name}</h2>
-          <button type="button" aria-label="Close" onClick={(e) => dismiss(e.target)}>×</button>
-        </div>
-        {children}
+      <div className="number-head">
+        <h2 id="number-name">{name}</h2>
+        <button type="button" aria-label="Close" onClick={(e) => dismiss(e.target)}>×</button>
       </div>
+      <div className="number-body">{children}</div>
     </dialog>
   )
 }
