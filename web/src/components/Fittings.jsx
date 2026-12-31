@@ -60,11 +60,13 @@ export default function Fittings({ worn, all: suits, creature, settled, flush, o
   const put = (changes) => setTo({ ...now, ...changes })
   const [potencies, mythicPotency] = gradesIn(all, 'armor_potency')
   const { slot: kind, name, tiers } = TOUGH[slot]
-  const [toughs, mythicTough] = gradesIn(all, kind)
+  // ponytail: no mythic resilient, as the engine names it plain "resilient" and so leaves +3 on the saves when it comes off. Offer it once that's fixed.
+  const [toughs] = gradesIn(all, kind)
   const { property, material } = now
   const change = (i, p) => put({ property: property.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const grades = material ? [...new Set(material.row.grade_prices?.map((g) => g.grade))] : []
   const left = all.property.filter((r) => asks(r.name) || !property.some((p) => p.row === r)) // two that differ in what was chosen both count
+  if (read.now.tough > toughs) return <p>Armor with a mythic resilient rune can't be changed here yet: its saves would come out wrong.</p>
   if (!potencies && !toughs && !all.property.length && !all.material.length) return <p className="mute">No published rune or material goes on it.</p>
   return (
     <>
@@ -76,7 +78,7 @@ export default function Fittings({ worn, all: suits, creature, settled, flush, o
       {read.unknown ? <p>If you change anything here, “{read.unknown}” is dropped from the line.</p> : null}
       <fieldset className="runes" ref={fields} disabled={!settled}>
         {potencies ? <Chips label="Potency" names={[['None', 0], ...Array.from({ length: potencies + mythicPotency }, (_, i) => [`+${i + 1}`, i + 1])]} value={now.potency} onPick={(potency) => put({ potency })} /> : null}
-        {toughs ? <Chips label={name} names={[['None', 0], ...Array.from({ length: toughs + mythicTough }, (_, i) => [i === toughs ? 'Mythic' : titled(tiers[i] || name), i + 1])]} value={now.tough} onPick={(tough) => put({ tough })} /> : null}
+        {toughs ? <Chips label={name} names={[['None', 0], ...Array.from({ length: toughs }, (_, i) => [titled(tiers[i] || name), i + 1])]} value={now.tough} onPick={(tough) => put({ tough })} /> : null}
         {property.map((p, i) => (
           <fieldset className="picks rune-on" key={i}>
             <legend>{p.row.name}</legend>
