@@ -113,9 +113,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               changed.current(c)
               return 'This is what is saved.'
             },
-            () => "Couldn't reload it either, so what you see may be out of date.",
+            (again) => (e.status === 401 && again.status === 401 ? '' : "Couldn't reload it either, so what you see may be out of date."),
           )
-          fail(`${what} ${now}`)
+          fail(`${what} ${now}`.trim())
         },
         onChange: () => redraw((n) => n + 1),
         onPending: (n) => setSaving((k) => k + n),
