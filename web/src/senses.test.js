@@ -53,6 +53,10 @@ test('what is not changed stays as printed, and miles stay miles', () => {
   assert.equal(change({ modifiers: [note('1 mile'), note('imprecise')] }, { range: 1, precision: 'vague' })[0], 'scent (1 mile, vague)')
   assert.equal(change({ modifiers: [note('1 mile'), note('imprecise')] }, { range: 3, precision: 'imprecise' })[0], 'scent (imprecise) 3 miles')
   assert.deepEqual(['vague', ''].map((precision) => change({ modifiers: [note('imprecise; within its bound home')] }, { range: null, precision })[0]), ['scent (vague; within its bound home)', 'scent (within its bound home)'])
+  // Two precisions, one for a place: the one picked is for everywhere.
+  const both = { modifiers: [note('precise in area B2'), note('otherwise imprecise')], range: { range: 60, text: '60 feet', unit: 'feet' } }
+  assert.deepEqual(['imprecise', ''].map((precision) => change(both, { range: 60, precision })[0]), ['scent (imprecise) 60 feet', 'scent 60 feet'])
+  assert.equal(change(both, { range: 30, precision: 'precise' })[0], 'scent (precise in area B2, otherwise imprecise) 30 feet')
 })
 
 test('a creature without languages can learn one, and telepathy', async () => {
