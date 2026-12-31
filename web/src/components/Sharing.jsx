@@ -66,7 +66,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
       <>
         <p>Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.</p>
         {under}
-        <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} onRename={(to) => run(() => onShare(to))} />
+        <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} aria-describedby="credit-kept" onRename={(to) => run(() => onShare(to))} />
         {kept}
         <div className="row">
           <button type="button" onClick={onOpen}>See its community page</button>
