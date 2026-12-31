@@ -2,6 +2,7 @@
 .lab.in-row { container-type: inline-size; padding: 0 12px 12px; }
 .in-row .bar { position: sticky; top: var(--top); z-index: 5; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 0 12px; background: var(--bg); }
 .in-row .bar .name-field { flex: 1; margin: 0; }
+.in-row .error { scroll-margin-top: calc(max(var(--top), 0px) + 64px); } /* below the bar; --top is negative over a pane's own padding */
 .in-row .bar-buttons { flex: none; display: flex; gap: 8px; top: var(--top); padding: 6px 0; } /* as high as the bar: Popup.jsx measures it, and reads its top */
 .in-row .bar-buttons > button:not(.primary) { width: 44px; padding: 0; font-size: 20px; }
 .lab.in-row .fold { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; background: var(--panel); border-color: var(--line); }

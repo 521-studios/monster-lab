@@ -7,7 +7,7 @@ const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .le
 
 // Where the headers that stay on the screen end. In another app's row the editor's bar is
 // one of them once it has scrolled up to the app's.
-export const headers = (el) => {
+const headers = (el) => {
   const buttons = el.closest('.lab').querySelector('.bar-buttons')
   const top = parseFloat(buttons ? getComputedStyle(buttons).top : getComputedStyle(el).getPropertyValue('--top')) || 0 // that app's --top can be a calc(), which only a real property gives in px
   const bar = buttons?.getBoundingClientRect()

@@ -28,7 +28,6 @@ import { DamageKind } from './StrikeParts.jsx'
 import Guard from './Guard.jsx'
 import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
-import { headers } from './Popup.jsx'
 import PrintedOption from './PrintedOption.jsx'
 import Rank from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
@@ -249,9 +248,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   useEffect(() => {
     if (!unseen.current || !errorLine.current) return
     unseen.current = !still
-    const { top, bottom } = errorLine.current.getBoundingClientRect()
-    const under = headers(errorLine.current) + 8
-    if (top < under || bottom > window.innerHeight) window.scrollBy(0, top - under)
+    errorLine.current.scrollIntoView({ block: 'nearest', behavior: 'instant' }) // the window or the app's pane, whichever scrolls
   }, [fails, still])
 
   useEffect(() => {
