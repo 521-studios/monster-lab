@@ -665,6 +665,15 @@ test('an option is ticked and pressed against what is saved by then', async () =
     await t.h.run(t.act.toggle(t.steps()[0])); assert.equal(order(t.steps), 'Greater Ghoul Elite Weak')
   }
 
+  // The same when the Elite came with a choice made in it, which the button isn't told of.
+  for (const on of [(t) => t.act.option({ ...jacks, templates: [] }, async () => []), (t) => t.act.toggle(t.steps()[0])]) {
+    const t = setup()
+    await t.h.run(t.act.option(jacks, find)); await t.h.run(t.act.toggle(t.steps()[0])); await t.h.run(t.act.add(T('Weak')))
+    const was = JSON.stringify(t.steps())
+    await t.h.run(on(t)); assert.equal(order(t.steps), 'Greater* Elite*')
+    await t.h.undo(); assert.equal(JSON.stringify(t.steps()), was)
+  }
+
   // Weak is taken off but the reply is lost: it goes back to its place.
   ;({ h, act, api, steps, errors } = setup())
   await h.run(act.add(T('Ghoul'))); await h.run(act.add(T('Weak')))
