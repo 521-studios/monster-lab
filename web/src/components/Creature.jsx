@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { lab } from '../api/lab.js'
 import { errorMessage } from '../api/errors.js'
+import DeleteCreature from './DeleteCreature.jsx'
 import Editor from './Editor.jsx'
 import Paper from './Paper.jsx'
 import Sharing from './Sharing.jsx'
@@ -17,19 +17,5 @@ export default function Creature({ id, titleActions, onChanged, onDeleted, onOpe
         </>
       )}
     </Editor>
-  )
-}
-
-function DeleteCreature({ name, onDelete }) {
-  const [asking, setAsking] = useState(false)
-  if (!asking) return <button type="button" className="quiet" onClick={() => setAsking(true)}>Delete this creature</button>
-  return (
-    <div className="notice" role="group" aria-label="Delete this creature">
-      <p>Delete {name}? This can't be undone.</p>
-      <div className="row">
-        <button type="button" className="danger" onClick={onDelete}>Delete it</button>
-        <button type="button" autoFocus onClick={() => setAsking(false)}>Keep it</button>
-      </div>
-    </div>
   )
 }

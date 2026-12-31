@@ -9,6 +9,7 @@
 // session across a long sitting.
 import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts'
 import { config } from '../config.js'
+import { localStorage, persists, sessionStorage } from './storage.js'
 import { RENEWED_KEY, SSO_TRIED_KEY, createSessionCheck, isNoSession, landing, mayRenew, shouldTrySilent } from './sso.js'
 
 if (!config.authority) {
@@ -27,7 +28,8 @@ const userManager = new UserManager({
   response_type: 'code', // PKCE is applied automatically for the code flow
   scope: 'openid',
   automaticSilentRenew: false, // checkSession() below refreshes, one tab at a time
-  userStore: new WebStorageStateStore({ store: window.localStorage }),
+  userStore: new WebStorageStateStore({ store: localStorage }),
+  stateStore: new WebStorageStateStore({ store: localStorage }),
   post_logout_redirect_uri: `${window.location.origin}/`,
 })
 
@@ -40,7 +42,7 @@ const lock = (fn) => (navigator.locks ? navigator.locks.request('oidc-refresh', 
 // The stored user, read without userManager.getUser(): that arms the library's expiry timer,
 // which on an expired token fires in 1 s and shows signed out mid-refresh.
 const readUser = () => {
-  const s = window.localStorage.getItem(userKey)
+  const s = localStorage.getItem(userKey)
   return s ? User.fromStorageString(s) : null
 }
 // Unsaved work, which a redirect would lose: App says what that is, and shows that the sign-in needs renewing.
@@ -55,13 +57,13 @@ export function onRenewal(isUnsaved, cb) {
 // Leaves for auth-service, which sends us back signed in, or with login_required if the session ended.
 // The stored user stays until then: other tabs are still using it.
 export function renewSignIn(u = readUser()) {
-  window.sessionStorage.setItem(SSO_TRIED_KEY, '1')
+  sessionStorage.setItem(SSO_TRIED_KEY, '1')
   return userManager.signinRedirect({ prompt: 'none', state: { back: window.location.search, renewing: u?.profile.sub } })
 }
 async function renew(u) {
   if (!config.sso) return false
   if (unsaved()) wait(true)
-  else if (!mayRenew({ storage: window.sessionStorage })) return false
+  else if (!mayRenew({ storage: sessionStorage })) return false
   else await Promise.race([renewSignIn(u), new Promise((r) => setTimeout(r, 10_000))]) // it never settles if they press Stop, and we hold the lock
   return true
 }
@@ -135,7 +137,8 @@ export function onUserChange(cb) {
 
 // The current query (e.g. ?c=) rides along as OIDC state, so a link
 // opened signed-out lands on the same creature after sign-in.
-export function login() {
+export async function login() {
+  if (!persists()) throw new Error('this browser is set to store nothing for this site') // we'd come back with no way to finish
   return userManager.signinRedirect({ state: window.location.search })
 }
 
@@ -144,8 +147,8 @@ export function login() {
 // login_required, which the callback turns into the signed-out view (sso.md).
 // Resolves false when it didn't redirect.
 export async function trySilentLogin() {
-  if (!shouldTrySilent({ enabled: config.sso, signedIn: Boolean(await getUser()), path: window.location.pathname, storage: window.sessionStorage })) return false
-  window.sessionStorage.setItem(SSO_TRIED_KEY, '1')
+  if (!shouldTrySilent({ enabled: config.sso && persists(), signedIn: Boolean(await getUser()), path: window.location.pathname, storage: sessionStorage })) return false
+  sessionStorage.setItem(SSO_TRIED_KEY, '1')
   await userManager.signinRedirect({ prompt: 'none', state: window.location.search })
   return true
 }
@@ -155,7 +158,7 @@ export async function trySilentLogin() {
 export async function completeLogin() {
   const answer = await userManager.signinRedirectCallback().catch((e) => e)
   const { state, profile } = answer
-  if (state?.renewing) window.sessionStorage.setItem(RENEWED_KEY, String(Date.now())) // now, not on leaving: a renewal cut short may try again
+  if (state?.renewing) sessionStorage.setItem(RENEWED_KEY, String(Date.now())) // now, not on leaving: a renewal cut short may try again
   if (answer instanceof Error && !isNoSession(answer)) throw answer
   const { back, stays } = landing(state, profile?.sub)
   if (!stays) await userManager.removeUser()
@@ -167,8 +170,8 @@ export async function completeLogin() {
 // back to '/'. Without it, only this app.
 export async function logout() {
   if (config.sso) {
-    window.sessionStorage.setItem(SSO_TRIED_KEY, '1') // the session is gone: don't try on the way back
-    window.sessionStorage.setItem(SIGNED_OUT_KEY, '1') // the view we land on says what that ended
+    sessionStorage.setItem(SSO_TRIED_KEY, '1') // the session is gone: don't try on the way back
+    sessionStorage.setItem(SIGNED_OUT_KEY, '1') // the view we land on says what that ended
     // client_id explicitly: the library drops it whenever it sends id_token_hint.
     return userManager.signoutRedirect({ client_id: config.clientId })
   }
@@ -179,8 +182,8 @@ export async function logout() {
 // Just back from a sign-out of every 521 app: true once, then cleared (a later visit is a cold one).
 const SIGNED_OUT_KEY = 'ml.sso.signedOut'
 export function takeSignedOut() {
-  const was = window.sessionStorage.getItem(SIGNED_OUT_KEY) === '1'
-  window.sessionStorage.removeItem(SIGNED_OUT_KEY)
+  const was = sessionStorage.getItem(SIGNED_OUT_KEY) === '1'
+  sessionStorage.removeItem(SIGNED_OUT_KEY)
   return was
 }
 
@@ -192,6 +195,15 @@ export async function getUser() {
 export async function getAccessToken() {
   return (await getUser())?.access_token ?? null
 }
+
+// sub's token, or none if they have signed out or someone else is signed in now.
+export async function tokenOf(sub) {
+  const user = await getUser()
+  return user?.profile.sub === sub ? user.access_token : null
+}
+
+// Who the browser has as signed in, read at once.
+export const signedInAs = () => readUser()?.profile.sub
 
 // For the band's account menu: the token has no email claim.
 export async function userinfoEmail(token) {

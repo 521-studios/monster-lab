@@ -7,7 +7,8 @@ const at = (id, step) => `/api/ml/creatures/${encodeURIComponent(id)}` + (step =
 export const lab = {
   list: async () => (await request('GET', '/api/ml/creatures')).creatures,
   get: (id) => request('GET', at(id)),
-  create: (body) => request('POST', '/api/ml/creatures', { body }),
+  // copy_of: the browser's id for it, so that sending it twice makes one.
+  create: (body, options) => request('POST', '/api/ml/creatures', { body, ...options }),
   rename: (id, name) => request('PATCH', at(id), { body: { name } }),
   // To its base's other edition, in one write: { base, name?, params?: new ones for some steps, by id }.
   switchEdition: (id, body) => request('PATCH', at(id), { body }),

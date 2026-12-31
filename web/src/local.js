@@ -1,0 +1,127 @@
+// Creatures kept in this browser, for someone who isn't signed in (521-architect monster-lab.md section 5.1).
+// One key each, so two tabs on two creatures don't overwrite each other:
+// { format, id, name, base, steps, updated, rev, summary: { level, traits, size, mixed } or null }.
+// What can't be read, or is from a newer release, is never overwritten or deleted.
+import { hostStore } from './host.js'
+import { ulid } from './store.js'
+
+const PREFIX = 'monsterlab.creature.'
+const COPYING = 'monsterlab.copying' // { copied: { id: the rev that is in an account }, later: true once "Not now" was pressed }
+const FORMAT = 1
+
+const parse = (id, text) => {
+  try {
+    const r = JSON.parse(text)
+    if (r.id === id && r.format >= 1 && r.format <= FORMAT && typeof r.name === 'string' && Array.isArray(r.steps) && Number.isInteger(r.rev)) return r
+  } catch {
+    // The list says so.
+  }
+  return { id, unreadable: true }
+}
+
+export function localCreatures(storage = () => window.localStorage) {
+  // What the browser wouldn't store, until the page closes: id: { record, over: the stored rev it would replace }.
+  const loose = new Map()
+  // Where storage is blocked, even reading the property throws.
+  const tried = (call, otherwise) => {
+    try {
+      return call(storage())
+    } catch {
+      return otherwise
+    }
+  }
+  const stored = (id) => {
+    const text = tried((s) => s.getItem(PREFIX + id), null)
+    return text === null ? null : parse(id, text)
+  }
+  const read = (id) => loose.get(id)?.record ?? stored(id)
+  const copying = () => tried((s) => JSON.parse(s.getItem(COPYING)), null) ?? {}
+  const setCopying = (more) => tried((s) => s.setItem(COPYING, JSON.stringify({ ...copying(), ...more }))) // else it's offered again
+
+  return {
+    read,
+    keeps: (id) => !loose.has(id),
+    ids: () => [...new Set([...tried((s) => Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k) => k.startsWith(PREFIX)).map((k) => k.slice(PREFIX.length)), []), ...loose.keys()])],
+
+    // As the account's list has them, last changed first. unreadable: this release can't open it. copied: an account has it as it is now.
+    list() {
+      const { copied = {} } = copying()
+      return this.ids().map(read).filter(Boolean)
+        .map(({ id, name, updated, rev, summary, unreadable }) => (unreadable ? { id, unreadable } : { id, name, updated, rev, level: summary?.level ?? null, copied: copied[id] === rev }))
+        .sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''))
+    },
+
+    // Saves { name, base, steps, summary } over the one at rev (0: a new one), and returns its new rev. Throws if it isn't
+    // at rev any more. If the browser won't store it, it's kept until the page closes, and keeps(id) is false.
+    save(id, { name, base, steps, summary }, rev) {
+      const had = stored(id)
+      const over = had?.rev ?? 0
+      if (had?.unreadable || over !== (loose.get(id)?.over ?? rev)) throw new Error('it was changed in another tab')
+      const record = { format: FORMAT, id, name, base, steps, updated: new Date().toISOString(), rev: rev + 1, summary: summary ?? read(id)?.summary ?? null }
+      const ok = tried((s) => { s.setItem(PREFIX + id, JSON.stringify(record)); return true }, false)
+      if (ok) loose.delete(id)
+      else loose.set(id, { record, over })
+      return rev + 1
+    },
+
+    // Whether it went. With rev, only if it hasn't changed since.
+    remove(id, rev) {
+      const now = read(id)
+      if (!now || now.unreadable || (rev !== undefined && now.rev !== rev)) return false
+      loose.delete(id)
+      tried((s) => s.removeItem(PREFIX + id))
+      return true
+    },
+
+    later: () => Boolean(copying().later),
+    askLater: () => setCopying({ later: true }),
+    copied: (id, rev) => setCopying({ copied: { ...copying().copied, [id]: rev } }),
+  }
+}
+
+export const local = localCreatures()
+
+const summaryOf = ({ level, mixed, json }) => {
+  const { traits, size } = json?.stat_block?.creature_type ?? {}
+  return { level: level ?? null, traits: (Array.isArray(traits) ? traits : []).map((t) => t?.name).filter(Boolean), size: typeof size === 'string' ? size : '', mixed: Boolean(mixed) }
+}
+
+// The editor's store for one of them, from its record. Each change is saved before the server has worked it out, so
+// closing the page loses nothing.
+// on.changed(): one was, and is saved. on.made(record): the server's answer to the latest. on.behind(why, status): it
+// isn't answering. on.reopen(record, why): this store is over; go on from record, or null if it's gone.
+export function localStore({ record, kept, replay, on, wait }) {
+  const { id } = record
+  let { rev } = record
+  let status
+  return hostStore({
+    value: record,
+    replay: (r) => replay(r).catch((e) => { status = e.status; throw e }),
+    wait,
+    onChange(r) {
+      if (r.failing) on.behind(r.failing, status)
+      if (r.pending) {
+        rev = kept.save(id, r, rev)
+        on.changed()
+      } else {
+        rev = kept.save(id, { ...r, summary: summaryOf(r) }, rev)
+        on.made(r)
+      }
+    },
+    onRefused(last, why) {
+      try {
+        kept.save(id, last, rev) // the server refused a change: what it took last is what's kept
+      } catch {
+        // Another tab changed it, so that one stands.
+      }
+      on.reopen(kept.read(id), why)
+    },
+  })
+}
+
+// A new one's id. summary: what the list says of it until the server has worked it out.
+export function newLocal(kept, { name, base = null, steps = [], level = null }) {
+  const id = ulid()
+  kept.save(id, { name, base, steps, summary: { level, traits: [], size: '', mixed: false } }, 0)
+  return id
+}

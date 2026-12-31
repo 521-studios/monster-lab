@@ -53,6 +53,11 @@ export function memoryStore(record, id = ulid) {
       const changed = all.map((s) => ({ ...s, on: on ?? s.on, params: params && s.id === stepId ? params : s.params }))
       return put(now.steps.filter((s) => !all.includes(s)), changed, index ?? now.steps.indexOf(all[0]))
     },
+    // As the API's PATCH with a base (lab.go Switch). Whether base is the other edition's is for the caller to know.
+    switchEdition: async (_, { base, name, params = {} }) => {
+      if (Object.keys(params).some((id) => !now.steps.some((s) => s.id === id))) refuse(400, 'params: no such step')
+      return save({ base, name: name ?? now.name, steps: now.steps.map((s) => (params[s.id] ? { ...s, params: params[s.id] } : s)) })
+    },
     removeStep: async (_, stepId) => {
       const all = mates(stepId)
       return save({ steps: now.steps.filter((s) => !all.includes(s)) })

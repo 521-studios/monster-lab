@@ -58,6 +58,12 @@ test('creatures with the same name and level say when they were changed', () => 
 })
 
 test('lists each creature with its level, once it has one', () => {
-  const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', name: 'Imp', level: -1, share: { on: true } }, { id: 'b', name: 'Blank', level: null }]} />)
+  const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', name: 'Imp', level: -1, share: { on: true } }, { id: 'b', name: 'Blank', level: null }]} onNew={() => {}} />)
   assert.match(html.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'"), /^Imp · level −1 · sharedBlank\+New creature$/)
+})
+
+test('one that cannot be opened is listed, with no button; what only the browser has is one line', () => {
+  const html = renderToStaticMarkup(<CreatureList creatures={[{ id: 'a', unreadable: true }]} inBrowser={2} onNew={() => {}} />)
+  assert.match(html, /<li class="unreadable mute">A creature this version of Monster Lab can&#x27;t open<\/li>/)
+  assert.match(html, /2 more in this browser · Copy/)
 })
