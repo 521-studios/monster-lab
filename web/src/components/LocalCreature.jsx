@@ -39,11 +39,16 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
   useEffect(() => {
     if (!store) return
     const at = latest.current
-    const { name, base, steps } = local.read(id) ?? record
+    const { name, base, steps, rev } = local.read(id) ?? record
     lab.replay({ name, base, steps }).then(
       (r) => {
         if (latest.current !== at) return
-        if (r.replay === 'done') { setMade(r); setBehind(null) } else setBehind({ why: errorMessage(new Error(r.replay_error)) })
+        if (r.replay === 'done') {
+          setMade(r)
+          setBehind(null)
+          local.summarise(id, r, rev)
+          told.current()
+        } else setBehind({ why: errorMessage(new Error(r.replay_error)) })
       },
       (e) => latest.current === at && setBehind({ why: errorMessage(e), status: e.status }),
     )

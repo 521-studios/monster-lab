@@ -44,7 +44,7 @@ export function CopyOffer({ offered, copy, onCopied, onChange, onClose, focus })
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    if (focus) box.current.focus()
+    if (focus) box.current?.focus()
     return () => { alive.current = false } // signed out, or someone else signed in: stop there
   }, [])
   useEffect(() => {
@@ -82,6 +82,7 @@ export function CopyOffer({ offered, copy, onCopied, onChange, onClose, focus })
     onClose()
   }
 
+  if (!done && !offered.length) return null // another tab has copied or deleted them
   const n = done?.copied.length
   return (
     <section className="notice copy-offer" aria-label="Creatures in this browser" tabIndex={-1} ref={box}>

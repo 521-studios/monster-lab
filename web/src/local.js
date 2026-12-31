@@ -19,6 +19,11 @@ const parse = (id, text) => {
   return { id, unreadable: true }
 }
 
+const summaryOf = ({ level, mixed, json }) => {
+  const { traits, size } = json?.stat_block?.creature_type ?? {}
+  return { level: level ?? null, traits: (Array.isArray(traits) ? traits : []).map((t) => t?.name).filter(Boolean), size: typeof size === 'string' ? size : '', mixed: Boolean(mixed) }
+}
+
 export function localCreatures(storage = () => window.localStorage) {
   // What the browser wouldn't store, until the page closes: id: { record, over: the stored rev it would replace }.
   const loose = new Map()
@@ -57,7 +62,10 @@ export function localCreatures(storage = () => window.localStorage) {
     save(id, { name, base, steps, summary }, rev) {
       const had = stored(id)
       const over = had?.rev ?? 0
-      if (had?.unreadable || over !== (loose.get(id)?.over ?? rev)) throw new Error('it was changed in another tab')
+      if (had?.unreadable || over !== (loose.get(id)?.over ?? rev)) {
+        loose.delete(id) // the other tab's stands
+        throw new Error('it was changed in another tab')
+      }
       const record = { format: FORMAT, id, name, base, steps, updated: new Date().toISOString(), rev: rev + 1, summary: summary ?? read(id)?.summary ?? null }
       const ok = tried((s) => { s.setItem(PREFIX + id, JSON.stringify(record)); return true }, false)
       if (ok) loose.delete(id)
@@ -65,12 +73,22 @@ export function localCreatures(storage = () => window.localStorage) {
       return rev + 1
     },
 
+    // What the list says of it, once the server has worked out the one at rev. It isn't a change, so rev stays.
+    summarise(id, made, rev) {
+      const now = read(id)
+      if (now?.rev !== rev) return
+      const record = { ...now, summary: summaryOf(made) }
+      if (loose.has(id)) loose.get(id).record = record
+      else tried((s) => s.setItem(PREFIX + id, JSON.stringify(record)))
+    },
+
     // Whether it went. With rev, only if it hasn't changed since.
     remove(id, rev) {
       const now = read(id)
       if (!now || now.unreadable || (rev !== undefined && now.rev !== rev)) return false
+      const over = loose.get(id)?.over
       loose.delete(id)
-      tried((s) => s.removeItem(PREFIX + id))
+      if (over === undefined || (stored(id)?.rev ?? 0) === over) tried((s) => s.removeItem(PREFIX + id)) // else another tab has changed it since
       return true
     },
 
@@ -83,11 +101,6 @@ export function localCreatures(storage = () => window.localStorage) {
 
 export const local = localCreatures()
 
-const summaryOf = ({ level, mixed, json }) => {
-  const { traits, size } = json?.stat_block?.creature_type ?? {}
-  return { level: level ?? null, traits: (Array.isArray(traits) ? traits : []).map((t) => t?.name).filter(Boolean), size: typeof size === 'string' ? size : '', mixed: Boolean(mixed) }
-}
-
 // The editor's store for one of them, from its record. Each change is saved before the server has worked it out, so
 // closing the page loses nothing.
 // on.changed(): one was, and is saved. on.made(record): the server's answer to the latest. on.behind(why, status): it
@@ -98,7 +111,7 @@ export function localStore({ record, kept, replay, on, wait }) {
   let status
   return hostStore({
     value: record,
-    replay: (r) => replay(r).catch((e) => { status = e.status; throw e }),
+    replay: (r) => replay(r).then((made) => { status = undefined; return made }, (e) => { status = e.status; throw e }),
     wait,
     onChange(r) {
       if (r.failing) on.behind(r.failing, status)
@@ -106,7 +119,7 @@ export function localStore({ record, kept, replay, on, wait }) {
         rev = kept.save(id, r, rev)
         on.changed()
       } else {
-        rev = kept.save(id, { ...r, summary: summaryOf(r) }, rev)
+        kept.summarise(id, r, rev)
         on.made(r)
       }
     },

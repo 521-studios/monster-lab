@@ -49,7 +49,7 @@ async function boot() {
 const toCopy = (c) => !c.unreadable && !c.copied
 
 // A change on its way, or a box or form that's open.
-const unsaved = () => underWay() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
+const unsaved = () => underWay() || !local.keepsAll() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined: still finding out
@@ -91,6 +91,7 @@ export default function App() {
     const onShow = (e) => {
       if (!e.persisted || signedInAs() === now.current) return
       document.documentElement.hidden = true
+      window.removeEventListener('beforeunload', onLeave) // it asked when they left
       window.location.reload()
     }
     window.addEventListener('pageshow', onShow)
@@ -121,7 +122,6 @@ export default function App() {
     setEmail(null)
     setListError(null)
     setReports(undefined)
-    setOffer(sub && !local.later() && local.list().some(toCopy) ? {} : null)
     if (!sub) return
     let alive = true
     userinfoEmail(user.access_token).then((e) => alive && setEmail(e), () => {}) // the menu does without it
@@ -135,6 +135,10 @@ export default function App() {
       alive = false
     }
   }, [sub, listTry])
+
+  useEffect(() => {
+    setOffer(sub && !local.later() && local.list().some(toCopy) ? {} : null)
+  }, [sub])
 
   useEffect(() => {
     if (view.reports && reports) loadReports() // there may be new ones

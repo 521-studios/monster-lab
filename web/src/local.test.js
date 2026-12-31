@@ -39,6 +39,7 @@ test('a change is kept before the server answers, and then what the list shows',
   await settle()
   answer()
   await settle()
+  assert.equal(kept.read(id).rev, 2) // what it comes to isn't a change
   assert.deepEqual(kept.read(id).summary, { level: 3, traits: ['Goblin'], size: 'Small', mixed: false })
   assert.deepEqual(kept.list().map(({ name, level }) => [name, level]), [['Boss', 3]])
   assert.deepEqual([...at.m.keys()], [`monsterlab.creature.${id}`])
@@ -163,4 +164,33 @@ test('working a creature out never says who is signed in', async (t) => {
   let sent
   await lab.replay({ name: 'Goblin', base, steps: [] }, { fetchImpl: async (_, o) => { sent = o.headers; return new Response('{}') } })
   assert.ok(sent['Content-Type'] && !('X-Access-Token' in sent))
+})
+
+test('leaving one while it is being worked out, and coming back, does not refuse the next change', async () => {
+  const kept = localCreatures(((at) => () => at)(box()))
+  const id = newLocal(kept, { name: 'Goblin', base })
+  let answer
+  await open(kept, id, (r) => new Promise((ok) => { answer = () => ok(made(r)) })).store.rename('', 'Boss')
+  await settle()
+  const back = open(kept, id)
+  answer() // the first one's, late
+  await settle()
+  await back.store.rename('', 'Chief')
+  await settle()
+  assert.deepEqual([kept.read(id).name, back.said('reopen')], ['Chief', []])
+})
+
+test("one that could not be stored gives way to another tab's, and never takes it along when it goes", async () => {
+  for (const call of ['save', 'remove', 'remove at its rev']) {
+    const at = box(400)
+    const [kept, other] = [localCreatures(() => at), localCreatures(() => at)]
+    const id = newLocal(kept, { name: 'Goblin', base })
+    const rev = kept.save(id, { name: 'x'.repeat(400), base, steps: [] }, 1)
+    other.save(id, { name: 'Theirs', base, steps: [] }, 1)
+    if (call === 'save') assert.throws(() => kept.save(id, { name: 'Mine', base, steps: [] }, rev))
+    else assert.ok(kept.remove(id, call === 'remove' ? undefined : rev))
+    assert.deepEqual([kept.read(id).name, kept.keeps(id)], ['Theirs', true], call)
+    kept.save(id, { name: 'Next', base, steps: [] }, kept.read(id).rev) // and it goes on from there
+    assert.equal(other.read(id).name, 'Next')
+  }
 })
