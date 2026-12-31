@@ -143,7 +143,8 @@ export const triggered = (action) => action === 'Reaction' || action === 'Free A
 
 // What an ability is stored as, and where: the book keeps a defensive reaction apart.
 const TYPES = { interaction_abilities: 'interaction', automatic_abilities: 'automatic', reactive_abilities: 'reactive', offensive_actions: 'offensive' }
-export function abilityStep(section, { name, action, traits, trigger, text }) {
+export const SAVE_TYPES = { Fort: 'Fortitude', Ref: 'Reflex', Will: 'Will' }
+export function abilityStep(section, { name, action, traits, trigger, text, save, dc, basic }) {
   const at = section.replace(/(automatic|reactive)_abilities$/, triggered(action) ? 'reactive_abilities' : 'automatic_abilities')
   const when = triggered(action) ? trigger : ''
   const ability = part('ability', {
@@ -151,6 +152,7 @@ export function abilityStep(section, { name, action, traits, trigger, text }) {
     ability_type: TYPES[at.split('/').at(-1)],
     ...(action ? { action_type: part('action_type', { name: action }) } : {}),
     ...(traits.length ? { traits: traits.map((t) => ({ name: t, type: 'trait' })) } : {}),
+    ...(save ? { saving_throw: [part('save_dc', { dc, save_type: save, ...(basic ? { basic: true } : {}), text: `DC ${dc} ${basic ? 'basic ' : ''}${SAVE_TYPES[save]}` })] } : {}),
     ...(when ? { trigger: when, ...(text ? { effect: text } : {}) } : text ? { text } : {}),
   })
   return { kind: 'add', params: { section: at, item: at.endsWith('offensive_actions') ? part('offensive_action', { name, offensive_action_type: 'ability', ability }) : ability } }
@@ -158,7 +160,8 @@ export function abilityStep(section, { name, action, traits, trigger, text }) {
 // What abilityStep was given, from the step.
 export function abilityFields({ item }) {
   const a = item.ability || item
-  return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '' }
+  const { save_type: save = '', dc = '', basic = false } = a.saving_throw?.[0] || {}
+  return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '', save, dc, basic }
 }
 // The step that added an ability or a Strike, if the GM wrote it here. A borrowed one has a text.
 export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && !s.params.text && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Action } from '@521studios/pfsrd2-display'
-import { ACTION_TYPES, NINE, RARITIES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
+import { ACTION_TYPES, NINE, RARITIES, SAVE_TYPES, SIZES, abilityFields, abilityStep, alignmentOf, alignmentStep, defenseItem, hasTrait, SPEEDS, newSpeed, speedItem, traitItem, traitStep, triggered } from '../items.js'
 import { parse, valueAt } from '../numbers.js'
 import { KINDS } from '../borrow.js'
 import Popup, { dismiss } from './Popup.jsx'
@@ -116,19 +116,21 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
   const key = step?.id || section
   const [f, setF] = useState(() => {
     if (drafts.has(key)) return drafts.get(key)
-    const was = step ? abilityFields(step.params) : { name: '', action: '', traits: [], trigger: '', text: '' }
+    const was = step ? abilityFields(step.params) : { name: '', action: '', traits: [], trigger: '', text: '', save: '', dc: '', basic: false }
     return { ...was, traits: was.traits.join(', ') }
   })
   const put = (k) => (e) => {
-    const now = { ...f, [k]: e.target.value }
+    const now = { ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }
     drafts.set(key, now)
     setF(now)
   }
   const name = tidy(f.name)
+  const dc = parse(String(f.dc))
+  const ok = name && (!f.save || dc > 0)
   const send = () => {
-    if (!name) return
+    if (!ok) return
     drafts.delete(key)
-    onSave(abilityStep(section, { ...f, name, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }), () => drafts.has(key) || drafts.set(key, f))
+    onSave(abilityStep(section, { ...f, name, dc, trigger: f.trigger.trim(), text: f.text.trim(), traits: f.traits.split(',').map(tidy).filter(Boolean) }), () => drafts.has(key) || drafts.set(key, f))
   }
   return (
     <form {...form(send)}>
@@ -145,7 +147,19 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
       <Field label="Traits" hint="optional, with commas between"><input value={f.traits} maxLength={200} onChange={put('traits')} /></Field>
       {triggered(f.action) ? <Field label="Trigger" hint="optional"><textarea rows={2} maxLength={2000} value={f.trigger} onChange={put('trigger')} /></Field> : null}
       <Field label={triggered(f.action) && f.trigger.trim() ? 'Effect' : 'What it does'}><textarea rows={4} maxLength={8000} value={f.text} onChange={put('text')} /></Field>
-      <Send disabled={!name}>{button}</Send>
+      <Field label="Saving throw" hint="optional">
+        <select value={f.save} onChange={put('save')}>
+          <option value="">None</option>
+          {Object.entries(SAVE_TYPES).map(([k, save]) => <option key={k} value={k}>{save}</option>)}
+        </select>
+      </Field>
+      {f.save ? (
+        <>
+          <Field label="DC" hint={step ? 'as you wrote it: later changes, such as Weak, come on top' : 'changes with the creature’s level'}><input type="number" min="1" max="99" value={f.dc} onChange={put('dc')} /></Field>
+          <label className="checkline"><input type="checkbox" checked={f.basic} onChange={put('basic')} /><span>Basic save</span></label>
+        </>
+      ) : null}
+      <Send disabled={!ok}>{button}</Send>
     </form>
   )
 }
