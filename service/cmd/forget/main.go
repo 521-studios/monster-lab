@@ -2,7 +2,7 @@
 // told to (oh8o9.3.7; 521-architect docs/architecture/delete-my-data.md): their creatures,
 // shared and hidden ones too, and the reports about those.
 //
-//	AWS_PROFILE=521-Staging-Admin go run ./cmd/forget -table monster-lab-staging -sub 42 > 42.json
+//	AWS_PROFILE=521-Staging-Admin go run ./cmd/forget -table monster-lab-staging -sub 42 > ~/42.json
 //	AWS_PROFILE=521-Staging-Admin go run ./cmd/forget -table monster-lab-staging -sub 42 -delete
 //
 // The first prints it all as JSON, with counts on stderr. The second prints counts only. It
