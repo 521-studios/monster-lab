@@ -24,6 +24,7 @@ export const visionInstead = (creature, name) => (VISION.includes(lower(name)) &
 // precision, which may start a longer note: "imprecise; within its bound home".
 const NOTED = /^(\d+) (feet|miles?)$/
 const PRECISE = new RegExp(`^(?:${PRECISION.join('|')})\\b`, 'i')
+const OTHERWISE = new RegExp(`^otherwise (?:${PRECISION.join('|')})$`, 'i') // after "precise in area A7"
 const rangeOf = ({ range, modifiers = [] }) => {
   const [, n, unit] = (!range && modifiers.map((m) => NOTED.exec(m.name)).find(Boolean)) || []
   return n ? { range: +n, unit } : range
@@ -40,8 +41,11 @@ function withFields({ lab_id, ...item }, { range, precision }) {
   const out = { ...item }
   let notes = item.modifiers || []
   if (precision !== was.precision) {
+    const only = notes.filter((m) => !OTHERWISE.test(m.name))
+    const two = only.length < notes.length // the one picked is for everywhere
+    notes = only
     const i = notes.findIndex((m) => PRECISE.test(m.name))
-    const rest = i < 0 ? '' : notes[i].name.replace(PRECISE, '')
+    const rest = i < 0 || two ? '' : notes[i].name.replace(PRECISE, '')
     const name = precision ? precision + rest : rest.replace(/^\W+/, '')
     const note = name && part('modifier', { name })
     notes = i < 0 ? [note, ...notes] : notes.flatMap((m, k) => (k !== i ? [m] : note ? [note] : []))
