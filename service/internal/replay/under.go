@@ -122,6 +122,9 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			continue
 		}
 		for i, b := range s.Brings() {
+			if b == (lab.Base{}) {
+				continue
+			}
 			p, err := read(b)
 			if err != nil {
 				return nil, err
