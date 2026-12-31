@@ -62,7 +62,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   } else if (on) {
     body = (
       <>
-        <p>Shared with the community, credited to {creature.share.author_name}. Anyone can make their own copy of it, with the changes that made it. Changes you make show there; games that already added it keep their copy until the GM updates it, and people's own copies stay as they are.</p>
+        <p>Shared with the community, credited to {creature.share.author_name}. Changes you make show there. Anyone can make their own copy, with every change you have switched on, including text you've since replaced. Those copies stay as they are; games that added it keep theirs until the GM updates it.</p>
         {under}
         <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} aria-describedby="credit-kept" onRename={(to) => run(() => onShare(to))} />
         {kept}
@@ -84,10 +84,10 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
           <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint credit-kept" onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
-        {kept}
         <p>
-          Anyone will be able to find and read {creature.name}, and to make their own copy with each change you have switched on, even text that a later change replaced.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}, and make their own copy. A copy has every change you have switched on, including text you've since replaced.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
+        {kept}
         {under}
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>Share it</button>
