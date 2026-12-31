@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onUserChange, takeSignedOut, trySilentLogin, userinfoEmail } from './auth/oidc.js'
-import { isNoSession } from './auth/sso.js'
+import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, takeSignedOut, trySilentLogin, userinfoEmail } from './auth/oidc.js'
 import { setTokenProvider } from './api/token.js'
 import { lab } from './api/lab.js'
+import { underWay } from './api/client.js'
 import { errorMessage } from './api/errors.js'
 import { focusTitle } from './focus.js'
 import BrandBand from './components/BrandBand.jsx'
@@ -29,10 +29,7 @@ async function boot() {
   if (window.location.pathname === '/auth/callback') {
     let back = ''
     try {
-      back = (await completeLogin()).state || ''
-    } catch (e) {
-      if (!isNoSession(e)) throw e
-      back = e.state || '' // keep the creature's link for after they sign in
+      back = await completeLogin() // the creature's link, for after they sign in too
     } finally {
       window.history.replaceState({}, '', `/${back}`)
     }
@@ -42,6 +39,9 @@ async function boot() {
   if (await trySilentLogin()) return new Promise(() => {})
   return getUser()
 }
+
+// A change on its way, or a box or form that's open.
+const unsaved = () => underWay() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined: still finding out
@@ -57,6 +57,7 @@ export default function App() {
   const [listError, setListError] = useState(null)
   const [listTry, setListTry] = useState(0)
   const [actions, setActions] = useState(null) // where the open creature puts its title bar buttons
+  const [renewing, setRenewing] = useState(false) // the sign-in needs renewing, and there's unsaved work
   const booted = useRef(false)
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function App() {
     const onPop = () => setView(viewInURL())
     window.addEventListener('popstate', onPop)
     const off = onUserChange(setUser)
+    onRenewal(unsaved, setRenewing)
     return () => {
       window.removeEventListener('popstate', onPop)
       off()
@@ -170,6 +172,11 @@ export default function App() {
           </div>
         ) : null}
       </div>
+      {renewing ? (
+        <p className="notice renew" role="alert">
+          Your sign-in has run out, so changes may not save. Renewing it reloads the page: copy anything you haven't saved first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
+        </p>
+      ) : null}
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
       {listError ? (
         <p className="error page-note" role="alert">

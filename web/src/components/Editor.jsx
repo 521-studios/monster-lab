@@ -748,7 +748,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   )
 
   return (
-    <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} ref={root} onPointerDown={used} onFocus={used}>
+    <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} data-saving={saving ? '' : undefined} ref={root} onPointerDown={used} onFocus={used}>
       {titleActions && createPortal(undoRedo, titleActions)}
       {inRow ? (
         <div className="bar">
