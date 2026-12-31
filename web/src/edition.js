@@ -42,4 +42,4 @@ export function carried(steps, now, then) {
 }
 
 // The name on the other edition: it follows only if the GM never chose one.
-export const nameOn = (name, from, to) => (name === from ? to : name === `Altered ${from}` ? `Altered ${to}` : undefined)
+export const nameOn = (name, from, to) => (from === to ? undefined : name === from ? to : name === `Altered ${from}` ? `Altered ${to}` : undefined)

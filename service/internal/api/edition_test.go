@@ -55,6 +55,8 @@ func TestSwitchEdition(t *testing.T) {
 	c.do("PATCH", p, `{"name":"Altered White Dragon","base":`+white+`}`, 200) // the link goes the other way
 	is("switched back", "Altered White Dragon", "white")
 
+	was := fakeEntries["unnamed"]
+	t.Cleanup(func() { fakeEntries["unnamed"] = was })
 	// A link that's corrected as data is published counts from then on.
 	fakeEntries["unnamed"] = strings.Replace(fakeEntries["unnamed"], `"aonid":null`, `"aonid":1`, 1)
 	c.do("PATCH", p, `{"base":`+rime+`}`, 200)

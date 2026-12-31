@@ -40,5 +40,6 @@ test('a pick with nothing to take away there does not carry over', () => {
 test('the name follows only if the GM never chose one', () => {
   assert.equal(nameOn('Altered White Dragon', 'White Dragon', 'Rime Dragon'), 'Altered Rime Dragon')
   assert.equal(nameOn('White Dragon', 'White Dragon', 'Rime Dragon'), 'Rime Dragon')
+  assert.equal(nameOn('Altered Lich', 'Lich', 'Lich'), undefined) // nothing to change
   assert.equal(nameOn('Frostbite', 'White Dragon', 'Rime Dragon'), undefined)
 })
