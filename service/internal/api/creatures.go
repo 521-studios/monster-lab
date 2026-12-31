@@ -196,9 +196,10 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	h.finish(r.Context(), &c)
 	made, err := h.store.Create(r.Context(), c)
 	if in.CopyOf != "" && errors.Is(err, store.ErrBusy) { // sent twice at once
-		has, err := h.store.Get(r.Context(), c.Owner, c.ID)
-		reply(w, http.StatusOK, view(has), err)
-		return
+		if has, gone := h.store.Get(r.Context(), c.Owner, c.ID); gone == nil {
+			reply(w, http.StatusOK, view(has), nil)
+			return
+		} // the other is still being written: busy, so it's sent again
 	}
 	reply(w, http.StatusCreated, view(made), err)
 }

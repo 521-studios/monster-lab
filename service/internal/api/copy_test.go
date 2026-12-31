@@ -37,6 +37,15 @@ func TestCopyIn(t *testing.T) {
 		t.Errorf("without copy_of: %+v", plain)
 	}
 
+	twice := strings.Replace(body, "Boss", "Twin", 1)
+	c.db.conflicts = 1
+	c.do("POST", "", twice, 409) // the other one isn't there yet
+	var first creatureJSON
+	c.db.beforeWrite = func() { first = c.do("POST", "", twice, 201) }
+	if second := c.do("POST", "", twice, 200); second.ID != first.ID {
+		t.Errorf("sent twice at once: %s and %s", first.ID, second.ID)
+	}
+
 	for _, bad := range []string{
 		`{"name":"Boss",` + base + `,"copy_of":"x"}`,
 		`{"name":" ",` + base + `,` + of + `}`,
