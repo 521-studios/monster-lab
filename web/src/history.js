@@ -123,8 +123,9 @@ export function placeFor(steps, { kind, params }) {
 
 // The actions, each with its opposite. api is ./api/lab.js. latest() is the creature
 // as last saved: an action asked for while another is saving must build on that, not
-// on what was on screen.
-export function actions(api, id, latest) {
+// on what was on screen. ahead(steps) is told what a save that puts a template on will come to, before
+// it's sent, so that the slow part of showing it can start.
+export function actions(api, id, latest, ahead = () => {}) {
   const place = (step) => latest().steps.findIndex((s) => s.id === step.id)
   const alone = () => { const all = partsIn(changesOf(latest().steps).at(-1) ?? []); return all.length === 1 ? all[0] : undefined } // the last change, if more can go into it
   // What goes when templates come with a printed option: not one of its own, which another choice in it needs.
@@ -164,9 +165,11 @@ export function actions(api, id, latest) {
     },
     add(step) {
       const body = { ...step }
+      if (body.kind === 'template') body.id ??= ulid()
       return {
         do: async () => {
           const index = body.index ?? placeFor(latest().steps, body)
+          if (body.kind === 'template') ahead(latest().steps.toSpliced(index ?? Infinity, 0, { on: true, ...body }))
           const c = await api.addStep(id, { ...body, index })
           body.id ??= c.steps.at(index ?? -1).id // so a redo brings back the same step
           return c
@@ -290,7 +293,13 @@ export function actions(api, id, latest) {
     // again. find() gets the template's step. Putting it on takes the one named other off,
     // every time it's on.
     template(name, other, find) {
-      return this.press((s) => s.kind === 'template' && s.params.name === name && (s.on || !s.group), other, async () => this.add({ id: ulid(), ...(await find()) }))
+      return this.press((s) => s.kind === 'template' && s.params.name === name && (s.on || !s.group), other, async (going) => {
+        const step = await find()
+        const last = latest().steps.at(-1)
+        if (!last || last.group || going.at(-1)?.id !== last.id) return this.add(step)
+        going.pop() // it goes in the same save, as this one takes its place
+        return this.swap(last, () => [{ on: true, ...step }])
+      })
     },
     // Puts back the templates that a printed option should have with it, right after it.
     withTemplates(step, templates, find) {
@@ -320,10 +329,10 @@ export function actions(api, id, latest) {
         undo: () => action.undo(),
       }
     },
-    // Puts other steps where a change is, in one save: make(its steps) gives them. The first is the same step in both.
+    // Puts other steps where a change is, in one save: make(its steps) gives them.
     swap(step, make) {
       let was, now
-      const put = (steps) => api.addGroup(id, { steps, replaces: was[0].id })
+      const put = (steps, [{ id: replaces }]) => api.addGroup(id, { steps, replaces })
       return {
         do: async () => {
           if (!now) {
@@ -332,9 +341,12 @@ export function actions(api, id, latest) {
             if (!was.length) throw Object.assign(new Error('that change is gone'), { status: 404 })
             now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), ...s }))
           }
-          return put(now)
+          const all = latest().steps
+          const at = all.findIndex((s) => s.id === was[0].id)
+          if (at >= 0) ahead(all.toSpliced(at, was.length, ...now))
+          return put(now, was)
         },
-        undo: async () => (now ? put(was) : undefined), // if make() failed there is nothing to undo
+        undo: async () => (now ? put(was, now) : undefined), // if make() failed there is nothing to undo
       }
     },
     // Takes a step off. A template that came with a printed option goes alone: the option stays.
@@ -351,7 +363,8 @@ export function actions(api, id, latest) {
         return steps.length > 1 ? this.addGroup(steps, 0) : this.add({ ...steps[0], index: 0 })
       })
     },
-    // make() gives the action that adds what mine(step) finds none of. The templates named other go when it goes on.
+    // make(going) gives the action that adds what mine(step) finds none of. The templates named other go when it goes on:
+    // going, but for those that make() takes out of it, as its action does that.
     press(mine, other, make) {
       let action
       let others = []
@@ -360,8 +373,9 @@ export function actions(api, id, latest) {
           if (!action) {
             const all = latest().steps.filter(mine)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
-            if (!on) others = latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other).map((s) => this.off(s))
-            action = on ? this.off(on) : off ? this.toggle(off) : await make() // with an id, it can be taken back if the reply is lost
+            const going = on ? [] : latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other)
+            action = on ? this.off(on) : off ? this.toggle(off) : await make(going) // with an id, it can be taken back if the reply is lost
+            others = going.map((s) => this.off(s))
           }
           const tried = []
           try {
