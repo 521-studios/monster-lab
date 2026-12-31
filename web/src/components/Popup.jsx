@@ -42,7 +42,7 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
       const at = anchor(el)?.getBoundingClientRect()
       const bottom = el.getBoundingClientRect().top - 24
       const top = headers(el) + 24
-      if (at && (at.bottom > bottom || at.top < top)) window.scrollBy(0, at.top - (top + bottom) / 2)
+      if (at && (at.bottom > bottom || at.top < top)) (pane(el) ?? window).scrollBy(0, at.top - (top + bottom) / 2)
     } else {
       el.popover = 'auto'
       el.showPopover()
