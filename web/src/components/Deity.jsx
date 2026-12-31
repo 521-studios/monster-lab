@@ -7,6 +7,8 @@ import { idOf } from '../ids.js'
 import { EDITIONS } from '../roadmaps.js'
 import { Editions, OtherEdition } from './form.jsx'
 
+const countOf = (n) => `${n} ${n === 1 ? 'deity' : 'deities'}`
+
 // Finds a deity, in the edition that spec (the option's choose_deity) names first. On a touch screen the focus goes to the
 // whole of it, as a keyboard would cover the list.
 export function DeityPicker({ spec, onPick, onClose }) {
@@ -32,7 +34,7 @@ export function DeityPicker({ spec, onPick, onClose }) {
   const others = Array.isArray(lists[elsewhere]) ? matching(lists[elsewhere], q).length : 0
   const count = hits?.length
   useEffect(() => { // once typing stops
-    const timer = setTimeout(() => setSaid(count === undefined ? '' : `${count} ${count === 1 ? 'deity' : 'deities'}`), 600)
+    const timer = setTimeout(() => setSaid(count === undefined ? '' : countOf(count)), 600)
     return () => clearTimeout(timer)
   }, [count, q])
   const close = (e) => { e.stopPropagation(); onClose() } // an app around the editor may close on Escape too
@@ -40,7 +42,8 @@ export function DeityPicker({ spec, onPick, onClose }) {
     <div className="picker deities" ref={root} role="group" aria-label="Deities" tabIndex={-1} onKeyDown={(e) => e.key === 'Escape' && close(e)}>
       <input type="search" autoFocus={!quiet} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a deity" aria-label="Find a deity" />
       <Editions value={from} onChange={setFrom} />
-      <p className="mute" role="status">{said}</p>
+      <p className="mute">{hits ? countOf(count) : '\u00a0'}</p>
+      <p className="unseen" role="status">{said}</p>
       {list?.error ? <p className="error" role="alert">Couldn't load the deities: {list.error} <button type="button" onClick={() => load(from)}>Try again</button></p> : !hits ? <p className="mute">Loading…</p> : null}
       {hits && !hits.length ? (
         others ? <p>No {from} deity matches “{q}”. <button type="button" onClick={() => { root.current.focus({ preventScroll: true }); setFrom(elsewhere) }}>Show {others} {elsewhere}</button></p>
@@ -62,16 +65,16 @@ export function DeityPicker({ spec, onPick, onClose }) {
 }
 
 // What the deity of a choice leaves open: its questions, as the engine lists them. dropped: say what it doesn't offer of
-// what was picked for the one before.
-export function DeityQuestions({ params, choice, dropped, onAnswer }) {
+// what was picked for the one before. workedOut: whether what the rules say is about this deity yet.
+export function DeityQuestions({ params, choice, workedOut, dropped, onAnswer }) {
   const at = useId()
   const { questions = [], dropped_answers: gone = [] } = choice
   const name = bareName(recordIn(params, choice.id).name)
-  const lines = (list) => list.map((d, i) => <p key={i} className="breaks" role="status">{droppedText(d, name, questions)}</p>)
-  const left = dropped ? gone : []
+  const lines = (list) => list.map((d, i) => <p key={i} className={questions.some((q) => q.id === d.id) ? 'todo' : undefined} role="status">{droppedText(d, name, questions)}</p>)
+  const left = dropped && workedOut ? gone : []
   return (
     <div className="deity">
-      {missingText(choice.missing, name).map((t) => <p key={t} className="mute">{t}</p>)}
+      {missingText(workedOut ? choice.missing : [], name).map((t) => <p key={t} className="mute">{t}</p>)}
       {lines(left.filter((d) => !questions.some((q) => q.id === d.id)))}
       {questions.map((q) => {
         const now = chosen(params, choice.id, q)

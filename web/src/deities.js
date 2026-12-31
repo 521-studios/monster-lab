@@ -78,12 +78,20 @@ export function missingText(missing = [], name) {
   ].filter(Boolean)
 }
 
-// The deity that decides a choice in the GM's place: another choice's, whose option takes over this one.
+// The deity that decides a choice in the GM's place, { record, choice, part }: another choice's, whose option takes over
+// this one with that part of the deity.
 export function decidedBy(params, list, c) {
   for (const x of list) {
     const record = recordIn(params, x.id)
     const parts = record && x.selection.options?.[deityAt(x.selection)]?.choose_deity.parts
-    if (parts && Object.values(parts).some((p) => p?.replaces?.includes(c.id))) return record
+    const part = Object.keys(parts ?? {}).find((k) => parts[k]?.replaces?.includes(c.id))
+    if (part) return { record, choice: x, part }
   }
   return undefined
+}
+export function decidedText({ record, choice, part }, workedOut) {
+  const name = bareName(record.name)
+  if (choice.questions?.some((q) => q.id === part)) return `Asked below, under ${name}.`
+  if (!workedOut || !choice.missing?.includes(part)) return `Set by ${name}`
+  return part === 'sanctification' ? `${name} allows neither holy nor unholy, so the creature gets neither.` : missingText([part], name)[0]
 }

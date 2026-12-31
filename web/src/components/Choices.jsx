@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Action, Markdown } from '@521studios/pfsrd2-display'
 import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
-import { bareName, decidedBy, deityAt, recordIn, withDeity } from '../deities.js'
+import { decidedBy, decidedText, deityAt, recordIn, withDeity } from '../deities.js'
 import { sameEntry } from '../ids.js'
 import { DeityPicker, DeityQuestions } from './Deity.jsx'
 import { OtherEdition } from './form.jsx'
@@ -19,6 +19,11 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
     e.currentTarget.closest('li:has(> .step)')?.querySelector('.step').focus()
     onAnswer((params) => cleared(params, c))
   }
+  // Whether what the rules say of a choice's deity is about the one it has now, not the one before.
+  const workedOut = (id) => {
+    const [now, then] = [step, row].map((x) => recordIn(x.params ?? {}, id))
+    return Boolean(now && then && sameEntry(now, then))
+  }
   return list.map((c) => {
     const kind = choiceKind(c)
     const said = c.selection.description || '' // a printed option's choice has none
@@ -35,7 +40,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
       return (
         <fieldset className="choice" key={c.id}>
           <legend>{said ? text : howMany(c.selection)}</legend>
-          <p className="mute">Set by {bareName(by.name)}</p>
+          <p className="mute">{decidedText(by, workedOut(by.choice.id))}</p>
         </fieldset>
       )
     const ticks = kind === 'options' && !onlyOne(c.selection) // so it can be unticked
@@ -52,7 +57,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
         ) : kind === 'spells' ? (
           <SpellSwaps creature={row.before} trait={c.selection.constraint} edition={edition} value={pickedSwaps(step.params, c)} onSave={(change) => onAnswer((params) => answered(params, c.id, { spell_swaps: change(pickedSwaps(params, c)) }))} />
         ) : deityAt(c.selection) >= 0 ? (
-          <WithDeity bare={bare} name={`${at} ${c.id}`} choice={c} params={step.params} onAnswer={onAnswer} />
+          <WithDeity bare={bare} name={`${at} ${c.id}`} choice={c} params={step.params} workedOut={workedOut(c.id)} onAnswer={onAnswer} />
         ) : (
           <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i, e) => (c.unmet && ticks && picked(step.params, c).join() === String(i) ? clear(e, c) : onAnswer((params) => toggled(params, c, i)))} />
         )}
@@ -64,9 +69,9 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
 
 // The book's sample or any published deity. Nothing is saved until a deity is picked: the rules refuse the option without
 // one, which would take the whole family off the creature.
-function WithDeity({ bare, name, choice, params, onAnswer }) {
+function WithDeity({ bare, name, choice, params, workedOut, onAnswer }) {
   const [finding, setFinding] = useState(false)
-  const [before, setBefore] = useState(null) // the choice as it was at the last pick here: once it's worked out again, say what this deity doesn't offer
+  const [changed, setChanged] = useState(false) // from one to another here, so say what the new one doesn't offer
   const root = useRef(null)
   const wanted = useRef(null) // the deity whose Change takes the focus
   const { selection } = choice
@@ -96,12 +101,12 @@ function WithDeity({ bare, name, choice, params, onAnswer }) {
         wanted.current = row
         back()
         if (record && sameEntry(record, row)) return
-        setBefore(choice)
+        setChanged(true)
         onAnswer((p) => withDeity(p, choice, row))
       }} /> : record ? (
         <>
           <button type="button" className="change-deity" aria-label={`Change ${record.name}`} onClick={() => { wanted.current = null; setFinding(true) }}>Change</button>
-          <DeityQuestions params={params} choice={choice} dropped={before && before !== choice} onAnswer={onAnswer} />
+          <DeityQuestions params={params} choice={choice} workedOut={workedOut} dropped={changed} onAnswer={onAnswer} />
         </>
       ) : null}
     </div>

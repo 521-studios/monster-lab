@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { needsChoice, toggled } from './choices.js'
-import { bareName, chosen, decidedBy, droppedText, headingOf, matching, missingText, rowsOf, withAnswer, withDeity } from './deities.js'
+import { bareName, chosen, decidedBy, decidedText, droppedText, headingOf, matching, missingText, rowsOf, withAnswer, withDeity } from './deities.js'
 import { stepLabel } from './replay.js'
 
 const ref = (name) => ({ entry_id: name, game_id: `g-${name}`, version: '1.0', name })
@@ -48,7 +48,11 @@ test('an open question needs a choice, and a choice the deity decides does not',
   assert.deepEqual([[own, c], [c]].map((list) => needsChoice({}, list)), [true, false])
   assert.equal(needsChoice(p, [own, { ...c, questions: [holy, { ...font, open: undefined }] }]), false)
   assert.equal(needsChoice(p, [own, { ...c, questions: [font] }]), true)
-  assert.deepEqual([decidedBy(p, [own, c], own)?.name, decidedBy({}, [own, c], own)], ['Sarenrae', undefined])
+  assert.equal(decidedBy({}, [own, c], own), undefined)
+  const said = (more, workedOut = true, part = 'font') => decidedText({ ...decidedBy(p, [own, { ...c, ...more }], own), part }, workedOut)
+  assert.deepEqual([said({}), said({ questions: [font] }), said({ missing: ['font'] }, false)], ['Set by Sarenrae', 'Asked below, under Sarenrae.', 'Set by Sarenrae'])
+  assert.equal(said({ missing: ['font'] }), 'Sarenrae has no divine font, so the creature gets none.')
+  assert.equal(said({ missing: ['sanctification'] }, true, 'sanctification'), 'Sarenrae allows neither holy nor unholy, so the creature gets neither.')
 })
 
 test('what is said about a deity', () => {

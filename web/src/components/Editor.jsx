@@ -591,7 +591,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         selected={selected}
         onSelect={setSelected}
         edition={edition}
-        lastRow={(s) => shown?.rows[shown.steps.findIndex((x) => x.id === s.id)]}
+        lastRow={(s) => {
+          const i = shown ? shown.steps.findIndex((x) => x.id === s.id) : -1
+          return shown?.rows[i] && { ...shown.rows[i], params: shown.steps[i].params }
+        }}
         onEdit={editStep}
         onToggle={(s) => history.run(act.toggle(s))}
         onMove={(s, by) => holding(() => history.run(act.move(s, by)))}

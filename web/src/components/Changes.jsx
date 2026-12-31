@@ -87,7 +87,7 @@ function Detail({ step: s, row, by, lastRow, edition, printed, already, onEdit }
 // doing: a sentence on a change that's being saved, if that can take long.
 // printed: the options its book has for it.
 // bringsOf(step) is the templates that the book has with a printed option, { name, on }; onBring(step, one of them) puts it on, or takes it off.
-// lastRow(step) is its row from the last replay that finished, so the choices its
+// lastRow(step) is its row from the last replay that finished, with the params it had then, so the choices its
 // template asks for stay put while a new one runs.
 export default function Changes({ steps, rows, origin, after, doing, selected, edition, lastRow, printed, bringsOf, onSelect, onToggle, onEdit, onMove, onRemove, onBring }) {
   const changes = changesOf(steps)
