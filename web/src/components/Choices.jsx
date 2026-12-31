@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Action, Markdown } from '@521studios/pfsrd2-display'
-import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
+import { answered, choiceKind, cleared, howMany, notThere, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
 import { decidedBy, decidedText, deityAt, recordIn, withDeity } from '../deities.js'
 import { sameEntry } from '../ids.js'
 import { DeityPicker, DeityQuestions } from './Deity.jsx'
@@ -45,6 +45,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
       )
     const ticks = kind === 'options' && !onlyOne(c.selection) // so it can be unticked
     const odds = uneven(step.params, list, c)
+    const gone = notThere(step.params, row.patches, c).join(' or ')
     // Water's text is only "choose one of: Amphibious, Aquatic", which the options already say.
     const bare = !said || /^(- )?choose one of:/i.test(said)
     return (
@@ -61,6 +62,7 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
         ) : (
           <Options already={already} bare={bare} name={`${at} ${c.id}`} selection={c.selection} value={picked(step.params, c)} onPick={(i, e) => (c.unmet && ticks && picked(step.params, c).join() === String(i) ? clear(e, c) : onAnswer((params) => toggled(params, c, i)))} />
         )}
+        {kind === 'options' ? <p className="mute gone" role="status">{gone ? `The creature has no ${gone} for this to take away. The rest of the pick still counts.` : ''}</p> : null}
         {c.selection.same_count ? <p className="breaks" role="status">{odds ? `${odds.here || 'None'} picked here, ${odds.other || 'none'} in the other list: the book swaps them one for one.` : ''}</p> : null}
       </fieldset>
     )

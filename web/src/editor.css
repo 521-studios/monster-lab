@@ -175,8 +175,8 @@ fieldset.picks { padding: 0; border: 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 0 12px; }
 .options p { grid-column: 1 / -1; margin: 6px 0 0; }
 .options p:empty { margin: 0; }
-.choice .breaks { margin: 6px 0 0; }
-.choice .breaks:empty { margin: 0; }
+.choice > :is(.breaks, .gone) { margin: 6px 0 0; }
+.choice > :is(.breaks, .gone):empty { margin: 0; }
 .choice > :is(input, button) { margin-top: 8px; }
 .option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
 .option.open { grid-column: 1 / -1; }
