@@ -81,9 +81,10 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
       <form className="notice" noValidate onSubmit={share}>
         <label className="name-field">
           <span>Credit as</span>
-          <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint" onChange={(e) => setAuthor(e.target.value)} />
+          <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint credit-kept" onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
+        <p id="credit-kept" className="mute">Games that add this creature keep the name, even if you stop sharing it or delete your account.</p>
         <p>
           Anyone will be able to find and read {creature.name}.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
