@@ -406,7 +406,8 @@ test('what a template comes to can be worked out before it is saved, and a swap 
   const what = (all) => JSON.stringify(all.map(({ id, kind, on, params }) => ({ id, kind, on, params })))
   const template = (name) => ({ kind: 'template', params: { name } })
   let saves = 0
-  for (const c of ['addStep', 'addGroup', 'removeStep']) { const real = api[c]; api[c] = async (...args) => { saves++; assert.equal(ahead.length, 1); const r = await real(...args); assert.equal(what(ahead.pop()), what(steps())); return r } }
+  const real = { ...api }
+  for (const c of ['addStep', 'addGroup', 'removeStep']) { api[c] = async (...args) => { saves++; assert.equal(ahead.length, 1); const r = await real[c](...args); assert.equal(what(ahead.pop()), what(steps())); return r } }
   await h.run(act.template('Elite', 'Weak', async () => template('Elite')))
   await h.run(act.add(template('Ghoul'))) // goes under it
   await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
@@ -414,6 +415,11 @@ test('what a template comes to can be worked out before it is saved, and a swap 
   assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Elite'], 4])
   await h.run(act.withTemplates(steps()[0], [], async () => [template('Vampire')]))
   assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Vampire', 'Elite'], 5])
+  // With a change after it, the Elite goes in a second save, which the prediction is for.
+  Object.assign(api, real)
+  await h.run(act.add({ kind: 'set', params: { name: 'note' } }))
+  await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
+  assert.deepEqual([ahead.length, what(ahead[0])], [1, what(steps())])
 })
 
 test('a template that another tab took off stays off', async () => {

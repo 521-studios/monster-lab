@@ -163,13 +163,14 @@ export function actions(api, id, latest, ahead = () => {}) {
         undo: () => action.undo(),
       }
     },
-    add(step) {
+    // going: the steps that go right after it, as part of the same change.
+    add(step, going = []) {
       const body = { ...step }
       if (body.kind === 'template') body.id ??= ulid()
       return {
         do: async () => {
           const index = body.index ?? placeFor(latest().steps, body)
-          if (body.kind === 'template') ahead(latest().steps.toSpliced(index ?? Infinity, 0, { on: true, ...body }))
+          if (body.kind === 'template') ahead(latest().steps.toSpliced(index ?? Infinity, 0, { on: true, ...body }).filter((s) => !going.some((g) => g.id === s.id)))
           const c = await api.addStep(id, { ...body, index })
           body.id ??= c.steps.at(index ?? -1).id // so a redo brings back the same step
           return c
@@ -296,7 +297,7 @@ export function actions(api, id, latest, ahead = () => {}) {
       return this.press((s) => s.kind === 'template' && s.params.name === name && (s.on || !s.group), other, async (going) => {
         const step = await find()
         const last = latest().steps.at(-1)
-        if (going.length !== 1 || last.group || going[0].id !== last.id) return this.add(step)
+        if (going.length !== 1 || last.group || going[0].id !== last.id) return this.add(step, [...going])
         going.pop() // it goes in the same save, as this one takes its place
         return this.swap(last, () => [step])
       })
