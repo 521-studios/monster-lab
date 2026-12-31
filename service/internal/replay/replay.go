@@ -264,6 +264,36 @@ func (r *Replayer) entry(ctx context.Context, b lab.Base) (json.RawMessage, erro
 	return st.creature, err
 }
 
+// Counterparts reports whether a and b are one creature in its two editions: either names the other as its
+// alternate, as some published links go one way only. An entry that isn't there is nobody's.
+func (r *Replayer) Counterparts(ctx context.Context, a, b lab.Base) (bool, error) {
+	type ref struct {
+		Obj   string `json:"game-obj"`
+		AonID *int   `json:"aonid"`
+	}
+	type entry struct {
+		ref
+		Alternate ref `json:"alternate_link"`
+	}
+	var both [2]entry
+	for i, base := range []lab.Base{a, b} {
+		doc, err := r.entry(ctx, base)
+		if errors.As(err, new(Refused)) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if err := json.Unmarshal(doc, &both[i]); err != nil {
+			return false, err
+		}
+	}
+	names := func(link, to ref) bool {
+		return link.AonID != nil && to.AonID != nil && *link.AonID == *to.AonID && link.Obj == to.Obj
+	}
+	return names(both[0].Alternate, both[1].ref) || names(both[1].Alternate, both[0].ref), nil
+}
+
 // option applies one of the options that the creature's base prints. It's read from the base as published,
 // so what it adds gets the step's id, and its licence is there already.
 func (r *Replayer) option(ctx context.Context, base *lab.Base, doc json.RawMessage, s lab.Step) (state, error) {

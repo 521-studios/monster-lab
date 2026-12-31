@@ -519,6 +519,18 @@ export function actions(api, id, latest, ahead = () => {}) {
         undo: () => api.editStep(id, step.id, { index: from }),
       }
     },
+    // To the base's other edition: { base, params: new ones for some steps, by id, name: if it follows }.
+    switchEdition(to) {
+      let from
+      return {
+        do: () => {
+          const { base, name, steps } = latest()
+          from ??= { base, name, params: Object.fromEntries(Object.keys(to.params).map((k) => [k, steps[place({ id: k })].params])) }
+          return api.switchEdition(id, to)
+        },
+        undo: () => api.switchEdition(id, from),
+      }
+    },
     rename(to) {
       let from
       return {

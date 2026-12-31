@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 const phone = () => window.matchMedia('(max-width: 819px)').matches
 
 // What was pressed to open el. Looked up each time: a change to the creature can replace it.
-const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
+const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .Monster__alternateLink, .level-edit, .edition-switch, .borrow)[aria-expanded="true"]')
 
 // The app's pane that el scrolls in, or undefined if the window scrolls. By its style alone, as how much is in it can
 // depend on this. A box with only overflow-x would count too.
