@@ -91,3 +91,15 @@ test('the box says a mythic rune goes in an edition that has none', () => {
   assert.equal(read('+4 chain mail').now.potency, 4)
   assert.equal(read('+4 chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, '+4')
 })
+
+test("a printed suit's resistance type is read from its name, by its ids or without", () => {
+  const types = (name, more) => { const { now, unknown } = read(name, 'Leather Armor', more); return [now.property.map((p) => [p.at, p.choices?.damage_type]), unknown] }
+  const ids = { runes: [{ game_id: 'armor potency', grade: 11 }, { game_id: 'energy-resistant', grade: 12 }] }
+  assert.deepEqual(types('+2 greater cold-resistant leather armor', ids), [[[1, 'cold']], ''])
+  assert.deepEqual(types('+2 greater fire resistant greater resilient leather armor'), [[[1, 'fire']], ''])
+  assert.deepEqual(types('+1 lightning-resistant leather armor'), [[[0, 'electricity']], ''])
+  assert.deepEqual(types('+2 greater energy-resistant leather armor', ids), [[[1, undefined]], ''])
+  const { now } = read('+2 greater cold-resistant leather armor', 'Leather Armor', ids)
+  assert.match(leftOut({ ...now.property[0], choices: undefined }, now), /^Choose a damage type/)
+  assert.equal(leftOut(now.property[0], now), '')
+})
