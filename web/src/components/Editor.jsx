@@ -469,6 +469,10 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const optionOn = (o) => (saving ? pressed[`option ${o.id}`] : undefined) ?? Boolean(stepOf(creature.steps, o))
   const findTemplates = (names) => Promise.all(names.map(findTemplate))
   // from the panel, choices are made in the sidebar that has the rules for them.
+  const lastRow = (s) => {
+    const i = shown ? shown.steps.findIndex((x) => x.id === s.id) : -1
+    return shown?.rows[i] && { ...shown.rows[i], params: shown.steps[i].params }
+  }
   const pressOption = (o, fromPanel) => {
     const on = !optionOn(o)
     setSelected(null)
@@ -591,10 +595,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         selected={selected}
         onSelect={setSelected}
         edition={edition}
-        lastRow={(s) => {
-          const i = shown ? shown.steps.findIndex((x) => x.id === s.id) : -1
-          return shown?.rows[i] && { ...shown.rows[i], params: shown.steps[i].params }
-        }}
+        lastRow={lastRow}
         onEdit={editStep}
         onToggle={(s) => history.run(act.toggle(s))}
         onMove={(s, by) => holding(() => history.run(act.move(s, by)))}
@@ -681,7 +682,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
                 editing={opened?.line ? null : editing}
                 sectionEnd={(section) => {
                   const here = finished ? printed.filter((x) => placesOf(block.sections, x).some((path) => path.at(-1) === section)) : []
-                  return here.map((o) => <PrintedOption key={o.id} option={o} printed={printed} on={optionOn(o)} steps={creature.steps} bringsOf={bringsOf} onPress={() => pressOption(o)} onBring={bring} onEdit={editStep} />)
+                  return here.map((o) => <PrintedOption key={o.id} option={o} printed={printed} on={optionOn(o)} steps={creature.steps} lastRow={lastRow} bringsOf={bringsOf} onPress={() => pressOption(o)} onBring={bring} onEdit={editStep} />)
                 }}
               />
             </Guard>

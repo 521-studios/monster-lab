@@ -35,7 +35,7 @@ test("an option's template can be taken off and put back, in its row and beside 
   const shown = (on) => {
     const bringsOf = () => [{ name: 'Elite', on }]
     const row = renderToStaticMarkup(<Changes {...{ steps: [step], rows: null, lastRow: () => null, selected: 's', printed: [o], bringsOf }} />)
-    const beside = renderToStaticMarkup(<PrintedOption {...{ option: o, printed: [o], on: true, steps: [step], bringsOf }} />)
+    const beside = renderToStaticMarkup(<PrintedOption {...{ option: o, printed: [o], on: true, steps: [step], bringsOf, lastRow: () => undefined }} />)
     return [/, without Elite/.test(row), row.match(/(Add|Take) Elite( off)?/)[0], beside.match(/aria-pressed="(\w+)">Elite</)[1]]
   }
   assert.deepEqual(shown(true), [false, 'Take Elite off', 'true'])

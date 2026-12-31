@@ -67,6 +67,14 @@ export function uneven(params, list, c) {
   return other === undefined ? null : { here, other }
 }
 
+// What a choice's picks should have taken off the creature, but it didn't have. Traits are left out: a pick may clear every size.
+const KIND = { resistances: 'resistance to ', weaknesses: 'weakness to ', immunities: 'immunity to ' }
+export function notThere(params, patches, c) {
+  const on = picked(params, c)
+  const all = (patches?.missing_removals ?? []).filter((m) => m.selection_id === c.id && on.includes(m.option_index) && !m.target.endsWith('traits'))
+  return [...new Set(all.map((m) => (KIND[m.target.split('.').at(-1)] ?? '') + m.name))]
+}
+
 export function howMany({ min = 0, max, options }) {
   if (min === max) return `Choose ${min}`
   if (!min && max > 1 && max === options?.length) return 'Choose any number, or none'

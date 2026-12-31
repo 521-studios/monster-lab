@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answered, cleared, howMany, needsChoice, optionName, picked, pickedSwaps, readable, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
+import { answered, cleared, howMany, needsChoice, notThere, optionName, picked, pickedSwaps, readable, spellsByRank, spellsFor, toggled, uneven } from './choices.js'
 
 const mindless = { id: 'm', selection: { min: 1, max: 1, options: [{ effects: [{ name: 'Mindless' }] }, { default: true, effects: [{ item: { name: 'Necril' } }] }] } }
 const water = { id: 'w', selection: { min: 1, max: 1, options: [{ name: 'Amphibious' }, { name: 'Aquatic' }] } }
@@ -104,4 +104,14 @@ test("an ability with no words of its own has those of the rule it names, whatev
   const [a, b, ...rest] = readable({ effects: [item({ universal_monster_ability: rule }), item({ text: 'Own.', universal_monster_ability: rule }), item(), { operation: 'fill' }] })
   assert.deepEqual([a.name, a.effect, a.requirement, a.links], ['Mine', 'It leaps.', 'Water.', rule.links])
   assert.deepEqual([b.text, b.effect, rest.length], ['Own.', undefined, 0])
+})
+
+test('a pick says what it found nothing of, but not for traits, or for a pick that has since changed', () => {
+  const c = { id: 'c1/e0', selection: { max: 2, options: [{ name: 'a' }, { name: 'b' }] } }
+  const miss = (name, target, option_index = 0, selection_id = 'c1/e0') => ({ selection_id, option_index, name, target })
+  const patches = { missing_removals: [miss('Portal Strike', '$.offense.offensive_actions'), miss('slashing', '$.defense.hitpoints[*].weaknesses'), miss('Tiny', '$.creature_type.traits'), miss('x', '$.senses', 1), miss('y', '$.senses', 0, 'c2/e0')] }
+  const has = (...option_indices) => ({ selections: [{ id: 'c1/e0', option_indices }] })
+  assert.deepEqual(notThere(has(0), patches, c), ['Portal Strike', 'weakness to slashing'])
+  assert.deepEqual(notThere(has(1), patches, c), ['x'])
+  assert.deepEqual([notThere({}, patches, c), notThere(has(0), { missing_removals: null }, c), notThere(has(0), undefined, c)], [[], [], []])
 })
