@@ -36,22 +36,27 @@ export const pfsrd2 = {
     const find = async (e) => (await get(`/search?${new URLSearchParams([...types.map((t) => ['type', t]), ['q', q], ['edition', e], ['limit', '100']])}`)).results || [] // null when nothing matches
     const [own, theirs] = await Promise.all([edition, edition === 'legacy' ? 'remastered' : 'legacy'].map(find))
     const have = new Set(own.map(idOf))
-    const pair = (r) => r.alternates?.find((a) => a.edition !== r.edition)
+    const pairs = (r) => (r.alternates ?? []).filter((a) => a.edition !== r.edition) // one can stand for several
     const led = theirs.flatMap((r) => {
-      const lead = pair(r)
-      if (lead && have.has(idOf(lead))) return []
-      if (lead) have.add(idOf(lead))
-      return lead ? { ...lead, alternates: [r] } : r
+      const leads = pairs(r)
+      const more = leads.filter((a) => !have.has(idOf(a)))
+      more.forEach((a) => have.add(idOf(a)))
+      return leads.length ? more.map((a) => ({ ...a, alternates: [r], types })) : r
     })
     const at = (name) => { const i = name?.toLowerCase().indexOf(q.toLowerCase()) ?? -1; return i < 0 ? 2 : i && 1 }
     return [...own, ...led].map((r) => {
-      const { name } = pair(r) ?? r
+      const { name } = pairs(r).sort((a, b) => at(a.name) - at(b.name))[0] ?? r
       return { ...r, also: name === r.name ? undefined : name, near: Math.min(at(r.name), at(name)) }
     }).sort((a, b) => a.near - b.near || (a.edition !== edition) - (b.edition !== edition) || a.name.length - b.name.length || a.name.localeCompare(b.name))
   },
 
-  // All of a row: one found by its other name has only its ids and names.
-  whole: async (row) => (row.current_schema_version ? row : { ...(await get(`/entries/${encodeURIComponent(row.entry_id)}`)).entry, also: row.also }),
+  // All of a row: one found by its other name has only its ids and names. If that's another kind of thing, as the ritual
+  // that replaced the spell Glyph of Warding is, the one found stays.
+  async whole(row) {
+    if (row.current_schema_version) return row
+    const { entry } = await get(`/entries/${encodeURIComponent(row.entry_id)}`)
+    return row.types.includes(entry.type) ? { ...entry, also: row.also } : row.alternates[0]
+  },
 
   // The first of those rows, each as what(row) and its item make it. One that can't be loaded is left out, unless none can.
   async rows(all, what) {
