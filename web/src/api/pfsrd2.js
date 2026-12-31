@@ -1,6 +1,6 @@
 // Public rules data (/api/pfsrd2).
 import { listTemplates, parseMultipartResponse } from '@521studios/pfsrd2-display'
-import { ApiError, bodyHash, buildHeaders, request } from './client.js'
+import { ApiError, answered, bodyHash, buildHeaders, request } from './client.js'
 import { config } from '../config.js'
 import { idOf, refOf } from '../ids.js'
 
@@ -168,7 +168,7 @@ export const pfsrd2 = {
     const { entry_id, game_id, version } = params
     const body = JSON.stringify(template ? { creature, template, selections } : { creature, template_entry_id: entry_id, template_game_id: game_id, template_version: version, selections })
     const headers = { ...buildHeaders(null, { json: true }), 'x-amz-content-sha256': await bodyHash(body) }
-    const res = await fetch(`${config.apiBase}/api/pfsrd2/templates/apply`, { method: 'POST', headers, body })
+    const res = await answered(fetch(`${config.apiBase}/api/pfsrd2/templates/apply`, { method: 'POST', headers, body }))
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null))
     const out = await parseMultipartResponse(res)
     if (!out.creature) throw new Error('empty response from the template engine')

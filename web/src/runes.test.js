@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { apply, tag } from './engine.js'
-import { gearData, printed, readRunes, runeSteps, runedName, swapLoses, weaponLink } from './runes.js'
+import { gearData, printed, readRunes, runeSteps, runedName, strikesOf, swapLoses, weaponLink } from './runes.js'
 
 const known = { property: ['Flaming', 'Wounding', 'Ghost Touch', 'Returning'], material: ['Cold Iron Weapon', 'Silver Weapon'] }
 const link = (type, name) => ({ type: 'link', 'game-obj': type, name, alt: name, aonid: 1 })
@@ -53,6 +53,8 @@ test('a link that names the runes too leaves the weapon its own name', () => {
   const entry = line('+1 hatchet', '+1 hatchet')
   assert.deepEqual([readRunes(entry, known).potency, readRunes(entry, known).base], [1, 'hatchet'])
   assert.equal(readRunes(line('+1 striking spiked gauntlet', '+1 striking spiked gauntlet'), known).striking, 'striking')
+  const c = make(entry, strike('keen returning hatchet'), strike('keen returning hatchet'), strike('keen longsword'))
+  assert.equal(strikesOf(c, c.stat_block.gear[0]).length, 2) // and finds its Strikes, which name other runes
 })
 
 const row = (name, id, ...levels) => ({ name, game_id: id, entry_id: `e-${id}`, slot: 'property', grades: levels.map((level) => ({ level })) })
