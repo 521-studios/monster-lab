@@ -55,6 +55,14 @@ func TestSwitchEdition(t *testing.T) {
 	c.do("PATCH", p, `{"name":"Altered White Dragon","base":`+white+`}`, 200) // the link goes the other way
 	is("switched back", "Altered White Dragon", "white")
 
+	// A link that's corrected as data is published counts from then on.
+	fakeEntries["unnamed"] = strings.Replace(fakeEntries["unnamed"], `"aonid":null`, `"aonid":1`, 1)
+	c.do("PATCH", p, `{"base":`+rime+`}`, 200)
+	c.do("PATCH", p, `{"base":{"game_id":"unnamed","version":"1.4"}}`, 400) // as it was read before
+	c.rules.build = "second"
+	fakeEntries["unnamed"] = strings.Replace(fakeEntries["unnamed"], `"alternate_link":null`, `"alternate_link":{"game-obj":"NPCs","aonid":2}`, 1)
+	c.do("PATCH", p, `{"base":{"game_id":"unnamed","version":"1.4"}}`, 200)
+
 	scratch := "/" + c.do("POST", "", `{"name":"Blob"}`, 201).ID
 	c.do("PATCH", scratch, `{"base":`+rime+`}`, 400)
 }

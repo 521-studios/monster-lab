@@ -95,9 +95,8 @@ export const pfsrd2 = {
     const { results } = await get(`/search?${new URLSearchParams([['type', 'monsters'], ['type', 'npcs'], ['q', name], ['edition', edition], ['limit', '100']])}`)
     const [other] = results?.find((r) => r.entry_id === own)?.alternates ?? []
     if (!other) return null
-    const { entry_id, game_id } = other
-    const { schema_version: version } = await this.item({ entry_id, game_id })
-    return { entry_id, game_id, name: other.name, version, item: await this.item({ entry_id, game_id, version }) }
+    const { entry_id, game_id, name: there, current_schema_version: version } = (await get(`/entries/${encodeURIComponent(other.entry_id)}`)).entry
+    return { entry_id, game_id, name: there, version, item: await this.item({ entry_id, game_id, version }) }
   },
 
   // A published item's entry, kept: the creature is worked out again at every change.

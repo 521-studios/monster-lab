@@ -25,6 +25,7 @@ test('what carries over, and what does not', () => {
   const { all, lost } = carried(steps, now, [ok, { waiting: 'x' }, no, ok, { skipped: true }, ok, { waiting: 'x' }])
   assert.deepEqual(names(all), ['fits', 'waits', 'fails', 'two+parts'])
   assert.deepEqual(names(lost), ['waits', 'fails', 'two+parts'])
+  assert.deepEqual(names(carried(steps, now, now.with(0, { error: { status: 404 } })).lost), ['fits'])
   assert.throws(() => carried(steps, now, now.with(0, { error: new Error('offline') })), /offline/)
 })
 

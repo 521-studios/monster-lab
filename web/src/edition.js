@@ -34,7 +34,7 @@ function did(s, row) {
 // The changes that apply now, and those of them that wouldn't, from what the same steps came to on each edition.
 // It throws if that can't be known, as with the rules service away.
 export function carried(steps, now, then) {
-  const away = then.find((r) => r.error && !ruledOut(r.error) && r.error.status !== 500) // 500: it breaks on this one
+  const away = then.find((r) => r.error && !ruledOut(r.error) && ![404, 500].includes(r.error.status)) // those are about this step: it's gone, or breaks the service
   if (away) throw away.error
   const at = (s) => steps.indexOf(s)
   const all = changesOf(steps).filter((c) => c.some((s) => did(s, now[at(s)])))

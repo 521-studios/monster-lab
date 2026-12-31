@@ -24,21 +24,22 @@ export default function EditionDialog({ base, edition, printed, ready, find, onS
     latest.current().then((f) => alive && setFound(f), (e) => alive && setError(e))
     return () => {
       alive = false
+      setFound(null)
     }
   }, [ready, tries])
 
   const name = EDITIONS[edition]
-  const { to, all, lost, stays } = found ?? {}
+  const { to, all, lost, stays } = (ready && found) || {} // not while something is being saved: it may not hold after that
   const [source] = to?.sources ?? []
   const book = source && `${source.name}${source.page ? ` pg. ${source.page}` : ''}`
   const levels = to && [creatureLevel(to), creatureLevel(base)]
   return (
     <Popup name="Edition" onClose={onClose}>
       <div role="status">
-        {found ? (
+        {to ? (
           <>
             <p>In the {edition} rules this is {to.name === base.name ? (book ? `on ${book}` : 'under the same name') : <><b>{to.name}</b>{book ? `, ${book}` : ''}</>}.</p>
-            {levels[0] !== levels[1] ? <p>It's Creature {minus(levels[0])} there, not {minus(levels[1])}.</p> : null}
+            {levels[0] !== levels[1] ? <p>In the book it's Creature {minus(levels[0])} there, not {minus(levels[1])}.</p> : null}
             {all.length && !lost.length ? <p>{all.length === 1 ? 'Your change carries' : `${all.length === 2 ? 'Both' : `All ${all.length}`} of your changes carry`} over.</p> : null}
             {lost.length ? (
               <>
@@ -50,11 +51,11 @@ export default function EditionDialog({ base, edition, printed, ready, find, onS
             ) : null}
             {stays.length ? <p>{list.format(stays)} {stays.length === 1 ? `stays the ${base.edition} template` : `stay the ${base.edition} templates`}.</p> : null}
           </>
-        ) : error ? null : <p className="mute">Checking your changes…</p>}
+        ) : ready && error ? null : <p className="mute">Checking your changes…</p>}
       </div>
-      {error ? <p className="error" role="alert">Couldn't load the {edition} version: {errorMessage(error)}. Nothing has changed.</p> : null}
-      {found ? <button type="button" className="primary" onClick={() => onSwitch(found)}>Switch to {name}</button> : null}
-      {error ? <button type="button" onClick={() => setTries(tries + 1)}>Try again</button> : null}
+      {ready && error ? <p className="error" role="alert">Couldn't load the {edition} version: {errorMessage(error)}. Nothing has changed.</p> : null}
+      {to ? <button type="button" className="primary" onClick={() => onSwitch(found)}>Switch to {name}</button> : null}
+      {ready && error ? <button type="button" onClick={() => setTries(tries + 1)}>Try again</button> : null}
     </Popup>
   )
 }

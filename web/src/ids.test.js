@@ -101,3 +101,12 @@ test('rows keep both ids, and a template is applied by both', async (t) => {
   await assert.rejects(pfsrd2.applyTemplate({}, { params: { entry_id: 'e', game_id: 'g', version: '1.0' } }))
   assert.deepEqual([asked.at(-1)[1].template_entry_id, asked.at(-1)[1].template_game_id], ['e', 'g'])
 })
+
+test('the other edition of a creature that names none is found through the search, with its version as text', async (t) => {
+  const there = { entry_id: 'w2', game_id: 'v2', name: 'New', current_schema_version: '1.0' }
+  const asked = rules(t, { '/search': { results: [{ entry_id: 'e1', alternates: [there] }] }, '/entries/w2/full?version=1.0': { name: 'New', schema_version: 1.0 }, '/entries/w2': { entry: there } })
+  const got = await pfsrd2.otherEdition({ name: 'Old', edition: 'legacy', 'entry-id': 'e1', alternate_link: null })
+  assert.deepEqual([got.entry_id, got.version, got.item.name], ['w2', '1.0', 'New'])
+  assert.equal(await pfsrd2.otherEdition({ name: 'Old', edition: 'legacy', 'entry-id': 'e9' }), null)
+  assert.ok(asked.length)
+})

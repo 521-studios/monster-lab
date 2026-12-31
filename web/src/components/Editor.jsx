@@ -705,6 +705,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
               <button type="button" onClick={() => fix(s)}>Change it</button>
             </p>
           ))}
+          {behind && baseError ? <p className="error" role="alert">{baseError} {again}</p> : null}
           <p className="mute switched" role="status">{switched?.creature === creature ? switched.says : ''}</p>
           <div className="sheet" aria-busy={waiting}>
             <Guard block={block} message="This stat block can't be drawn. Switch off or delete the change that broke it.">

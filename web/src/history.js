@@ -526,6 +526,7 @@ export function actions(api, id, latest, ahead = () => {}) {
         do: () => {
           const { base, name, steps } = latest()
           from ??= { base, name, params: Object.fromEntries(Object.keys(to.params).map((k) => [k, steps[place({ id: k })].params])) }
+          if (!to.name) delete from.name // it stays, so undo leaves it alone too
           return api.switchEdition(id, to)
         },
         undo: () => api.switchEdition(id, from),

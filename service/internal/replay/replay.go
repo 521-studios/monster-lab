@@ -275,6 +275,7 @@ func (r *Replayer) Counterparts(ctx context.Context, a, b lab.Base) (bool, error
 		ref
 		Alternate ref `json:"alternate_link"`
 	}
+	r = &Replayer{r.rules, r.cache, r.rules.Build(ctx)} // links are corrected as data is published
 	var both [2]entry
 	for i, base := range []lab.Base{a, b} {
 		doc, err := r.entry(ctx, base)
