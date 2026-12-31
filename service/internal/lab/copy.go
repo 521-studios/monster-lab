@@ -19,7 +19,7 @@ type Credit struct {
 }
 
 const (
-	maxCredits = 10
+	MaxCredits = 10   // that a creature can keep; its owner's own line goes on top
 	firstYear  = 2026 // nothing was shared before it
 	maxCopied  = 5000 // more than a request has room for
 )
@@ -60,7 +60,7 @@ func (c *Creature) Lines() []Credit {
 // replay is done.
 func (c *Creature) Copy() Copy {
 	out := Copy{Base: c.Base, Steps: []Step{}, Credits: c.Lines(), Copied: []string{}}
-	if len(out.Credits) > maxCredits {
+	if len(out.Credits) > MaxCredits {
 		return Copy{Refused: "it already credits as many people as a creature can"}
 	}
 	members := map[string]int{}
@@ -82,10 +82,10 @@ func (c *Creature) Copy() Copy {
 	return out
 }
 
-// CopiedFrom keeps what a copy came with. It's what the client says: anyone could as well type the creature in.
-func (c *Creature) CopiedFrom(credits []Credit, copied []string) error {
-	if len(credits) > maxCredits {
-		return invalid("credits can be at most %d", maxCredits)
+// CopiedFrom keeps what a copy came with, with most credits or fewer. It's what the client says: anyone could as well type the creature in.
+func (c *Creature) CopiedFrom(credits []Credit, copied []string, most int) error {
+	if len(credits) > most {
+		return invalid("credits can be at most %d", most)
 	}
 	for i, l := range credits {
 		title, author := strings.TrimSpace(l.Title), strings.TrimSpace(l.Author)

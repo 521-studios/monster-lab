@@ -185,7 +185,7 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 		c, err = lab.Restore(in.Name, in.Base, steps)
 	}
 	if err == nil {
-		err = c.CopiedFrom(in.Credits, in.Copied)
+		err = c.CopiedFrom(in.Credits, in.Copied, lab.MaxCredits)
 	}
 	if err != nil {
 		reply(w, 0, nil, err)
@@ -445,7 +445,7 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := lab.Restore(in.Name, base, steps)
 	if err == nil {
-		err = c.CopiedFrom(in.Credits, in.Copied)
+		err = c.CopiedFrom(in.Credits, in.Copied, lab.MaxCredits+1) // what /ref gave: those the creature keeps and its owner's own
 	}
 	if err == nil && custom != nil {
 		if len(in.Credits) > 0 {
