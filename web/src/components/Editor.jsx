@@ -270,9 +270,15 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   useEffect(() => {
     if (!unseen.current || !errorLine.current) return
     unseen.current = !still
-    const { top, bottom } = errorLine.current.getBoundingClientRect()
-    const under = headers(errorLine.current) + 8
-    if (top < under || bottom > window.innerHeight) (pane(errorLine.current) ?? window).scrollBy(0, top - under)
+    const show = () => {
+      const line = errorLine.current
+      if (!line) return
+      const { top, bottom } = line.getBoundingClientRect()
+      const under = headers(line) + 8
+      if (top < under || bottom > window.innerHeight) (pane(line) ?? window).scrollBy(0, top - under)
+    }
+    show()
+    setTimeout(show, 250) // the app may say so too, in a header that grows with it. Not tied to this effect: a redraw would cancel it
   }, [fails, still])
 
   useEffect(() => {

@@ -8,7 +8,7 @@
 .lab.in-row .panel { display: none; margin-bottom: 12px; }
 .lab.in-row.unfolded .panel { display: block; }
 .lab.in-row .sheet { box-shadow: none; }
-.in-row .sheet :is(button, input, select, textarea) { scroll-margin-top: var(--under, 0px); } /* keyboard focus never lands under the bar in a pane; for the window, the app has its own scroll-padding */
+.in-row .sheet :is(button, input, select, textarea) { scroll-margin-top: var(--under, 64px); } /* keyboard focus never lands under the bar; for the window, the app's scroll-padding covers its own headers */
 .lab.in-row .level-line :is(b, .level-edit) { font-size: 20px; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 @container (min-width: 820px) {
   .in-row .both { display: grid; grid-template-columns: minmax(0, calc(90ch + 40px)) minmax(300px, 1fr); gap: 16px; align-items: start; }
