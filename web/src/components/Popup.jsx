@@ -5,11 +5,18 @@ const phone = () => window.matchMedia('(max-width: 819px)').matches
 // What was pressed to open el. Looked up each time: a change to the creature can replace it.
 const anchor = (el) => el.closest('.lab').querySelector(':is(.Monster__edit, .level-edit, .borrow)[aria-expanded="true"]')
 
+// The app's pane that el scrolls in, or undefined if the window scrolls.
+export const pane = (el) => {
+  for (let p = el.closest('.lab').parentElement; p && p !== document.body; p = p.parentElement) if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p
+}
+
 // Where the headers that stay on the screen end. In another app's row the editor's bar is
-// one of them once it has scrolled up to the app's.
-const headers = (el) => {
+// one of them once it has scrolled up to the app's. --top is from the top of what scrolls, inside its padding.
+export const headers = (el) => {
   const buttons = el.closest('.lab').querySelector('.bar-buttons')
-  const top = parseFloat(buttons ? getComputedStyle(buttons).top : getComputedStyle(el).getPropertyValue('--top')) || 0 // that app's --top can be a calc(), which only a real property gives in px
+  const p = pane(el)
+  const from = p ? p.getBoundingClientRect().top + parseFloat(getComputedStyle(p).paddingTop) : 0
+  const top = from + (parseFloat(buttons ? getComputedStyle(buttons).top : getComputedStyle(el).getPropertyValue('--top')) || 0) // that app's --top can be a calc(), which only a real property gives in px
   const bar = buttons?.getBoundingClientRect()
   return bar ? Math.max(top, Math.min(bar.bottom, top + bar.height)) : top
 }
@@ -76,11 +83,11 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
     }
     const grown = new ResizeObserver(place) // as search results arrive; it also runs at once
     grown.observe(root.current)
-    window.addEventListener('scroll', place)
+    window.addEventListener('scroll', place, true) // a pane's too
     window.addEventListener('resize', place)
     return () => {
       grown.disconnect()
-      window.removeEventListener('scroll', place)
+      window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
   })
