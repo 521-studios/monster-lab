@@ -32,6 +32,9 @@ export async function bodyHash(bodyStr) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+// A request that gets no answer fails in the browser's own words, such as "Failed to fetch".
+export const answered = (sent) => sent.catch((cause) => { throw new Error('there was no answer', { cause }) })
+
 async function parseBody(res) {
   const text = await res.text()
   if (!text) return null
@@ -63,7 +66,7 @@ async function send(method, path, { body, tokenProvider = getToken, fetchImpl = 
   if (bodyStr !== undefined) {
     headers['x-amz-content-sha256'] = await bodyHash(bodyStr) // required for OAC SigV4 on bodied requests
   }
-  const res = await fetchImpl(config.apiBase + path, { method, headers, body: bodyStr })
+  const res = await answered(fetchImpl(config.apiBase + path, { method, headers, body: bodyStr }))
   if (!res.ok) throw new ApiError(res.status, await parseBody(res))
   return res.status === 204 ? null : parseBody(res)
 }
