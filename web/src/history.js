@@ -296,9 +296,9 @@ export function actions(api, id, latest, ahead = () => {}) {
       return this.press((s) => s.kind === 'template' && s.params.name === name && (s.on || !s.group), other, async (going) => {
         const step = await find()
         const last = latest().steps.at(-1)
-        if (!last || last.group || going.at(-1)?.id !== last.id) return this.add(step)
+        if (going.length !== 1 || last.group || going[0].id !== last.id) return this.add(step)
         going.pop() // it goes in the same save, as this one takes its place
-        return this.swap(last, () => [{ on: true, ...step }])
+        return this.swap(last, () => [step])
       })
     },
     // Puts back the templates that a printed option should have with it, right after it.
@@ -339,7 +339,7 @@ export function actions(api, id, latest, ahead = () => {}) {
             const mine = latest().steps[place(step)] ?? step
             was = mine.group ? latest().steps.filter((s) => s.group === mine.group) : [mine]
             if (!was.length) throw Object.assign(new Error('that change is gone'), { status: 404 })
-            now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), ...s }))
+            now = (await make(was)).map(({ group, ...s }) => ({ id: ulid(), on: true, ...s }))
           }
           const all = latest().steps
           const at = all.findIndex((s) => s.id === was[0].id)
