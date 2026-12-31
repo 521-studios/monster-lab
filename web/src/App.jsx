@@ -41,7 +41,7 @@ async function boot() {
 }
 
 // A change on its way, or a box or form that's open.
-const unsaved = () => underWay() || Boolean(document.querySelector('dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, input:not([type=search], [type=checkbox], [type=radio])'))
+const unsaved = () => underWay() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined: still finding out
@@ -174,7 +174,7 @@ export default function App() {
       </div>
       {renewing ? (
         <p className="notice renew" role="alert">
-          Your sign-in needs renewing, which reloads the page. Save or copy what you're working on first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
+          Your sign-in has run out, so changes may not save. Renewing it reloads the page: copy anything you haven't saved first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
         </p>
       ) : null}
       {error ? <p className="error page-note" role="alert">{error}</p> : null}

@@ -34,6 +34,7 @@ h2.label { flex: 0 1 auto; }
 .account-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--dark); color: #fff; font-size: 14px; font-weight: 700; }
 .page-note { padding: 20px max(16px, 1.5vw); max-width: 70ch; }
 .renew { position: sticky; top: var(--top); z-index: 20; margin: 0; padding-inline: max(16px, 1.5vw); }
+.renew button { margin-block: 4px; }
 /* The stat block stops at a readable width; the changes take what's left. */
 .columns { display: grid; grid-template-columns: clamp(270px, 15vw, 360px) minmax(0, calc(90ch + 40px)) minmax(340px, 1fr); gap: 24px; padding: 20px max(16px, 1.5vw) 60px; align-items: start; }
 .columns > .panel { padding-inline: 4px; }

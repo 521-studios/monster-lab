@@ -62,12 +62,13 @@ async function renew(u) {
   if (!config.sso) return false
   if (unsaved()) wait(true)
   else if (!mayRenew({ storage: window.sessionStorage })) return false
-  else await renewSignIn(u)
+  else await Promise.race([renewSignIn(u), new Promise((r) => setTimeout(r, 10_000))]) // it never settles if they press Stop, and we hold the lock
   return true
 }
 
 export const checkSession = createSessionCheck({
-  getUser: async () => readUser(),
+  // Not on the callback page: the code there is about to replace a user whose token is used up.
+  getUser: async () => (window.location.pathname === '/auth/callback' ? null : readUser()),
   refresh: () => userManager.signinSilent(), // the refresh_token grant: one POST, no iframe or redirect
   removeUser: () => userManager.removeUser(),
   renew,

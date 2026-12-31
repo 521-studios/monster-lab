@@ -61,7 +61,8 @@ export function createSessionCheck({ getUser, refresh, removeUser, renew, fresh,
       } catch (e) {
         if (!isSessionEnded(e)) return retry()
         const still = await getUser() // null: signed out here since, so don't sign back in
-        if (still && !(await renew(still))) await removeUser()
+        if (still?.refresh_token !== u.refresh_token) return still && fresh(still) // signed in anew since
+        if (!(await renew(still))) await removeUser()
       }
     })
 }

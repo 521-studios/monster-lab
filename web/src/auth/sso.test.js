@@ -134,3 +134,12 @@ test('a renewal keeps only the same account signed in; a sign-in keeps anyone', 
   assert.deepEqual(landing(state, undefined), { back: '?c=1', stays: false }) // no session
   for (const s of ['?c=1', '', undefined]) assert.deepEqual(landing(s, 'gm'), { back: s || '', stays: true })
 })
+
+test('a refusal of a token that has been replaced since keeps the new one', async () => {
+  const s = harness({ refreshError: { error: 'invalid_grant' } })
+  const checking = s.check()
+  await new Promise((r) => setTimeout(r, 1))
+  s.user = { ...s.user, refresh_token: 'new' }
+  await checking
+  assert.deepEqual([s.renewals, s.removed, s.fresh, s.user.refresh_token], [0, 0, 1, 'new'])
+})
