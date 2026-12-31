@@ -52,6 +52,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
   const under = <UnderEach licence={license} />
 
+  const kept = <p id="credit-kept" className="mute">Games that add this creature may keep the name, even if you stop sharing it or delete your account.</p>
   let body
   if (hidden) {
     body = (
@@ -66,6 +67,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
         <p>Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.</p>
         {under}
         <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} onRename={(to) => run(() => onShare(to))} />
+        {kept}
         <div className="row">
           <button type="button" onClick={onOpen}>See its community page</button>
           {stop}
@@ -84,7 +86,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
           <input ref={credit} autoFocus required value={author} maxLength={maxAuthor} aria-invalid={missing && !author.trim()} aria-describedby="credit-hint credit-kept" onChange={(e) => setAuthor(e.target.value)} />
         </label>
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
-        <p id="credit-kept" className="mute">Games that add this creature keep the name, even if you stop sharing it or delete your account.</p>
+        {kept}
         <p>
           Anyone will be able to find and read {creature.name}.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
