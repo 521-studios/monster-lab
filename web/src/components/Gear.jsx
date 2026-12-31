@@ -59,7 +59,7 @@ export function GearSearch({ creature, edition, settled, swap, onAdd, onAC, onSt
           {rows.map((r) => (
             <li key={idOf(r)}>
               <button type="button" disabled={!settled || !worn || r.stuck || Boolean(r.refused)} onClick={() => onAdd(gearStep(r, r.old, worn))}>
-                <b>{r.name}</b> <OtherEdition own={edition} value={from} />
+                <b>{r.name}</b> <OtherEdition own={edition} row={r} />
                 {r.old && !only && !r.refused && !r.stuck ? <small> in place of {r.old.entry.name}</small> : null}
                 <small className="about">{r.refused || r.text || (r.stuck ? "can't be swapped in" : '…')}</small>
               </button>

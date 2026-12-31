@@ -110,3 +110,21 @@ test('the other edition of a creature that names none is found through the searc
   assert.equal(await pfsrd2.otherEdition({ name: 'Old', edition: 'legacy', 'entry-id': 'e9' }), null)
   assert.ok(asked.length)
 })
+
+test('a search finds either name, and gives the edition asked for if there is one', async (t) => {
+  const missile = { entry_id: 'mm', name: 'Magic Missile', edition: 'legacy', aonid: 180, level: 1, current_schema_version: '1.0', attrs: { spell_type: 'spell' } }
+  const barrage = { entry_id: 'fb', name: 'Force Barrage', edition: 'remastered', aonid: 1536, level: 1, current_schema_version: '1.0', attrs: { spell_type: 'spell' } }
+  const only = { ...missile, entry_id: 'ma', name: 'Magic Mailbox' }
+  const pair = (r, { entry_id, name, edition }) => ({ ...r, alternates: [{ entry_id, name, edition }] })
+  const entry = { spell: { spell_access: [{ access_type: 'tradition', name: 'arcane' }] } }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname, searchParams: p } = new URL(url, 'http://x')
+    const rows = [pair(missile, barrage), pair(barrage, missile), only].filter((r) => r.edition === p.get('edition') && r.name.toLowerCase().includes(p.get('q')))
+    return new Response(JSON.stringify(pathname.endsWith('/search') ? { results: rows.length ? rows : null } : pathname.endsWith('/full') ? entry : { entry: barrage }), { status: 200 })
+  })
+  const got = async (q, edition) => (await pfsrd2.spells(q, edition)).map((r) => [r.name, r.also, r.edition, r.aonid, r.version, r.traditions[0]])
+  assert.deepEqual(await got('magic m', 'remastered'), [['Force Barrage', 'Magic Missile', 'remastered', 1536, '1.0', 'arcane'], ['Magic Mailbox', undefined, 'legacy', 180, '1.0', 'arcane']])
+  assert.deepEqual(await got('magic missile', 'legacy'), [['Magic Missile', 'Force Barrage', 'legacy', 180, '1.0', 'arcane']])
+  assert.deepEqual(await got('barrage', 'remastered'), [['Force Barrage', 'Magic Missile', 'remastered', 1536, '1.0', 'arcane']])
+  assert.deepEqual(await got('nothing', 'legacy'), [])
+})

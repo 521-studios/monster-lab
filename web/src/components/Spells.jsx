@@ -3,11 +3,10 @@ import { ConditionCard, SpellCard } from '@521studios/pfsrd2-display'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { nth } from '../choices.js'
-import { EDITIONS } from '../roadmaps.js'
 import { parse } from '../numbers.js'
 import { KINDS, TRADITIONS, addEntry, addSpell, changeFocus, changeOften, changeSlots, entryAt, fixedRank, kindOf, oftenChoices, oftenName, oftenOf, ranksWith, slotsOf, spellAt, spellNote, startNumbers } from '../spells.js'
 import { idOf } from '../ids.js'
-import { Editions, Field, OtherEdition, Send, form, tidy, useBoth } from './form.jsx'
+import { Editions, Field, OtherEdition, Send, form, isNamed, tidy, useSearch } from './form.jsx'
 
 const capital = (s) => s[0].toUpperCase() + s.slice(1)
 const Often = ({ choices, value, onChange, ...more }) => (
@@ -75,20 +74,19 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
   const [from, setFrom] = useState(edition)
   const [chosen, setChosen] = useState(null)
   const text = tidy(q)
-  const { rows, others, elsewhere, looked, error } = useBoth('spells', text, from)
+  const { found, error } = useSearch('spells', text, from)
   const pick = (spell) => {
     const rank = fixedRank(creature, entry, spell)
     if (rank !== null && (spell.cantrip || !oftenChoices(kind).length)) return onAdd(addSpell(end.section, entry, spell, { level: rank }))
     setChosen({ ...spell, own: rank ?? spell.level ?? '', fixed: rank !== null })
   }
   if (chosen) return <SpellDetails {...{ end, entry, kind, chosen, settled, onAdd }} onBack={() => setChosen(null)} />
-  const same = [...rows, ...others].some((s) => s.name.toLowerCase() === text.toLowerCase())
-  const row = (s, badge) => {
-    const has = ranksWith(entry, s.name)
+  const row = (s) => {
+    const has = ranksWith(entry, s.name) || (s.also && ranksWith(entry, s.also))
     return (
       <li key={idOf(s)}>
         <button type="button" disabled={!settled} onClick={() => pick(s)}>
-          <b>{s.name}</b> {badge}
+          <b>{s.name}</b> <OtherEdition own={edition} row={s} />
           <small className="about mute">{spellNote(s, entry)}{has ? ` · it has this at ${has}` : ''}</small>
         </button>
       </li>
@@ -101,10 +99,8 @@ export function AddSpell({ end, creature, edition, settled, onAdd }) {
       {error ? <p className="error" role="alert">{error}</p> : null}
       {text ? (
         <ul>
-          {rows.map((s) => row(s, <OtherEdition own={edition} value={from} />))}
-          {others.length ? <li className="mute">In {EDITIONS[elsewhere]}</li> : null}
-          {others.map((s) => row(s))}
-          {(error || looked) && !same ? (
+          {found.rows.map(row)}
+          {(error || found.q === text) && !found.rows.some((s) => isNamed(s, text)) ? (
             <li><button type="button" disabled={!settled} onClick={() => pick({ name: text })}>Add “{text}”<small className="about mute">{kind === 'ritual' ? 'rituals have no published entries yet' : 'by name only, with no rules'}</small></button></li>
           ) : null}
         </ul>

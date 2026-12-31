@@ -30,54 +30,71 @@ export const pfsrd2 = {
   // Every deity of one edition, about 450 at most.
   deities: async (edition) => (await get(`/search?${new URLSearchParams({ type: 'deities', edition, limit: '500' })}`)).results || [],
 
-  // The first traits that match q in one edition, each with the first line of its rules.
+  // The rows of some types that match q by either edition's name, nearest first. Each is in the edition asked for if it's
+  // in that one, or else in the only one it has. also: its name in the other edition, if that's another.
+  async named(types, q, edition) {
+    const find = async (e) => (await get(`/search?${new URLSearchParams([...types.map((t) => ['type', t]), ['q', q], ['edition', e], ['limit', '100']])}`)).results || [] // null when nothing matches
+    const [own, theirs] = await Promise.all([edition, edition === 'legacy' ? 'remastered' : 'legacy'].map(find))
+    const have = new Set(own.map(idOf))
+    const pair = (r) => r.alternates?.find((a) => a.edition !== r.edition)
+    const led = theirs.flatMap((r) => {
+      const lead = pair(r)
+      if (lead && have.has(idOf(lead))) return []
+      if (lead) have.add(idOf(lead))
+      return lead ? { ...lead, alternates: [r] } : r
+    })
+    const at = (name) => { const i = name?.toLowerCase().indexOf(q.toLowerCase()) ?? -1; return i < 0 ? 2 : i && 1 }
+    return [...own, ...led].map((r) => {
+      const { name } = pair(r) ?? r
+      return { ...r, also: name === r.name ? undefined : name, near: Math.min(at(r.name), at(name)) }
+    }).sort((a, b) => a.near - b.near || (a.edition !== edition) - (b.edition !== edition) || a.name.length - b.name.length || a.name.localeCompare(b.name))
+  },
+
+  // All of a row: one found by its other name has only its ids and names.
+  whole: async (row) => (row.current_schema_version ? row : { ...(await get(`/entries/${encodeURIComponent(row.entry_id)}`)).entry, also: row.also }),
+
+  // The first of those rows, each as what(row) and its item make it. One that can't be loaded is left out, unless none can.
+  async rows(all, what) {
+    const got = await Promise.all(all.map(async (r) => {
+      const row = await this.whole(r)
+      const { entry_id, game_id, name, also, edition, current_schema_version: version } = row
+      return { entry_id, game_id, name, also, edition, version, ...(await what(row, { entry_id, game_id, version })) }
+    }).map((p) => p.catch((error) => ({ error }))))
+    const good = got.filter((r) => !r.error)
+    if (got.length && !good.length) throw got[0].error
+    return good
+  },
+
+  // The first traits that match q, each with the first line of its rules.
   async traits(q, edition) {
-    const results = (await get(`/search?${new URLSearchParams({ type: 'traits', q, edition, limit: '40' })}`)).results || [] // null when nothing matches
-    const starts = (r) => r.name.toLowerCase().startsWith(q.toLowerCase())
-    const rows = [...results.filter(starts), ...results.filter((r) => !starts(r))].slice(0, 8)
-    return Promise.all(rows.map(async ({ entry_id, game_id, aonid, name }) => {
-      const { text = '' } = await this.entry({ entry_id, game_id }).catch(() => ({}))
-      return { entry_id, game_id, aonid, name, edition, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
-    }))
+    return this.rows((await this.named(['traits'], q, edition)).slice(0, 8), async ({ aonid }, ref) => {
+      const { text = '' } = await this.item(ref).catch(() => ({}))
+      return { aonid, about: /^.*?[.!?](?=\s|$)/s.exec(text)?.[0] || text }
+    })
   },
 
-  // The first spells that match q in one edition, nearest names first. Their traditions are
-  // only in the full entries (bd 1qyn), so without one a spell has no note of them.
+  // The first spells that match q. Their traditions are only in the full entries (bd 1qyn), so without one a spell has
+  // no note of them.
   async spells(q, edition) {
-    const results = (await get(`/search?${new URLSearchParams({ type: 'spells', q, edition, limit: '100' })}`)).results || []
-    const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
-    const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 8)
-    return Promise.all(rows.map(async ({ entry_id, game_id, aonid, name, level, attrs, current_schema_version: version }) => {
-      const { spell } = await this.item({ entry_id, game_id, version }).catch(() => ({}))
+    return this.rows((await this.named(['spells'], q, edition)).slice(0, 8), async ({ aonid, level, attrs }, ref) => {
+      const { spell } = await this.item(ref).catch(() => ({}))
       const traditions = (spell?.spell_access || []).filter((a) => a.access_type === 'tradition').map((a) => a.name)
-      return { entry_id, game_id, aonid, name, level, cantrip: attrs?.spell_type === 'cantrip' || Boolean(attrs?.traits?.includes('Cantrip')), focus: attrs?.spell_type === 'focus', traditions }
-    }))
+      return { aonid, level, cantrip: attrs?.spell_type === 'cantrip' || Boolean(attrs?.traits?.includes('Cantrip')), focus: attrs?.spell_type === 'focus', traditions }
+    })
   },
 
-  // The first weapons that match q in one edition, nearest names first, each with its entry.
+  // The first weapons that match q, each with its entry.
   async weapons(q, edition) {
-    const results = (await get(`/search?${new URLSearchParams({ type: 'weapons', q, edition, limit: '100' })}`)).results || []
-    const near = ({ name }) => { const at = name.toLowerCase().indexOf(q.toLowerCase()); return at < 0 ? 2 : at && 1 }
-    const rows = results.sort((a, b) => near(a) - near(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
-    const all = await Promise.all(rows.map(async ({ entry_id, game_id, name, current_schema_version: version }) => ({ entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }).catch((e) => ({ error: e })) })))
-    const failed = all.filter(({ item }) => item.error)
-    if (failed.length && failed.length === all.length) throw failed[0].item.error
+    const all = await this.rows((await this.named(['weapons'], q, edition)).slice(0, 12), async (_, ref) => ({ item: await this.item(ref) }))
     return all.filter(({ item }) => item.stat_block?.offense?.weapon_modes?.length).slice(0, 8) // not ammunition
   },
 
-  // The first armor and shields that match q in one edition, nearest names first, each with
-  // its entry; and the name of a weapon that starts with q, if nothing else does.
+  // The first armor and shields that match q, each with its entry; and the name of a weapon that starts with q, if
+  // nothing else does.
   async gear(q, edition) {
-    const find = async (type, limit) => (await get(`/search?${new URLSearchParams({ type, q, edition, limit })}`)).results || []
-    const [armor, shields, weapons] = await Promise.all([find('armor', '50'), find('shields', '50'), find('weapons', '100').catch(() => [])]) // the hint can be missed
-    const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
-    const near = (rows) => rows.sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name))
-    const rows = near([...armor, ...shields]).slice(0, 8)
-    const all = await Promise.all(rows.map(async ({ entry_id, game_id, name, current_schema_version: version }) => ({ entry_id, game_id, name, version, item: await this.item({ entry_id, game_id, version }).catch((e) => ({ error: e })) })))
-    const failed = all.filter(({ item }) => item.error)
-    if (failed.length && failed.length === all.length) throw failed[0].item.error
-    const [weapon] = near(weapons)
-    return { gear: all.filter(({ item }) => !item.error), weapon: weapon && at(weapon) === 0 && !(rows[0] && at(rows[0]) === 0) ? weapon.name : null }
+    const [rows, weapons] = await Promise.all([this.named(['armor', 'shields'], q, edition), this.named(['weapons'], q, edition).catch(() => [])]) // the hint can be missed
+    const [weapon] = weapons
+    return { gear: await this.rows(rows.slice(0, 8), async (_, ref) => ({ item: await this.item(ref) })), weapon: weapon?.near === 0 && rows[0]?.near !== 0 ? weapon.name : null }
   },
 
   // The published entry that a stat block's link means, as a row with its item, or null.
@@ -145,12 +162,9 @@ export const pfsrd2 = {
   // The template of one name, such as Elite, from the list as last read: it's looked up at each press.
   template: async (name, edition) => (templates.get(edition) ?? await pfsrd2.templates(edition)).find((t) => t.name === name && t.edition === edition),
 
-  // The first creatures that match q in one edition, nearest names first.
+  // The first creatures that match q.
   async creatures(q, edition) {
-    const all = await Promise.all(['monsters', 'npcs'].map(async (type) => (await get(`/search?${new URLSearchParams({ type, q, edition, limit: '50' })}`)).results || []))
-    const at = ({ name }) => { const i = name.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? 2 : i && 1 }
-    return all.flat().sort((a, b) => at(a) - at(b) || a.name.length - b.name.length || a.name.localeCompare(b.name)).slice(0, 12)
-      .map(({ entry_id, game_id, name, level, source, current_schema_version: version }) => ({ entry_id, game_id, name, level, source, version, edition }))
+    return this.rows((await this.named(['monsters', 'npcs'], q, edition)).slice(0, 12), ({ level, source }) => ({ level, source }))
   },
 
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
