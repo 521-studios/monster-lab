@@ -52,6 +52,7 @@ test('an open question needs a choice, and a choice the deity decides does not',
 })
 
 test('what is said about a deity', () => {
+  assert.equal(stepLabel({ kind: 'template', params: { name: 'Divine Warden', type: 'monster_families', selections: [{ record: { entry_id: 'x' } }] } }), stepLabel({ kind: 'template', params: { name: 'Divine Warden', type: 'monster_families' } }))
   assert.equal(bareName('Norgorber (Blackfingers, Father Skinsaw)'), 'Norgorber')
   assert.deepEqual([domains, font, holy, { id: 'new', description: 'Pick one.', count: 1 }].map(headingOf), ['Domains: choose 2', 'Divine font', 'Holy or unholy (optional)', 'Pick one.'])
   assert.equal(droppedText({ id: 'domains', answer: ref('Death') }, 'Sarenrae', [domains]), "Sarenrae doesn't offer Death. Choose again.")

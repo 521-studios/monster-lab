@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Action, Markdown } from '@521studios/pfsrd2-display'
 import { answered, choiceKind, cleared, howMany, onlyOne, optionName, picked, pickedSkill, pickedSwaps, readable, toggled, uneven } from '../choices.js'
 import { bareName, decidedBy, deityAt, recordIn, withDeity } from '../deities.js'
+import { sameEntry } from '../ids.js'
 import { DeityPicker, DeityQuestions } from './Deity.jsx'
 import { OtherEdition } from './form.jsx'
 import SpellSwaps from './SpellSwaps.jsx'
@@ -65,16 +66,19 @@ export default function Choices({ step, row, edition, already, onAnswer }) {
 // one, which would take the whole family off the creature.
 function WithDeity({ bare, name, choice, params, onAnswer }) {
   const [finding, setFinding] = useState(false)
-  const [changed, setChanged] = useState(false) // from one to another here, so say what the new one doesn't offer
+  const [before, setBefore] = useState(null) // the choice as it was at the last pick here: once it's worked out again, say what this deity doesn't offer
   const root = useRef(null)
-  const moved = useRef(false)
+  const wanted = useRef(null) // the deity whose Change takes the focus
   const { selection } = choice
   const at = deityAt(selection)
   const spec = selection.options[at].choose_deity
   const value = picked(params, choice)
   const record = value.includes(at) ? recordIn(params, choice.id) : undefined
-  // Change isn't there until the pick is saved.
-  useEffect(() => { if (moved.current && record) root.current.querySelector('.change-deity')?.focus(); moved.current = false }, [record?.entry_id, record?.game_id])
+  useEffect(() => { // Change isn't there until the pick is saved
+    if (finding || !wanted.current || !record || !sameEntry(record, wanted.current)) return
+    wanted.current = null
+    root.current.querySelector('.change-deity').focus()
+  }, [finding, record?.entry_id, record?.game_id])
   const back = () => {
     setFinding(false)
     root.current.querySelectorAll('.options input')[value[0] ?? at]?.focus()
@@ -89,14 +93,15 @@ function WithDeity({ bare, name, choice, params, onAnswer }) {
           if (finding ? i !== at && !on : i !== at || on) onAnswer((p) => toggled(p, choice, i)) // pressed while finding, the old pick only comes back
         }} />
       {finding ? <DeityPicker spec={spec} onClose={back} onPick={(row) => {
-        moved.current = true
-        setChanged(true)
+        wanted.current = row
         back()
+        if (record && sameEntry(record, row)) return
+        setBefore(choice)
         onAnswer((p) => withDeity(p, choice, row))
       }} /> : record ? (
         <>
-          <button type="button" className="change-deity" aria-label={`Change ${record.name}`} onClick={() => setFinding(true)}>Change</button>
-          <DeityQuestions params={params} choice={choice} dropped={changed} onAnswer={onAnswer} />
+          <button type="button" className="change-deity" aria-label={`Change ${record.name}`} onClick={() => { wanted.current = null; setFinding(true) }}>Change</button>
+          <DeityQuestions params={params} choice={choice} dropped={before && before !== choice} onAnswer={onAnswer} />
         </>
       ) : null}
     </div>

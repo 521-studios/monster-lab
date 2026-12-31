@@ -4,14 +4,14 @@
 // Nothing here reads a deity's own fields.
 import { refOf, sameEntry } from './ids.js'
 
-export const bareName = (name) => name.replace(/\s*\(.*\)$/, '')
+export const bareName = (name = '') => name.replace(/\s*\(.*\)$/, '')
 export const capital = (s) => s[0].toUpperCase() + s.slice(1)
 
 export const deityAt = (selection) => (selection.options || []).findIndex((o) => o.choose_deity)
 const answerOf = (params, id) => params.selections?.find((a) => a.id === id)
 export const recordIn = (params, id) => answerOf(params, id)?.record
 // The deity a step names, for its label.
-export const deityOf = (params) => params.selections?.find((a) => a.record)?.record
+export const deityOf = (params) => params.selections?.find((a) => a.record?.name)?.record
 
 // The deities to choose from, of the rows /search gives for an edition.
 export const rowsOf = (results, except = []) =>
