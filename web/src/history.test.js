@@ -51,10 +51,11 @@ function setup() {
     },
   }
   const errors = []
+  const ahead = []
   let latest = { steps: [], name }
   let shown = 0
   const h = createHistory({ onCreature: (x) => { latest = x; shown++ }, onError: (e) => errors.push(e.message) })
-  return { api, h, shown: () => shown, act: actions(api, 'x', () => latest), errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
+  return { api, h, shown: () => shown, act: actions(api, 'x', () => latest, (steps) => ahead.push(steps)), ahead, errors, now: () => [...steps.map((s) => s.id + (s.on ? '' : '-') + (s.params?.x || '')), name === 'Old' ? '' : name].filter(Boolean).join(' '), steps: () => steps }
 }
 
 test('every action undoes and redoes to the same stack, with the same ids', async () => {
@@ -400,6 +401,27 @@ test('Elite takes Weak off and Weak takes Elite off, as one change', async () =>
   await h.undo(); await h.undo(); assert.equal(order(), 'Elite Ghoul Elite Elite') // the toggle, then the last Elite
 })
 
+test('what a template comes to can be worked out before it is saved, and a swap is one save', async () => {
+  const { h, act, api, steps, ahead } = setup()
+  const what = (all) => JSON.stringify(all.map(({ id, kind, on, params }) => ({ id, kind, on, params })))
+  const template = (name) => ({ kind: 'template', params: { name } })
+  let saves = 0
+  const real = { ...api }
+  for (const c of ['addStep', 'addGroup', 'removeStep']) { api[c] = async (...args) => { saves++; assert.equal(ahead.length, 1); const r = await real[c](...args); assert.equal(what(ahead.pop()), what(steps())); return r } }
+  await h.run(act.template('Elite', 'Weak', async () => template('Elite')))
+  await h.run(act.add(template('Ghoul'))) // goes under it
+  await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
+  await h.run(act.template('Elite', 'Weak', async () => template('Elite')))
+  assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Elite'], 4])
+  await h.run(act.withTemplates(steps()[0], [], async () => [template('Vampire')]))
+  assert.deepEqual([steps().map((s) => s.params.name), saves], [['Ghoul', 'Vampire', 'Elite'], 5])
+  // With a change after it, the Elite goes in a second save, which the prediction is for.
+  Object.assign(api, real)
+  await h.run(act.add({ kind: 'set', params: { name: 'note' } }))
+  await h.run(act.template('Weak', 'Elite', async () => template('Weak')))
+  assert.deepEqual([ahead.length, what(ahead[0])], [1, what(steps())])
+})
+
 test('a template that another tab took off stays off', async () => {
   for (const [on, name] of [['Elite', 'Elite'], ['Weak', 'Elite']]) for (const redo of [false, true]) {
     const { h, act, api, steps, errors } = setup()
@@ -417,10 +439,10 @@ test('a swap is all or none, wherever a call fails or only its reply is lost', a
   const make = async (list) => {
     const t = setup()
     for (const s of list.split(' ')) {
-      await t.h.run(t.act.add({ kind: 'template', params: { name: s.replace('-', '') } }))
+      await t.h.run(t.act.add({ kind: s === 'note' ? 'set' : 'template', params: { name: s.replace('-', '') } }))
       if (s.endsWith('-')) await t.h.run(t.act.toggle(t.steps().at(-1)))
     }
-    const calls = ['addStep', 'removeStep', 'editStep']
+    const calls = ['addStep', 'addGroup', 'removeStep', 'editStep']
     const real = Object.fromEntries(calls.map((c) => [c, t.api[c]]))
     // From now, the nth call fails: before it's saved, or after.
     t.failAt = (n, saved) => {
@@ -436,8 +458,8 @@ test('a swap is all or none, wherever a call fails or only its reply is lost', a
     t.now = () => JSON.stringify(t.steps())
     return t
   }
-  for (const list of ['Weak', 'Ghoul Weak Weak Ghoul', 'Weak Weak Weak', 'Elite- Weak Weak']) {
-    const calls = 1 + list.split(' ').filter((n) => n === 'Weak').length
+  for (const list of ['Weak', 'Ghoul Weak Weak Ghoul', 'Weak Weak Weak', 'Elite- Weak Weak', 'Weak note']) {
+    const calls = list.split(' ').filter((n) => n === 'Weak').length + (list === 'Weak' ? 0 : 1) // one Weak, as the last change, is swapped in one save
     for (let n = 1; n <= calls; n++) for (const saved of [false, true]) {
       const what = `${list}, call ${n}, ${saved ? 'saved' : 'not saved'}`
       const t = await make(list)

@@ -94,7 +94,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     latest.current = c
     setCreature(c)
   }
-  const act = useMemo(() => actions(api, id, () => latest.current), [api, id])
+  const ahead = useRef(null)
+  const act = useMemo(() => actions(api, id, () => latest.current, (steps) => ahead.current(steps)), [api, id])
   const history = useMemo(
     () =>
       createHistory({
@@ -167,10 +168,12 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
+  const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+  ahead.current = (steps) => { if (base || !creature.base) work(steps).catch(() => {}) } // for the cache
   useEffect(() => {
     if (!creature || (creature.base && !base)) return
     let alive = true
-    replayWorn(base, creature.steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref)).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
+    work(creature.steps).then((r) => alive && setShown({ ...r, steps: creature.steps, worn }))
     return () => {
       alive = false
     }
