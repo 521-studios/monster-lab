@@ -20,7 +20,7 @@ import (
 
 // version is part of every key, as is engine.Sum. Raise it when a change here, not in
 // the engine, makes a replay come out differently: stored results are worked out again as they're read.
-const version = 12
+const version = 13
 
 const maxCached = 200 // states, up to about 270 KB each
 
