@@ -68,11 +68,11 @@ test("legacy dread's grades have names of their own", () => {
 })
 
 test('the box says what a rune does that the stat block will not', () => {
-  const put = (...runes) => ({ ...NONE, property: runes.map(([name, at, damage_type]) => ({ row: rune(name, 'property', 8, 12), at, ...(damage_type ? { choices: { damage_type } } : {}) })) })
-  const fire = put(['Energy-Resistant', 0, 'fire'])
-  assert.deepEqual(leftOut(fire, NONE), ["Fire resistance 5 isn't added to the stat block. Add it under Resistances."])
-  assert.deepEqual(leftOut(put(['Energy-Resistant', 1, 'cold']), fire), ["Cold resistance 10 isn't added to the stat block. Add it under Resistances."])
-  assert.deepEqual(leftOut(put(['Energy-Resistant', 0], ['Slick', 0]), NONE), ["What energy-resistant and slick do isn't added to the stat block."])
-  assert.equal(leftOut(put(['Energy-Absorbing', 0, 'acid']), NONE).length, 2) // its reaction too
-  assert.deepEqual(leftOut(fire, fire), [])
+  const put = (name, at, damage_type) => ({ row: rune(name, 'property', 8, 12), at, ...(damage_type ? { choices: { damage_type } } : {}) })
+  const fire = put('Energy-Resistant', 0, 'fire')
+  assert.equal(leftOut(fire, NONE), "Fire resistance 5 isn't added to the stat block. Add it under Resistances.")
+  assert.equal(leftOut(put('Energy-Resistant', 1, 'cold'), { ...NONE, property: [fire] }), "Cold resistance 10 isn't added to the stat block. Add it under Resistances.")
+  assert.equal(leftOut(put('Energy-Resistant', 0), NONE), "What energy-resistant does isn't added to the stat block.")
+  assert.match(leftOut(put('Energy-Absorbing', 0, 'acid'), NONE), /^Acid resistance 5 .* What energy-absorbing does/) // its reaction too
+  assert.equal(leftOut(fire, { ...NONE, property: [fire] }), '')
 })

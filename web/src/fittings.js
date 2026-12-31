@@ -117,16 +117,16 @@ export const withAnswers = (name, runes = []) => runes.reduce((said, { choices }
   return rune ? said.replace(rune, `${rune}${answer(choices)}`) : said
 }, name)
 
-// What the runes in now that weren't in was do and the stat block won't say, a sentence each.
+// What a property rune does and the stat block won't say, or '' if it was on the line already: a printed creature may have it.
 // ponytail: the engine puts on only potency, resilient and reinforcing. The resistances go once it puts them on too.
-export function leftOut(now, was) {
-  const anew = now.property.filter((p) => !was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices)))
-  const resists = (p) => RUNE_CHOICES[printed(p.row.name)]?.key === 'damage_type' && p.choices?.damage_type
-  const rest = anew.filter((p) => !resists(p) || printed(p.row.name) !== 'energy-resistant').map((p) => printed(p.row.name))
+export function leftOut(p, was) {
+  if (was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices))) return ''
+  const name = printed(p.row.name)
+  const type = RUNE_CHOICES[name]?.key === 'damage_type' && p.choices?.damage_type
   return [
-    ...anew.filter(resists).map((p) => `${titled(p.choices.damage_type)} resistance ${p.at ? 10 : 5} isn't added to the stat block. Add it under Resistances.`),
-    ...(rest.length ? [`What ${new Intl.ListFormat('en-GB').format([...new Set(rest)])} ${new Set(rest).size > 1 ? 'do' : 'does'} isn't added to the stat block.`] : []),
-  ]
+    ...(type ? [`${titled(type)} resistance ${p.at ? 10 : 5} isn't added to the stat block. Add it under Resistances.`] : []),
+    ...(type && name === 'energy-resistant' ? [] : [`What ${name} does isn't added to the stat block.`]),
+  ].join(' ')
 }
 
 // The words that go before the item's name: "+1 resilient energy-resistant (fire) cold iron".

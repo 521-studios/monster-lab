@@ -74,7 +74,6 @@ export default function Fittings({ worn, all: suits, creature, settled, flush, o
         <p className="rune-name" role="status">{[fittedWords(picked), row.name.toLowerCase()].filter(Boolean).join(' ')}</p>
         <p role="status">{!changed ? 'Nothing is changed yet.' : effect?.of !== to ? 'Working out what changes…' : effect.error ? (ruledOut(effect.error) ? `It can't have these: ${errorMessage(effect.error)}.` : "Couldn't work out what changes just now.") : titled(effect.text)}</p>
       </div>
-      {leftOut(now, read.now).map((line) => <p key={line}>{line}</p>)}
       {read.unknown ? <p>If you change anything here, “{read.unknown}” is dropped from the line.</p> : null}
       <fieldset className="runes" ref={fields} disabled={!settled}>
         {potencies ? <Chips label="Potency" names={[['None', 0], ...Array.from({ length: potencies + mythicPotency }, (_, i) => [`+${i + 1}`, i + 1])]} value={now.potency} onPick={(potency) => put({ potency })} /> : null}
@@ -85,6 +84,7 @@ export default function Fittings({ worn, all: suits, creature, settled, flush, o
             {p.row.grades?.length > 1 ? p.row.grades.slice(0, tiersOf(p.row).length).map((_, at) => <button type="button" key={at} aria-pressed={at === p.at} onClick={() => change(i, { at })}>{titled(tiersOf(p.row)[at] || 'standard')}</button>) : null}
             <Choice rune={p.row.name} value={p.choices} onPick={(choices) => change(i, { choices })} />
             <button type="button" aria-label={`Remove ${printed(p.row.name)}`} onClick={() => { put({ property: property.filter((_, j) => j !== i) }); list.current?.focus() }}>Remove</button>
+            {leftOut(p, read.now) ? <p>{leftOut(p, read.now)}</p> : null}
           </fieldset>
         ))}
         {left.length ? (
