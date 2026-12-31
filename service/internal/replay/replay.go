@@ -142,6 +142,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		}
 		doc = s.creature
 	}
+	faults, first := 0, error(nil) // logged once a run: anyone can send hundreds of steps that break
 	for _, s := range c.Steps[:n] {
 		res := lab.Result{Step: s.ID}
 		last = Row{Before: doc}
@@ -207,6 +208,11 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 					res.Status = lab.Waiting
 				}
 				f.Retry = f.Retry || no.Again
+				if no.fault != nil {
+					if faults++; first == nil {
+						first = no.fault
+					}
+				}
 			default:
 				slog.Error("replay: step", "creature", c.ID, "step", s.ID, "err", err)
 				res.Status, res.Reason, done = lab.Pending, why(err), false
@@ -215,6 +221,9 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		}
 		last.After = doc
 		f.Results = append(f.Results, res)
+	}
+	if first != nil {
+		slog.Error("replay: broke", "creature", c.ID, "steps", faults, "first", first)
 	}
 	if done {
 		f.Key, f.Data, f.JSON = Key(c), r.build, doc
@@ -465,8 +474,7 @@ func ours(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return engineError{err}
 	}
-	slog.Error("replay: engine", "err", err)
-	return Refused{Reason: broke}
+	return Refused{Reason: broke, fault: err}
 }
 
 // cached returns the state at key, or makes and keeps it.

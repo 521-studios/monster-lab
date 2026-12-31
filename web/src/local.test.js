@@ -21,9 +21,8 @@ const base = { entry_id: 'e', game_id: 'g', version: '1.4' }
 const made = (r) => ({ replay: 'done', level: 3, mixed: false, json: { name: r.name, stat_block: { creature_type: { level: 3, size: 'Small', traits: [{ name: 'Goblin' }] } } }, ref: null })
 
 function open(kept, id, replay = async (r) => made(r)) {
-  const t = { says: [], asked: [], here: true }
+  const t = { says: [], asked: [] }
   const on = Object.fromEntries(['changed', 'made', 'behind', 'reopen'].map((k) => [k, (...a) => t.says.push([k, ...a])]))
-  on.open = () => t.here
   t.said = (k) => t.says.filter(([x]) => x === k).map(([, ...a]) => a)
   t.store = localStore({ record: kept.read(id), kept, replay: (r) => { t.asked.push(r); return replay(r) }, on, wait: async () => {} })
   return t
@@ -52,7 +51,7 @@ test('one changed in another tab is left as it is', async () => {
   const at = box()
   const kept = localCreatures(() => at)
   const id = newLocal(kept, { name: 'Goblin', base })
-  const [one, two] = [open(kept, id), open(kept, id)]
+  const [one, two] = [open(kept, id), open(localCreatures(() => at), id)]
   await one.store.rename('', 'First')
   await settle()
   await assert.rejects(async () => { await two.store.rename('', 'Second'); await settle(); await two.store.get() ; throw new Error('kept on') })
@@ -169,24 +168,39 @@ test('working a creature out never says who is signed in', async (t) => {
 })
 
 test('leaving one with a change on its way, and coming back, loses nothing', async () => {
-  for (const late of ['an answer', 'no answer', 'a refusal']) {
+  for (const late of ['an answer', 'no answer']) {
     const kept = localCreatures(((at) => () => at)(box()))
     const id = newLocal(kept, { name: 'Goblin', base })
     const answers = []
     const left = open(kept, id, (r) => new Promise((ok, no) => answers.push({ ok: () => ok(made(r)), no })))
     await left.store.rename('', 'Boss')
     await settle()
-    left.here = false
     const back = open(kept, id)
     for (let i = 0; i < 4; i++) {
       if (late === 'an answer') answers.at(-1).ok()
-      else answers.at(-1).no(Object.assign(new Error('no'), { status: late === 'a refusal' ? 400 : 429 }))
+      else answers.at(-1).no(Object.assign(new Error('no'), { status: 429 }))
       await settle()
     }
     assert.equal(kept.read(id).rev, 2, late)
     await back.store.rename('', 'Chief')
     await settle()
     assert.deepEqual([kept.read(id).name, back.said('reopen')], ['Chief', []], late)
+  }
+})
+
+test('a change refused after they left it goes back too, unless they have changed it since', async () => {
+  for (const [then, name, told] of [['stay away', 'Goblin', []], ['come back', 'Goblin', ['Goblin']], ['come back and change it', 'Chief', []]]) {
+    const kept = localCreatures(((at) => () => at)(box()))
+    const id = newLocal(kept, { name: 'Goblin', base })
+    let refuse
+    const left = open(kept, id, () => new Promise((_, no) => { refuse = () => no(Object.assign(new Error('no'), { status: 400 })) }))
+    await left.store.rename('', 'Bad')
+    await settle()
+    const back = then === 'stay away' ? null : open(kept, id)
+    if (name === 'Chief') await back.store.rename('', name)
+    refuse()
+    await settle()
+    assert.deepEqual([kept.read(id).name, back?.said('reopen').map(([r]) => r.name) ?? []], [name, told], then)
   }
 })
 
