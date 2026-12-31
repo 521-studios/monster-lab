@@ -6,6 +6,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto
 .brand-band { background: var(--org); color: #1d1206; }
 .brand-band h1 { font-size: 21px; }
 .brand-band .menu-trigger .release-tag { color: inherit; }
+.brand-band .apps, .band-right .account { flex: none; } /* a long email gives way first */
+.band-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.band-right .email { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title-bar { background: var(--dark); color: #f3ece1; }
 .title-bar h2 { font-size: 24px; }
 .title-bar > .menu { flex: 0 1 auto; }
@@ -18,7 +21,6 @@ h2.label { flex: 0 1 auto; }
 .title-bar :focus-visible { outline-color: #8fc3ff; }
 .menu { position: relative; }
 .menu-trigger { display: inline-flex; align-items: center; gap: 8px; border: 0; padding: 0 4px; font: inherit; text-align: left; }
-.account .label { display: inline-flex; align-items: center; gap: 8px; }
 .menu-trigger .caret { font-size: 0.6em; }
 .menu-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 50; width: min(20rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--muted); box-shadow: 0 8px 30px #0006; font: 16px/1.5 Roboto, system-ui, sans-serif; }
 .menu-list.right { left: auto; right: 0; }
@@ -74,7 +76,7 @@ h2.label { flex: 0 1 auto; }
 @media (max-width: 819px) {
   :root { --top: 96px; }
   .brand-band, .title-bar { height: 48px; position: relative; padding-block: 0; }
-  .account .email { display: none; }
+  .band-right .email { display: none; }
   .menu { position: static; }
   .menu-list, .menu-list.right { left: 0; right: 0; top: 100%; width: auto; }
   .menu-list a, .menu-list li > button { min-height: 48px; }
