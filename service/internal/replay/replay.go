@@ -179,6 +179,21 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 				if err != nil {
 					return state{}, err
 				}
+				for i, b := range s.Brings() {
+					if i == 0 {
+						continue // the template, credited above
+					}
+					entry, err := r.entry(ctx, b)
+					if err != nil {
+						return state{}, err
+					}
+					if credits, err = licenceOf(entry); err != nil {
+						return state{}, err
+					}
+					if st, err = credited(ctx, st, credits); err != nil {
+						return state{}, err
+					}
+				}
 				st.creature, err = engine.TagItems(ctx, st.creature, s.ID)
 				return st, ours(ctx, err)
 			})

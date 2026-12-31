@@ -166,6 +166,13 @@ func TestMixedIsShared(t *testing.T) {
 		seen(s[2]+" off", false, "", "")
 		c.do("DELETE", at, "", 200)
 	}
+	// A deity picked in a template brings its own.
+	const pick = `"game_id":"elite","version":"1.0","name":"W","selections":["odd",{"id":"c7/e0","option_indices":[1],"record":{%s},"answers":{"font":"heal"}}]`
+	at := step("template", fmt.Sprintf(pick, sword))
+	seen("a deity", true, rules+", T template", "Longsword")
+	c.do("PATCH", at, `{"on":false}`, 200)
+	seen("a deity off", false, "", "")
+	c.do("DELETE", at, "", 200)
 	c.do("POST", p+"/steps", tmpl("elite"), 201)
 	c.do("PATCH", edition, fmt.Sprintf(`{"params":{`+road+`}}`, "legacy"), 200)
 	seen("the edition", true, "T template", "the creature-building rules (Gamemastery Guide)")

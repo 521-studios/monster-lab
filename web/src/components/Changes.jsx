@@ -3,6 +3,7 @@ import { toCheck } from '../borrow.js'
 import { STAYS, changesOf } from '../history.js'
 import { errorMessage } from '../api/errors.js'
 import { needsChoice, uneven } from '../choices.js'
+import { deityOf } from '../deities.js'
 import { isSigned, parseFormula, shown, targetOf, valueAt } from '../numbers.js'
 import { numberOf } from '../skills.js'
 import { alreadyIn, picksIn } from '../options.js'
@@ -18,6 +19,8 @@ const CHECK = 'check its numbers'
 
 // Why a template refused the choices made in it.
 function refused(step, error) {
+  const deity = /deity .* not found/.test(errorMessage(error)) && deityOf(step.params)
+  if (deity) return `The rules no longer have ${deity.name}. Choose another.`
   const skill = /invalid skill name/.test(errorMessage(error)) && step.params.selections?.find((a) => a.skill)?.skill
   return skill ? `“${skill}” isn't a skill. Pick one from the list, or type a Lore such as Legal Lore.` : `One of the choices made here isn't one this ${step.kind} offers. Choose again, or clear them.`
 }

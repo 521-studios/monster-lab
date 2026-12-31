@@ -121,15 +121,17 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			add(p, "the creature-building rules ("+book+")")
 			continue
 		}
-		b := s.Brings()
-		if b == (lab.Base{}) {
-			continue
+		for i, b := range s.Brings() {
+			p, err := read(b)
+			if err != nil {
+				return nil, err
+			}
+			name := p.Name // a deity's
+			if i == 0 {
+				name = pieceName(s, p.Name)
+			}
+			add(p, name)
 		}
-		p, err := read(b)
-		if err != nil {
-			return nil, err
-		}
-		add(p, pieceName(s, p.Name))
 	}
 
 	section := licence{Name: under, Type: "section"}
