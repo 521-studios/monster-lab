@@ -43,14 +43,14 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
-// ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go.
+// ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go. note: goes over it all.
 // children(tools) goes under the changes. Its block is the finished creature, once it's settled.
 // refusal: why the app that keeps the creature wouldn't take a change. It comes with a new api,
 // which has what the creature went back to.
 // was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
 // inRow: { onClose, slot, start } in another app: a bar of its own instead of titleActions, with the
 // app's slot under it, and the changes folded up where there's no room beside the block. start: what is open at first, as adding has it.
-export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, onChanged = () => {}, children }) {
+export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, note, onChanged = () => {}, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [loaded, setLoaded] = useState(null) // { at: which base, entry }: the last one, until a switched creature's new one is here
@@ -100,6 +100,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   }
   const ahead = useRef(null)
   const act = useMemo(() => actions(api, id, () => latest.current, (steps) => ahead.current(steps)), [api, id])
+  const open = useRef(api)
+  open.current = api
   const history = useMemo(
     () =>
       createHistory({
@@ -113,13 +115,14 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
           const what = e.status ? `That wasn't saved: ${errorMessage(e)}.` : "The connection dropped, so that may not be saved."
           const now = await api.get(id).then(
             (c) => {
+              if (open.current !== api) return null // it was refused, and what it went back to is here already
               show(c)
               changed.current(c)
               return 'This is what is saved.'
             },
             (again) => (e.status === 401 && again.status === 401 ? '' : "Couldn't reload it either, so what you see may be out of date."),
           )
-          fail(`${what} ${now}`.trim())
+          if (now !== null) fail(`${what} ${now}`.trim())
         },
         onChange: () => redraw((n) => n + 1),
         onPending: (n) => setSaving((k) => k + n),
@@ -812,6 +815,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   return (
     <div className={`lab ${inRow ? 'in-row' : ''} ${unfolded ? 'unfolded' : ''}`} data-saving={saving ? '' : undefined} ref={root} onPointerDown={used} onFocus={used}>
       {titleActions && createPortal(undoRedo, titleActions)}
+      {note}
       {inRow ? (
         <div className="bar">
           {nameField}

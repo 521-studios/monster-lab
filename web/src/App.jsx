@@ -1,26 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, takeSignedOut, trySilentLogin, userinfoEmail } from './auth/oidc.js'
+import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, signedInAs, takeSignedOut, tokenOf, trySilentLogin, userinfoEmail } from './auth/oidc.js'
 import { setTokenProvider } from './api/token.js'
 import { lab } from './api/lab.js'
 import { underWay } from './api/client.js'
 import { errorMessage } from './api/errors.js'
 import { focusTitle } from './focus.js'
 import BrandBand from './components/BrandBand.jsx'
+import { config } from './config.js'
 import Creature from './components/Creature.jsx'
 import CreatureList from './components/CreatureList.jsx'
+import { CopyOffer, Kept } from './components/InBrowser.jsx'
+import LocalCreature from './components/LocalCreature.jsx'
 import Menu from './components/Menu.jsx'
 import Reports from './components/Reports.jsx'
 import SharedCreature from './components/SharedCreature.jsx'
-import Start, { Community } from './components/Start.jsx'
+import Start from './components/Start.jsx'
+import { local, newLocal } from './local.js'
 import { newName } from './roadmaps.js'
 import { refOf } from './ids.js'
+import { ulid } from './store.js'
 
 setTokenProvider(getAccessToken)
 
-// The page: your creature (?c=), a shared one (?shared=), an admin's ?reports, or a new creature.
+// The page: your creature (?c=), one in this browser (?local=), a shared one (?shared=), an admin's ?reports, or a new creature.
 const viewInURL = () => {
   const q = new URLSearchParams(window.location.search)
-  return { id: q.get('c'), shared: q.get('shared'), reports: q.has('reports') }
+  return { id: q.get('c'), localId: q.get('local'), shared: q.get('shared'), reports: q.has('reports') }
 }
 
 // Signs in (or tries to, silently) and resolves to the user, or null when signed
@@ -40,8 +45,11 @@ async function boot() {
   return getUser()
 }
 
+// One of the browser's that isn't in an account as it is now.
+const toCopy = (c) => !c.unreadable && !c.copied
+
 // A change on its way, or a box or form that's open.
-const unsaved = () => underWay() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
+const unsaved = () => underWay() || !local.keepsAll() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined: still finding out
@@ -52,7 +60,8 @@ export default function App() {
   const [sharedName, setSharedName] = useState(null)
   const [reports, setReports] = useState(undefined) // null: you're not an admin; undefined: still finding out
   const [reportsError, setReportsError] = useState(null)
-  const [q, setQ] = useState('') // the signed-out search
+  const [locals, setLocals] = useState(() => local.list()) // the browser's own
+  const [offer, setOffer] = useState(null) // to copy them: { asked: whether its button was pressed }
   const [error, setError] = useState(null)
   const [listError, setListError] = useState(null)
   const [listTry, setListTry] = useState(0)
@@ -76,10 +85,26 @@ export default function App() {
     }
     const onPop = () => setView(viewInURL())
     window.addEventListener('popstate', onPop)
+    const reread = () => setLocals(local.list()) // another tab changed one
+    window.addEventListener('storage', reread)
+    // Back can bring this page back as it was: not to someone who has signed out since, or to someone else.
+    const onShow = (e) => {
+      if (!e.persisted || signedInAs() === now.current) return
+      document.documentElement.hidden = true
+      window.removeEventListener('beforeunload', onLeave) // it asked when they left
+      window.location.reload()
+    }
+    window.addEventListener('pageshow', onShow)
+    // One the browser won't keep goes with the page: it asks first.
+    const onLeave = (e) => { if (!local.keepsAll()) e.preventDefault() }
+    window.addEventListener('beforeunload', onLeave)
     const off = onUserChange(setUser)
     onRenewal(unsaved, setRenewing)
     return () => {
       window.removeEventListener('popstate', onPop)
+      window.removeEventListener('storage', reread)
+      window.removeEventListener('pageshow', onShow)
+      window.removeEventListener('beforeunload', onLeave)
       off()
     }
   }, [])
@@ -112,6 +137,10 @@ export default function App() {
   }, [sub, listTry])
 
   useEffect(() => {
+    setOffer(sub && !local.later() && local.list().some(toCopy) ? {} : null)
+  }, [sub])
+
+  useEffect(() => {
     if (view.reports && reports) loadReports() // there may be new ones
   }, [view.reports])
 
@@ -122,18 +151,29 @@ export default function App() {
     setError(null)
     window.scrollTo(0, 0)
   }
-  const { id, shared } = view
+  const { id, localId, shared } = view
   const open = (next) => go(next && { c: next })
   const openShared = (next) => go({ shared: next })
   // The list is newest first, and a changed creature is the newest.
   const changed = (c) => setCreatures((l) => [c, ...(l || []).filter((x) => x.id !== c.id)])
+  const reread = () => setLocals(local.list())
+  // Where a creature lives is decided here, when it's made, by whether someone is signed in.
+  const keep = (record) => {
+    const made = newLocal(local, record)
+    navigator.storage?.persist?.().catch(() => {}) // asks the browser not to clear it by itself
+    reread()
+    go({ local: made })
+  }
   const create = async (r) => {
-    const c = await lab.create({ name: `Altered ${r.name}`, base: refOf({ entry_id: r.entry_id, game_id: r.game_id, version: r.current_schema_version }) })
+    const record = { name: `Altered ${r.name}`, base: refOf({ entry_id: r.entry_id, game_id: r.game_id, version: r.current_schema_version }) }
+    if (!user) return keep({ ...record, level: r.level })
+    const c = await lab.create(record)
     changed(c)
     open(c.id)
   }
 
   const build = async (road_map) => {
+    if (!user) return keep({ name: newName(road_map), steps: [{ id: ulid(), kind: 'roadmap', on: true, v: 1, params: { road_map, level: 1 } }], level: 1 })
     const { id } = await lab.create({ name: newName(road_map) })
     const c = await lab.addStep(id, { kind: 'roadmap', params: { road_map, level: 1 } }).catch(async (e) => {
       await lab.remove(id).catch(() => {}) // don't leave an empty one behind
@@ -143,32 +183,41 @@ export default function App() {
     open(c.id)
   }
 
-  const mine = creatures?.find((c) => c.id === id)
-  const at = id ? 'mine' : shared ? 'shared' : view.reports ? 'reports' : 'new'
-  const name = { mine: mine?.name, shared: sharedName, reports: 'Reports' }[at]
+  const left = user ? locals.filter(toCopy) : []
+  const mine = user && creatures?.find((c) => c.id === id)
+  const here = locals.find((c) => c.id === localId)
+  const at = id && user ? 'mine' : localId ? 'local' : shared ? 'shared' : view.reports && user ? 'reports' : 'new'
+  const name = { mine: mine?.name, local: here?.name, shared: sharedName, reports: 'Reports' }[at]
   useEffect(() => {
     document.title = name ? `${name} · Monster Lab` : 'Monster Lab'
   }, [name])
 
   const list = (
-    <CreatureList creatures={creatures || []} current={id} at={at} reports={reports?.reduce((n, c) => n + c.reports.length, 0)} onOpen={open} onNew={() => go()} onReports={() => go({ reports: '' })} />
+    user ? (
+      <CreatureList creatures={creatures || []} current={id} at={at} reports={reports?.reduce((n, c) => n + c.reports.length, 0)} inBrowser={offer ? 0 : left.length} onOpen={open} onNew={() => go()} onReports={() => go({ reports: '' })} onCopy={() => setOffer({ asked: true })} />
+    ) : <CreatureList creatures={locals} current={localId} at={at} onOpen={(next) => go({ local: next })} onNew={() => go()} />
   )
+  const readable = locals.filter((c) => !c.unreadable)
+  const signIn = () => login().catch((e) => setError(`Couldn't sign in: ${errorMessage(e)}`))
+  const deleteAll = () => {
+    readable.forEach((c) => local.remove(c.id))
+    reread()
+    if (localId) go()
+    focusTitle()
+  }
+  const kept = (className, all = true) => (user ? null : <Kept className={className} count={readable.length} onSignIn={signIn} onDeleteAll={all ? deleteAll : null} />)
   const page = shared ? <SharedCreature key={shared} id={shared} onName={setSharedName} onOpenOwn={open} onMore={() => go()} /> : null
   return (
     <>
       <div className="top">
-        <BrandBand signedIn={Boolean(user)} email={email} onSignOut={logout} />
-        {user ? (
+        <BrandBand signedIn={Boolean(user)} email={email} onSignIn={user === null ? signIn : null} onSignOut={logout} />
+        {user !== undefined ? (
           <div className="title-bar">
             <Menu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
               {list}
             </Menu>
             {mine?.share?.on ? <span className="mark">{mine.share.hidden ? 'Hidden' : 'Shared'}</span> : null}
             <div className="actions" ref={setActions} />
-          </div>
-        ) : user === null && shared ? (
-          <div className="title-bar">
-            <h2 className="label">{name || 'Shared creature'}</h2>
           </div>
         ) : null}
       </div>
@@ -183,30 +232,31 @@ export default function App() {
           {listError} <button type="button" onClick={() => { focusTitle(); setListTry(listTry + 1) }}>Try again</button>
         </p>
       ) : null}
+      {user && offer ? (
+        <CopyOffer
+          key={`${sub} ${Boolean(offer.asked)}`}
+          focus={offer.asked}
+          offered={left}
+          copy={({ id: copy_of, name, base, steps }) => lab.create({ name, ...(base ? { base } : {}), steps, copy_of }, { tokenProvider: () => tokenOf(sub) })}
+          onCopied={(from, c) => { changed(c); if (from === viewInURL().localId) open(c.id) }}
+          onChange={reread}
+          onClose={() => { setOffer(null); focusTitle() }}
+        />
+      ) : null}
       {user === undefined ? (
         <p className="page-note mute">Loading…</p>
-      ) : !user && shared ? (
-        <main className="columns no-list">{page}</main>
-      ) : !user ? (
-        <main className="home">
-          <h2>Change a creature, or make it your own</h2>
-          <p>Start from any published monster or NPC, add templates such as Elite or Skeleton, and keep the result.</p>
-          {signedOut ? <p>You're signed out of every 521 app in this browser.</p> : null}
-          <button type="button" className="primary" onClick={login}>Sign in</button>
-          <div className="search-bar">
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search community creatures" aria-label="Search community creatures" />
-          </div>
-          <Community alone q={q} onOpen={openShared} />
-        </main>
       ) : (
-        <main className="columns">
-          <nav className="panel" aria-label="Your creatures">
-            <h2>Creatures</h2>
-            {creatures || listError ? list : <p className="mute">Loading…</p>}
-          </nav>
+        <main className={`columns ${user || locals.length ? '' : 'no-list'}`}>
+          {user || locals.length ? (
+            <nav className="panel" aria-label="Your creatures">
+              <h2>Creatures</h2>
+              {!user || creatures || listError ? list : <p className="mute">Loading…</p>}
+              {kept()}
+            </nav>
+          ) : null}
           {page ? (
             page
-          ) : view.reports ? (
+          ) : at === 'reports' ? (
             <div className="alone">
               {reportsError ? (
                 <p className="error" role="alert">
@@ -215,13 +265,29 @@ export default function App() {
               ) : null}
               {reports ? <Reports creatures={reports} onChange={loadReports} onOpen={openShared} /> : reportsError ? null : <p className="mute">{reports === null ? 'Only an admin can see reports.' : 'Loading…'}</p>}
             </div>
-          ) : id ? (
+          ) : at === 'local' ? (
+            <>
+              <LocalCreature key={localId} id={localId} titleActions={actions} onChange={reread} onDeleted={() => { reread(); go(); focusTitle() }} onNew={() => go()} onSignIn={user ? null : signIn} onCopy={user && !offer && left.some((c) => c.id === localId) ? () => setOffer({ asked: true }) : null} />
+              {kept('narrow', false)}
+            </>
+          ) : at === 'mine' ? (
             <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (
-            <Start onCreate={create} onBuild={build} onOpenShared={openShared} />
+            <Start onCreate={create} onBuild={build} onOpenShared={openShared}>
+              {signedOut && !user ? <p>You're signed out of every 521 app in this browser.</p> : null}
+              {id ? <p className="notice" role="status">Sign in to open this creature.</p> : null}
+              {!user && locals.length ? (
+                <section className="narrow" aria-labelledby="yours">
+                  <h3 id="yours">Your creatures</h3>
+                  <CreatureList creatures={locals} at="list" onOpen={(next) => go({ local: next })} />
+                  {kept()}
+                </section>
+              ) : null}
+            </Start>
           )}
         </main>
       )}
+      {user === null && config.reports ? <p className="foot"><button type="button" className="link" onClick={signIn}>Sign in to report a problem</button></p> : null}
     </>
   )
 }

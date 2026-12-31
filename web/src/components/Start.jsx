@@ -31,8 +31,7 @@ function Rows({ rows, busy, onPick }) {
 }
 
 // Creatures that others share. Opening one shows its page; it isn't copied.
-// alone: nothing else on the page answers the search.
-export function Community({ q, alone, onOpen }) {
+function Community({ q, onOpen }) {
   const [found, setFound] = useState(null)
   const [error, setError] = useState(null)
   useEffect(() => {
@@ -51,7 +50,7 @@ export function Community({ q, alone, onOpen }) {
     }
   }, [q])
   if (error) return <p className="error" role="alert">{error}</p>
-  if (!found?.rows.length) return found && q && alone ? <p>No community creature matches “{q}”.</p> : null
+  if (!found?.rows.length) return null
   return (
     <>
       <h3>From the community {count(found)}</h3>
@@ -72,7 +71,8 @@ export function Community({ q, alone, onOpen }) {
 }
 
 // Pick a published creature, or a road map: the Lab makes your own straight away.
-export default function Start({ onCreate, onBuild, onOpenShared }) {
+// children: goes under the first line.
+export default function Start({ onCreate, onBuild, onOpenShared, children }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -110,6 +110,7 @@ export default function Start({ onCreate, onBuild, onOpenShared }) {
   return (
     <section className="start">
       <p>Choose a published creature to start from, or build one from scratch. It's your own to change.</p>
+      {children}
       <div className="search-bar">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
       </div>

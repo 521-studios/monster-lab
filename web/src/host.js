@@ -91,6 +91,6 @@ export function hostStore({ value, onChange, replay, onRefused, wait = later }) 
   }
   return {
     get: async () => now,
-    ...Object.fromEntries(['rename', 'addStep', 'addGroup', 'editStep', 'removeStep'].map((call) => [call, change(call)])),
+    ...Object.fromEntries(['rename', 'addStep', 'addGroup', 'editStep', 'removeStep', 'switchEdition'].map((call) => [call, change(call)])),
   }
 }

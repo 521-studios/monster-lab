@@ -6,7 +6,8 @@ import { config } from '../config.js'
 import { accountLinks, appLinks } from '../links.js'
 
 // data-report-hide keeps an email out of a report's picture: mark anything else that shows one.
-export default function BrandBand({ signedIn, email, onSignOut }) {
+// onSignIn: null until it's known that no one is signed in.
+export default function BrandBand({ signedIn, email, onSignIn, onSignOut }) {
   const account = accountLinks(config, window.location.href)
   return (
     <header className="brand-band">
@@ -66,6 +67,8 @@ export default function BrandBand({ signedIn, email, onSignOut }) {
             </ul>
           </Menu>
         </div>
+      ) : onSignIn ? (
+        <button type="button" className="sign-in" onClick={onSignIn}>Sign in</button>
       ) : null}
     </header>
   )

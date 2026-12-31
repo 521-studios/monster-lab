@@ -21,12 +21,15 @@ export { alignmentStep } from '../items.js' // for an app that turns changes of 
 // change was still on its way. onClose: for its Done button. start: 'template' opens it on the search for a
 // template, in view. Read once. children: the
 // app's own line, between the bar and the stat block.
+// The edition switch isn't offered in another app yet: Encounter Builder doesn't follow a new base.
+const withoutSwitch = ({ switchEdition, ...store }) => store
+
 export default function Lab({ value, was, gear, onChange, onRefused, onClose, start, children }) {
   const told = useRef()
   told.current = { onChange, onRefused }
   const open = (record, refusal) => ({
     refusal,
-    store: hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current.onChange(r), onRefused: (last, why) => { setNow(open(last, why)); told.current.onRefused?.(last, why) } }),
+    store: withoutSwitch(hostStore({ value: record, replay: lab.replay, onChange: (r) => told.current.onChange(r), onRefused: (last, why) => { setNow(open(last, why)); told.current.onRefused?.(last, why) } })),
   })
   const [{ store, refusal }, setNow] = useState(() => open(value))
   return <Editor api={store} id="" was={was} gear={gear} refusal={refusal} inRow={{ onClose, slot: children, start }} />
