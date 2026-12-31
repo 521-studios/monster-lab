@@ -28,6 +28,8 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
   const [error, setError] = useState(null)
   const [failed, setFailed] = useState(false) // its runes couldn't be looked up
   const [tries, setTries] = useState(0)
+  const [looking, setLooking] = useState(false) // trying again
+  const fields = useRef(null)
   const [to, setTo] = useState(null) // as chosen, until it's saved
   const [picked, setPicked] = useState(null) // the property rune in the list: { rune, names: its grades, or null while they're asked for }
   const list = useRef(null)
@@ -39,14 +41,18 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
         if (!alive) return
         setError(null)
         setFailed(false)
+        setLooking(false)
         setAll(found || NONE)
         setTo((t) => t && readRunes({ ...entry, name: runedName(t) }, knownIn(found || NONE))) // chosen while they were missing
         if (!found) setError("This weapon isn't in the published rules, so only its potency and striking runes can be named here.")
       },
-      (e) => alive && (setAll(NONE), setFailed(true), setError(`Couldn't look up its runes: ${errorMessage(e)}. You can still name its potency and striking, but other apps won't know what's on it.`)),
+      (e) => alive && (setAll(NONE), setFailed(true), setLooking(false), setError(`Couldn't look up its runes: ${errorMessage(e)}. You can still name its potency and striking, but other apps won't know about them.`)),
     )
     return () => { alive = false }
   }, [link['game-obj'], link.aonid, entry.entry_id, tries])
+
+  // Try again goes once it has worked, and the focus with it.
+  useEffect(() => { if (tries && !failed && document.activeElement === document.body) fields.current?.querySelector('button')?.focus() }, [failed])
 
   const from = all && readRunes(entry, knownIn(all))
   const now = to ?? from
@@ -106,9 +112,10 @@ export default function Runes({ entry, creature, settled, onGo, onSave, onRemove
           ))}. Swapping the weapon later takes the runes off again.
         </> : 'This names what is on it. No Strike on the stat block uses it, so no numbers change.'}
       </p>
-      {error ? <p className="error" role="alert">{error}{failed ? <> <button type="button" onClick={() => setTries(tries + 1)}>Try again</button></> : null}</p> : null}
+      {error ? <p className={looking ? 'mute' : 'error'} role="alert">{looking ? 'Looking up its runes…' : error}</p> : null}
+      {failed ? <p><button type="button" aria-disabled={looking} onClick={() => { if (!looking) { setLooking(true); setTries(tries + 1) } }}>Try again</button></p> : null}
       {!now ? <p className="mute">Loading…</p> : (
-        <fieldset className="runes" disabled={!settled}>
+        <fieldset className="runes" ref={fields} disabled={!settled}>
           <Chips label="Potency" names={[['None', 0], ...[1, 2, 3, ...(mythic ? [4] : [])].map((n) => [`+${n}`, n])]} value={now.potency} onPick={(potency) => put({ potency })} />
           <Chips label="Striking" names={[['None', ''], ...[...STRIKING, ...(mythic ? [MYTHIC] : [])].map((s) => [s === 'striking' ? 'Striking' : s[0].toUpperCase() + s.slice(1).replace(' striking', ''), s])]} value={now.striking} onPick={(striking) => put({ striking })} />
           {now.property.length ? (
