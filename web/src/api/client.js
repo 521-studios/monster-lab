@@ -42,8 +42,21 @@ async function parseBody(res) {
   }
 }
 
+// Whether a change is on its way to the API.
+let changes = 0
+export const underWay = () => changes > 0
+
 // tokenProvider is injectable for testing; defaults to the wired OIDC session.
-export async function request(method, path, { body, tokenProvider = getToken, fetchImpl = fetch } = {}) {
+export async function request(method, path, options) {
+  const n = method === 'GET' ? 0 : 1
+  changes += n
+  try {
+    return await send(method, path, options)
+  } finally {
+    changes -= n
+  }
+}
+async function send(method, path, { body, tokenProvider = getToken, fetchImpl = fetch } = {}) {
   const token = await tokenProvider()
   const bodyStr = body !== undefined ? JSON.stringify(body) : undefined
   const headers = buildHeaders(token, { json: bodyStr !== undefined })

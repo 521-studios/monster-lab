@@ -9,7 +9,7 @@
 // session across a long sitting.
 import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts'
 import { config } from '../config.js'
-import { SSO_TRIED_KEY, createSessionCheck, shouldTrySilent } from './sso.js'
+import { RENEWED_KEY, SSO_TRIED_KEY, createSessionCheck, isNoSession, landing, mayRenew, shouldTrySilent } from './sso.js'
 
 if (!config.authority) {
   // Fail loud: a missing authority silently breaks login otherwise.
@@ -43,10 +43,34 @@ const readUser = () => {
   const s = window.localStorage.getItem(userKey)
   return s ? User.fromStorageString(s) : null
 }
+// Unsaved work, which a redirect would lose: App says what that is, and shows that the sign-in needs renewing.
+let unsaved = () => false
+let onWaiting = () => {}
+let waiting = false
+const wait = (on) => onWaiting((waiting = on))
+export function onRenewal(isUnsaved, cb) {
+  unsaved = isUnsaved
+  onWaiting = cb
+}
+// Leaves for auth-service, which sends us back signed in, or with login_required if the session ended.
+// The stored user stays until then: other tabs are still using it.
+export function renewSignIn(u = readUser()) {
+  window.sessionStorage.setItem(SSO_TRIED_KEY, '1')
+  return userManager.signinRedirect({ prompt: 'none', state: { back: window.location.search, renewing: u?.profile.sub } })
+}
+async function renew(u) {
+  if (!config.sso) return false
+  if (unsaved()) wait(true)
+  else if (!mayRenew({ storage: window.sessionStorage })) return false
+  else await renewSignIn(u)
+  return true
+}
+
 export const checkSession = createSessionCheck({
   getUser: async () => readUser(),
   refresh: () => userManager.signinSilent(), // the refresh_token grant: one POST, no iframe or redirect
   removeUser: () => userManager.removeUser(),
+  renew,
   fresh: (u) => userManager.events.load(u), // another tab's tokens: move this tab's expiry timer to them
   retry: () => scheduleRetry(),
   lock,
@@ -68,9 +92,13 @@ function scheduleRetry() {
 }
 userManager.events.addUserLoaded((u) => {
   backoff = 30_000
+  wait(false)
   scheduleRefresh(u)
 })
-userManager.events.addUserUnloaded(() => clearTimeout(timer))
+userManager.events.addUserUnloaded(() => {
+  wait(false)
+  clearTimeout(timer)
+})
 scheduleRefresh(readUser())
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') checkSession()
@@ -92,7 +120,7 @@ export function onUserChange(cb) {
   const onExpired = async () => {
     await checkSession()
     const u = readUser()
-    if (!u || u.expired) cb(null)
+    if (!waiting && (!u || u.expired)) cb(null)
   }
   userManager.events.addUserLoaded(onLoaded)
   userManager.events.addUserUnloaded(onGone)
@@ -121,9 +149,16 @@ export async function trySilentLogin() {
   return true
 }
 
-// Called on /auth/callback: exchanges the code (+ PKCE verifier) for tokens.
-export function completeLogin() {
-  return userManager.signinRedirectCallback()
+// Called on /auth/callback: exchanges the code (+ PKCE verifier) for tokens. Resolves to the
+// query to go back to. A renewal that finds no session, or someone else's, signs out.
+export async function completeLogin() {
+  const answer = await userManager.signinRedirectCallback().catch((e) => e)
+  const { state, profile } = answer
+  if (state?.renewing) window.sessionStorage.setItem(RENEWED_KEY, String(Date.now())) // now, not on leaving: a renewal cut short may try again
+  if (answer instanceof Error && !isNoSession(answer)) throw answer
+  const { back, stays } = landing(state, profile?.sub)
+  if (!stays) await userManager.removeUser()
+  return back
 }
 
 // Sign out. With SSO, of every 521 app in this browser (Devon's choice, sso.md):
