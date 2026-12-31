@@ -136,11 +136,12 @@ export function actions(api, id, latest, ahead = () => {}) {
     return steps.some((s) => group && s.group === group && s.params.name === other) ? undefined : other
   }
   return {
-    // Several steps as one change, at the end or at index.
-    addGroup(steps, index) {
+    // Several steps as one change, at the end or at index. going: as in add.
+    addGroup(steps, index, going = []) {
       let body = steps
       return {
         do: async () => {
+          if (body.some((s) => s.kind === 'template')) ahead(latest().steps.toSpliced(index ?? Infinity, 0, ...body.map((s) => ({ on: true, ...s }))).filter((s) => !going.some((g) => g.id === s.id)))
           const c = await api.addGroup(id, { steps: body, index })
           body = c.steps.slice(index ?? -steps.length).slice(0, steps.length) // with their ids, as in add
           return c
@@ -362,10 +363,10 @@ export function actions(api, id, latest, ahead = () => {}) {
     // The same for an option its published creature prints. It goes first, as its numbers are printed for the unchanged creature.
     // find() gets the steps for the templates printed with it, as one change with it; one that's on already isn't added again.
     option({ id: option, name, templates }, find) {
-      return this.press((s) => s.kind === 'option' && s.params.option === option, against(templates), async () => {
+      return this.press((s) => s.kind === 'option' && s.params.option === option, against(templates), async (going) => {
         const steps = [{ kind: 'option', id: ulid(), params: { option, name } }]
         for (const t of await find()) if (!templateOn(latest().steps, t.params.name)) steps.push({ id: ulid(), ...t })
-        return steps.length > 1 ? this.addGroup(steps, 0) : this.add({ ...steps[0], index: 0 })
+        return steps.length > 1 ? this.addGroup(steps, 0, going) : this.add({ ...steps[0], index: 0 })
       })
     },
     // make(going) gives the action that adds what mine(step) finds none of. The templates named other go when it goes on:
