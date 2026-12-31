@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { CreatureStatBlock, Markdown } from '@521studios/pfsrd2-display'
+import { CreatureStatBlock } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { focusTitle } from '../focus.js'
 import { idOf } from '../ids.js'
 import Guard from './Guard.jsx'
-import { UNDER } from '../licence.js'
-import UnderEach from './UnderEach.jsx'
+import Paper from './Paper.jsx'
+import { Licence } from './UnderEach.jsx'
 
 const maxReason = 500
 
@@ -72,8 +72,7 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           <details className="licence">
             <summary>Licence and credits</summary>
             <Guard block={license} message="The licence can't be drawn.">
-              <UnderEach licence={license} />
-              <Licence section={license} />
+              <Licence licence={license} />
             </Guard>
           </details>
         ) : null}
@@ -89,19 +88,10 @@ export default function SharedCreature({ id, onName, onOpenOwn, onMore }) {
           {creature.mine ? <button type="button" className="primary" onClick={() => onOpenOwn(id)}>Change it</button> : null}
           {more}
         </div>
+        <Paper block={creature.json} name={creature.name} licence={license} from={Boolean(from)} changed={creature.changed} author={creature.author_name} />
         {creature.mine ? null : <Report id={id} />}
       </aside>
     </div>
-  )
-}
-
-function Licence({ section }) {
-  return (
-    <>
-      <h3>{section.name}</h3>
-      <Markdown block text={section.text} />
-      {(section.sections || []).filter((s) => s.name !== UNDER).map((s, i) => <Licence key={i} section={s} />)}
-    </>
   )
 }
 

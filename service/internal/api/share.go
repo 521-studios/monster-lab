@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/521studios/monster-lab/internal/auth"
 	"github.com/521studios/monster-lab/internal/lab"
@@ -88,11 +89,12 @@ func (h creatures) shared(w http.ResponseWriter, r *http.Request) {
 	v := view(c)
 	reply(w, http.StatusOK, struct {
 		lab.Summary
-		Mine   bool            `json:"mine"`
-		Hidden bool            `json:"hidden"`
-		Replay string          `json:"replay"`
-		JSON   json.RawMessage `json:"json"`
-	}{v.Listing(), c.Owner == auth.Subject(r.Context()), c.Share.Hidden, v.Replay, v.JSON}, nil)
+		Mine    bool            `json:"mine"`
+		Hidden  bool            `json:"hidden"`
+		Replay  string          `json:"replay"`
+		JSON    json.RawMessage `json:"json"`
+		Changed bool            `json:"changed"`
+	}{v.Listing(), c.Owner == auth.Subject(r.Context()), c.Share.Hidden, v.Replay, v.JSON, slices.ContainsFunc(c.Steps, func(s lab.Step) bool { return s.On })}, nil)
 }
 
 func (h creatures) report(w http.ResponseWriter, r *http.Request) {

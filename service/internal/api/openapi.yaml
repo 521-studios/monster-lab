@@ -592,9 +592,10 @@ components:
       allOf:
         - { $ref: "#/components/schemas/CreatureSummary" }
         - type: object
-          required: [author_name, mine, hidden, replay, json]
+          required: [author_name, mine, hidden, replay, json, changed]
           properties:
             mine: { type: boolean, description: "It's yours" }
+            changed: { type: boolean, description: "It has a change that's switched on, or a road map" }
             hidden: { type: boolean, description: Only its owner and admins get a hidden one }
             replay: { type: string, enum: [done, pending], description: "As on `Creature`" }
             json: { type: [object, "null"], description: "The finished creature, with its `license` and `sources`. The licence credits the book it starts from (for one built from scratch, GM Core or the Gamemastery Guide) and its templates' books. A shared creature's also has a copyright line for its owner, if it's built from scratch or has a change that isn't a template or a printed option, by its name and `author_name`." }
