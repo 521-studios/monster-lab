@@ -83,9 +83,11 @@ test("a shield's reinforcing rune is unknown in an edition that has none, so the
   assert.equal(unknown, 'lesser reinforcing')
 })
 
-test('mythic resilient is said to go in an edition that has none, not made plain resilient', () => {
+test('the box says a mythic rune goes in an edition that has none', () => {
   const legacy = { ...all, fundamental: all.fundamental.filter((r) => !r.name.startsWith('Mythic')) }
   assert.equal(read('mythic resilient chain mail').unknown, '')
   assert.equal(read('mythic resilient chain mail').now.tough, 4)
   assert.equal(read('mythic resilient chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, 'mythic')
+  assert.equal(read('+4 chain mail').now.potency, 4)
+  assert.equal(read('+4 chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, '+4')
 })

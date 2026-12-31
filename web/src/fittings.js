@@ -64,7 +64,9 @@ export function readFittings(entry, item, slot, all) {
     return m
   }
   const { slot: name, tiers } = TOUGH[slot]
-  const potency = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
+  const plus = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
+  const [most, myth] = gradesIn(all, 'armor_potency')
+  const potency = plus > most + myth ? 0 : plus // +4 is mythic, which legacy has none of
   const tough = slotted(all, name) && take(new RegExp(`(?<!\\S)(?:(${[...tiers, slotted(all, name, true) && 'mythic'].filter(Boolean).join('|')}) )?${name}(?!\\S)`))
   const one = (rows, grades) => {
     const names = [...rows].sort((a, b) => b.name.length - a.name.length)
@@ -84,7 +86,7 @@ export function readFittings(entry, item, slot, all) {
       property: property.filter((p) => !strange.includes(p)).sort((a, b) => a.index - b.index).map(({ row, at }) => ({ row, at })),
       material: material && { row: material.row, grade: material.grade.replace('-grade', '') },
     },
-    unknown: [...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`.trim()), ...chosen].join(' '),
+    unknown: [...(potency === plus ? [] : [`+${plus}`]), ...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`.trim()), ...chosen].join(' '),
   }
 }
 
