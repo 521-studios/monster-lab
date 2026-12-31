@@ -77,13 +77,14 @@ export default function Popup({ name, onFlush = () => {}, onClose, children }) {
       const at = anchor(el)?.getBoundingClientRect()
       if (!at || !el.popover) return
       const bar = headers(el) // a tall box covers its button before the title bar
-      el.style.setProperty('--room', `${window.innerHeight - bar - 16}px`)
+      el.style.setProperty('--box-room', `${window.innerHeight - bar - 16}px`)
       const { width, height } = el.getBoundingClientRect()
       const below = at.bottom + 8
       el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - width - 8))}px`
       el.style.top = `${below + height <= window.innerHeight - 8 ? below : Math.max(bar + 8, Math.min(at.top, window.innerHeight) - height - 8)}px`
     }
-    const grown = new ResizeObserver(place) // as search results arrive; it also runs at once
+    place() // before it's watched, as this can change its size
+    const grown = new ResizeObserver(place) // as search results arrive
     grown.observe(root.current)
     window.addEventListener('scroll', place, true) // a pane's too
     window.addEventListener('resize', place)
