@@ -1,4 +1,4 @@
-// Keeps a creature in memory for a host that stores it itself: { name, base, steps }. It has
+// Keeps a creature in memory for a host that stores it itself: { name, base, steps }, and what came() says. It has
 // the calls of ./api/lab.js that the editor makes, and keeps steps as the Lab's API does
 // (service/internal/lab/lab.go): both pass service/internal/api/testdata/steps.json.
 // It doesn't check what's in a step: the editor writes them, and /replay checks them.
@@ -13,8 +13,14 @@ export function ulid() {
 
 const refuse = (status, message) => { throw Object.assign(new Error(message), { status, body: { error: status === 409 ? 'step_exists' : 'invalid_request', error_description: message } }) }
 
+// What a copy of someone's shared creature came with, which goes wherever its record does and never changes
+// (521-architect monster-lab.md section 5.2): credits, for its licence, and copied, which tells their changes from yours.
+export const came = ({ credits, copied }) => ({ ...(credits?.length ? { credits } : {}), ...(copied?.length ? { copied } : {}) })
+
+export const basedOn = (credits) => (credits?.length ? `Based on ${credits.at(-1).title} by ${credits.at(-1).author}` : '')
+
 export function memoryStore(record, id = ulid) {
-  let now = { name: record.name, base: record.base ?? null, steps: record.steps ?? [] }
+  let now = { name: record.name, base: record.base ?? null, steps: record.steps ?? [], ...came(record) }
   const save = (more) => (now = { ...now, ...more })
   // Every step that changes along with the one called stepId.
   const mates = (stepId) => {

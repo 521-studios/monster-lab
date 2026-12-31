@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
-import { published } from '../ids.js'
 import { booksIn, licencesIn } from '../licence.js'
 import NameField from './NameField.jsx'
 import UnderEach from './UnderEach.jsx'
@@ -47,12 +46,11 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const stop = <button type="button" onClick={() => finish(onStop)}>Stop sharing</button>
   const { license } = creature.json || {}
   const books = booksIn(license)
-  // As the API decides it: templates and printed options are published, so they aren't the GM's.
-  const original = !creature.base || (creature.results || []).some((r) => ['applied', 'pending'].includes(r.status) && !published(creature.steps.find((s) => s.id === r.step)))
+  const { original } = creature
   const list = (names) => new Intl.ListFormat('en-GB').format(names)
   const under = <UnderEach licence={license} />
 
-  const kept = <p id="credit-kept" className="mute">Games that add this creature may keep the name, even if you stop sharing it or delete your account.</p>
+  const kept = <p id="credit-kept" className="mute">Copies of this creature, and games that add it, keep it and the name even if you stop sharing it or delete your account.</p>
   let body
   if (hidden) {
     body = (
@@ -64,7 +62,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   } else if (on) {
     body = (
       <>
-        <p>Shared with the community, credited to {creature.share.author_name}. Changes you make show there; games that already added it keep their copy until the GM updates it.</p>
+        <p>Shared with the community, credited to {creature.share.author_name}. Anyone can make their own copy of it, with the changes that made it. Changes you make show there; games that already added it keep their copy until the GM updates it, and people's own copies stay as they are.</p>
         {under}
         <NameField key={`${fails} ${creature.share.author_name}`} label="Credit as" name={creature.share.author_name} maxLength={maxAuthor} aria-describedby="credit-kept" onRename={(to) => run(() => onShare(to))} />
         {kept}
@@ -88,7 +86,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
         <p id="credit-hint" className={missing && !author.trim() ? 'error' : 'mute'}>Required. Everyone sees it, so use a name, not an email address.</p>
         {kept}
         <p>
-          Anyone will be able to find and read {creature.name}.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
+          Anyone will be able to find and read {creature.name}, and to make their own copy with each change you have switched on, even text that a later change replaced.{license ? ` It goes out under ${list(licencesIn(license).map((l) => `the ${l}`))}${books.length ? `, crediting ${list(books)}` : ''}${original ? ', with a copyright line in your name for what you added' : ''}.` : ''}
         </p>
         {under}
         <div className="row">

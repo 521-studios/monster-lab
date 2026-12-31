@@ -124,7 +124,7 @@ test('what a full or blocked browser will not take is there until the page close
 test('what it cannot read is listed, and never written over or deleted', () => {
   const at = box()
   const kept = localCreatures(() => at)
-  const newer = JSON.stringify({ format: 2, id: 'B', name: 'Later', steps: [], rev: 4 })
+  const newer = JSON.stringify({ format: 3, id: 'B', name: 'Later', steps: [], rev: 4 })
   at.m.set('monsterlab.creature.A', '{"half').set('monsterlab.creature.B', newer).set('other', 'x')
   assert.deepEqual(kept.list(), [{ id: 'A', unreadable: true }, { id: 'B', unreadable: true }])
   for (const id of ['A', 'B']) {
@@ -255,4 +255,26 @@ test('leaving one while it is being worked out, and coming back, does not refuse
   await back.store.rename('', 'Chief')
   await settle()
   assert.deepEqual([kept.read(id).name, back.said('reopen')], ['Chief', []])
+})
+
+test('a copy of a shared creature keeps its credits through every change, answer and refusal', async () => {
+  const from = { credits: [{ title: 'Boss', author: 'Ann', year: 2026 }], copied: ['0123456789abcdef0123456789abcdef'] }
+  const at = box()
+  const kept = localCreatures(() => at)
+  const id = newLocal(kept, { name: 'Goblin', base, ...from })
+  const has = (r) => assert.deepEqual({ credits: r.credits, copied: r.copied }, from)
+  has(kept.read(id))
+  assert.equal(kept.read(id).format, 2)
+  const t = open(kept, id, async (r) => { if (r.name === 'No') throw Object.assign(new Error('no'), { status: 400 }); return made(r) })
+  await t.store.rename('', 'Boss')
+  await t.store.addStep('', { kind: 'set', params: { target: '/x', value: 1 } })
+  await settle()
+  t.asked.forEach(has)
+  has(kept.read(id))
+  assert.equal(kept.read(id).steps.length, 1)
+  await t.store.rename('', 'No')
+  await settle()
+  has(t.said('reopen')[0][0])
+  assert.equal(kept.read(id).name, 'Boss')
+  assert.equal(kept.read(newLocal(kept, { name: 'Imp', base })).format, 1)
 })

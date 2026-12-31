@@ -19,6 +19,7 @@ import { asksOf, brought, choicesOf, placesOf, stepOf, templatesOf } from '../op
 import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, published, refOf } from '../ids.js'
+import { basedOn } from '../store.js'
 import Borrow from './Borrow.jsx'
 import AddDialog, { AlignmentDialog } from './AddDialog.jsx'
 import Changes from './Changes.jsx'
@@ -637,6 +638,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         steps={creature.steps}
         rows={waiting ? null : shown.rows}
         after={shown ? wornText(shown.worn.filter((_, i) => shown.dressed.rows[i].after)) : ''}
+        source={basedOn(creature.credits)}
         origin={scratch ? `Built from scratch, ${EDITIONS[edition] ?? edition}` : base && (there ? <>Started from {base.name} ({EDITIONS[base.edition]}) · <button type="button" className="link edition-switch" aria-haspopup="dialog" aria-expanded={opened?.edition === 'panel'} disabled={!finished} onClick={() => setEditing({ edition: 'panel' })}>Switch to {EDITIONS[there]}</button></> : `Started from ${base.name}`)}
         doing={history.doing()}
         selected={selected}

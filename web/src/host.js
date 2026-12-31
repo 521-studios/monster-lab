@@ -1,11 +1,11 @@
 // The store for an app that has the editor in it and keeps the creature itself (521-architect
 // labs.md section 4): ./store.js, telling the app about every change.
 import { errorMessage } from './api/errors.js'
-import { memoryStore } from './store.js'
+import { came, memoryStore } from './store.js'
 
 const later = (ms) => new Promise((done) => setTimeout(done, ms))
 
-// value: { name, base, steps } as the app has it.
+// value: { name, base, steps } as the app has it. If it has credits (json.lab_credits from /ref) or copied, they're in every record too: keep them.
 // onChange(record) is called twice for a change. At once, as { name, base, steps, pending: true }.
 // Then as { name, base, steps, json, ref, level, read_level, mixed, results }, with what the server
 // made of it; a change made meanwhile goes first, so only the latest is sure to get this one. It
@@ -18,7 +18,7 @@ const later = (ms) => new Promise((done) => setTimeout(done, ms))
 // onRefused(record, message): called once, with the last finished record the app took. Go on from
 // it in a new store. The changes since are gone, so the app should forget them too.
 export function hostStore({ value, onChange, replay, onRefused, wait = later }) {
-  const only = ({ name, base = null, steps = [] }) => ({ name, base, steps })
+  const only = ({ name, base = null, steps = [], ...r }) => ({ name, base, steps, ...came(r) })
   const store = memoryStore(value)
   let now = only(value)
   let kept = { n: 0, record: now } // the last finished record the app took

@@ -206,3 +206,12 @@ test('a refusal does not wait for a save that a newer one has replaced', async (
   for (const name of ['A', 'B', 'C']) await t.name(name)
   assert.deepEqual([t.back, (await t.store.get()).name], [[['B', 'bad step']], 'B'])
 })
+
+test("an app's record keeps the credits it came with, back to the last one the server took", async () => {
+  const from = { credits: [{ title: 'Boss', author: 'Ann', year: 2026 }], copied: ['0123456789abcdef0123456789abcdef'] }
+  const t = host({ from: { ...value, ...from }, replay: async (r) => { if (r.name === 'B') throw Object.assign(new Error(), { status: 400 }); return made(r) } })
+  await t.name('A')
+  t.full.forEach((r) => assert.deepEqual([r.credits, r.copied], [from.credits, from.copied]))
+  await t.name('B')
+  assert.deepEqual((await t.store.get()).credits, from.credits)
+})
