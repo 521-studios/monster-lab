@@ -674,6 +674,19 @@ test('an option is ticked and pressed against what is saved by then', async () =
     await t.h.undo(); assert.equal(JSON.stringify(t.steps()), was)
   }
 
+  // Its Elite taken off first, or the GM has an Elite of their own beside Weak: it brings none, so Weak stays.
+  for (const own of [false, true]) for (const on of [(t) => t.act.option(jacks, find), (t) => t.act.toggle(t.steps()[0])]) {
+    const t = setup()
+    await t.h.run(t.act.option(jacks, find))
+    if (!own) await t.h.run(t.act.template('Elite', 'Weak', async () => T('Elite')))
+    await t.h.run(t.act.toggle(t.steps()[0]))
+    if (own) await t.h.run(t.act.add(T('Elite')))
+    await t.h.run(t.act.add(T('Weak')))
+    const was = JSON.stringify(t.steps())
+    await t.h.run(on(t)); assert.equal(order(t.steps), own ? 'Greater Elite Weak' : 'Greater Weak')
+    await t.h.undo(); assert.equal(JSON.stringify(t.steps()), was)
+  }
+
   // Weak is taken off but the reply is lost: it goes back to its place.
   ;({ h, act, api, steps, errors } = setup())
   await h.run(act.add(T('Ghoul'))); await h.run(act.add(T('Weak')))

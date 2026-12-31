@@ -378,8 +378,8 @@ export function actions(api, id, latest, ahead = () => {}) {
           if (!action) {
             const all = latest().steps.filter(mine)
             const [on, off] = [all.findLast((s) => s.on), all.at(-1)]
-            const going = on ? [] : latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other)
-            action = on ? this.off(on) : off ? this.toggle(off, going.length > 0) : await make(going) // with an id, it can be taken back if the reply is lost
+            const going = on || off?.kind === 'option' ? [] : latest().steps.filter((s) => s.on && s.kind === 'template' && s.params.name === other)
+            action = on ? this.off(on) : off ? this.toggle(off) : await make(going) // with an id, it can be taken back if the reply is lost
             others = going.map((s) => this.off(s))
           }
           const tried = []
