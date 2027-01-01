@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
+import { leadWith } from '@521studios/pfsrd2-display'
 import { lab } from '../api/lab.js'
 import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { ROAD_MAPS } from '../roadmaps.js'
 import { idOf } from '../ids.js'
+import { localStorage } from '../auth/storage.js'
+import { Editions } from './form.jsx'
 
 const minus = (n) => String(n).replace('-', '−')
 
@@ -11,21 +14,32 @@ const count = ({ total, rows }) => (
   <small>{rows.length < total ? `the first ${rows.length} of ${total}, type more to narrow it` : total}</small>
 )
 
-function Rows({ rows, busy, onPick }) {
+const EDITION = 'ml.edition' // the one that leads, kept on this device
+
+// edition leads where a creature has both; the other is its own button.
+function Rows({ rows, edition, busy, onPick }) {
   return (
     <ul className="cards">
-      {rows.map((r) => (
-        <li key={idOf(r)}>
-          <button type="button" disabled={Boolean(busy)} onClick={() => onPick(r)}>
-            <b>{r.name}</b>
-            <span className="level">{busy === idOf(r) ? 'Copying…' : `Creature ${minus(r.level ?? '?')}`}</span>
-            <small>
-              {r.source}
-              {r.edition === 'legacy' ? ', Legacy' : ''}
-            </small>
-          </button>
-        </li>
-      ))}
+      {rows.map((row) => {
+        const r = leadWith(row, edition)
+        return (
+          <li key={idOf(row)}>
+            <button type="button" disabled={Boolean(busy)} onClick={() => onPick(r)}>
+              <b>{r.name}</b>
+              <span className="level">{busy === idOf(r) ? 'Copying…' : `Creature ${minus(r.level ?? '?')}`}</span>
+              <small>
+                {r.source}
+                {r.edition === 'legacy' ? ', Legacy' : ''}
+              </small>
+            </button>
+            {r.alternates.map((o) => (
+              <button key={idOf(o)} type="button" className="other" disabled={Boolean(busy)} onClick={() => onPick(o)}>
+                {busy === idOf(o) ? 'Copying…' : <><span aria-hidden="true">↔ </span>{o.name} ({o.edition === 'legacy' ? 'Legacy' : 'Remastered'})</>}
+              </button>
+            ))}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -74,6 +88,7 @@ function Community({ q, onOpen }) {
 // children: goes under the first line.
 export default function Start({ onCreate, onBuild, onOpenShared, children }) {
   const [q, setQ] = useState('')
+  const [edition, setEdition] = useState(() => (localStorage.getItem(EDITION) === 'legacy' ? 'legacy' : 'remastered'))
   const [found, setFound] = useState(null)
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
@@ -112,8 +127,9 @@ export default function Start({ onCreate, onBuild, onOpenShared, children }) {
       <p>Choose a published creature to start from, or build one from scratch. It's your own to change.</p>
       {children}
       <div className="search-bar">
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
+        <input type="search" maxLength="200" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
       </div>
+      <Editions value={edition} onChange={(e) => { setEdition(e); localStorage.setItem(EDITION, e) }} />
       {makeError ? <p className="error" role="alert">{makeError}</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {q.trim() ? null : (
@@ -138,13 +154,13 @@ export default function Start({ onCreate, onBuild, onOpenShared, children }) {
         <>
           <h3>Good starting points {count(found.core)}</h3>
           <p className="mute">People from NPC Core, made to be adapted</p>
-          <Rows rows={found.core.rows} busy={busy} onPick={pick} />
+          <Rows rows={found.core.rows} edition={edition} busy={busy} onPick={pick} />
         </>
       ) : null}
       {found?.rest.rows.length ? (
         <>
           <h3>Other creatures {count(found.rest)}</h3>
-          <Rows rows={found.rest.rows} busy={busy} onPick={pick} />
+          <Rows rows={found.rest.rows} edition={edition} busy={busy} onPick={pick} />
         </>
       ) : null}
       {found && !found.core.rows.length && !found.rest.rows.length ? <p>No published creature matches “{q}”.</p> : null}
