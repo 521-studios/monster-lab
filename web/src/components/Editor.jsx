@@ -16,7 +16,7 @@ import { takesWords } from '../hpline.js'
 import { ALIGNMENT, endAt, itemAt, removeParams, writtenBy } from '../items.js'
 import { uncheckedAt } from '../borrow.js'
 import { asksOf, brought, choicesOf, placesOf, stepOf, templatesOf } from '../options.js'
-import { rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
+import { isLore, rankOf, skillAt, skillIdAt, skillPath } from '../skills.js'
 import { LEVEL, abilityDamage, changedNumbers, creatureUnder, diceOf, difference, drift, levelChoice, levelOf, numberAt, readLevel, shown as text, pathAt, spanAt, targetAt, valueAt, valueUnder } from '../numbers.js'
 import { idOf, published, refOf } from '../ids.js'
 import { basedOn } from '../store.js'
@@ -33,7 +33,7 @@ import LevelMode from './LevelMode.jsx'
 import NameField from './NameField.jsx'
 import { headers, pane } from './Popup.jsx'
 import PrintedOption from './PrintedOption.jsx'
-import Rank from './Rank.jsx'
+import Rank, { LoreName } from './Rank.jsx'
 import SkillPicker from './SkillPicker.jsx'
 import TemplatePicker from './TemplatePicker.jsx'
 
@@ -190,7 +190,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
-  const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+  const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.fitted(ref))
   ahead.current = (steps) => { if (!behind) work(steps).catch(() => {}) } // for the cache
   useEffect(() => {
     if (!creature || behind) return
@@ -259,6 +259,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     el?.setAttribute('aria-expanded', String(opened?.edition === 'sheet'))
   })
 
+  const toTop = () => (inRow ? root.current.querySelector('.bar input').focus() : focusTitle())
   const still = !saving && !behind && shown && shown.steps === creature?.steps && shown.worn === worn && shown.from === base
   useEffect(() => {
     if (!still || !next.current) return
@@ -270,7 +271,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (root.current.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || root.current.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
-    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
+    const el = (plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list}/${at}/value`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`) // reactions share a plus, and so does telepathy
+    el ? el.focus() : toTop() // its only skill went
   }, [still])
 
   // In an app's pane, in-row.css counts from the pane and not the window.
@@ -349,7 +351,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const li = root.current.querySelector('.changes .selected')
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
-  const again = <button type="button" onClick={() => { inRow ? root.current.querySelector('.bar input').focus() : focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
+  const again = <button type="button" onClick={() => { toTop(); setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = behind || shown?.steps !== creature.steps || shown.worn !== worn || shown.from !== base
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
@@ -362,7 +364,9 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const levelLabel = `Level ${minus(level)}, change`
   const number = !finished || !editing ? null : editing === LEVEL ? { path: LEVEL, target: LEVEL, name: 'Level', value: level, range } : numberAt(block, editing)
   const end = finished && !number && editing ? endAt(block, editing) : null
-  const found = finished && editing ? itemAt(block, editing) : null
+  const found = finished && editing ? itemAt(block, opened.skill ? editing.replace(/\/value$/, '') : editing) : null
+  // One just added was opened by its name, which can change.
+  if (found?.what === 'skill' && opened.skill !== found.entry.lab_id) setEditing({ skill: found.entry.lab_id })
   const save = history.run
   const unchecked = found && uncheckedAt(creature.steps, found.target)
   const checked = unchecked ? () => { closed(); next.current = { list: found.list, i: valueAt(block, found.list).indexOf(found.entry) }; save(act.edit(unchecked, ({ check, ...rest }) => rest)) } : null
@@ -448,9 +452,11 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const words = found?.what === 'HP entry' && takesWords(found.item, asPublished) ? <Words key={found.target} item={found.item} was={asPublished} target={found.target} settled={settled} onChange={(params) => save(act.change(params))} /> : null
   const remove = () => {
     closed()
-    next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: 'end' } // a spell's entry has the plus
+    const all = valueAt(block, found.list)
+    // A spell's entry has the plus. Skills have none: to the one now in its place, or the last.
+    next.current = { list: found.list.replace(/\/\d+\/spells$/, ''), i: found.what === 'skill' ? Math.min(all.indexOf(found.entry), all.length - 2) : 'end' }
     const by = (x) => x?.lab_id?.split('.')[0]
-    save(act.drop(removeParams(found), valueAt(block, found.list).filter((x) => by(x) === by(found.entry)).length === 1))
+    save(act.drop(removeParams(found), all.filter((x) => by(x) === by(found.entry)).length === 1))
   }
 
   const skill = number ? skillAt(block, number.target) : null
@@ -498,7 +504,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const checkSwitch = async () => {
     const { row } = other
     const { params, stays } = await moved(creature.steps, base.edition, pfsrd2.template)
-    const { rows } = await replay(row.item, withParams(creature.steps, params), pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+    const { rows } = await replay(row.item, withParams(creature.steps, params), pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.fitted(ref))
     return { to: row.item, params, stays, ...carried(creature.steps, shown.rows, rows) }
   }
   const switchTo = ({ to, params, lost }) => {
@@ -766,6 +772,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
             >
               {number.target !== LEVEL ? null : road ? <p className="mute">Road map numbers follow the level; your changes stay.</p> : <LevelMode mode={mode} noTable={noTable} reads={gap ? reads : null} onChoose={choose} />}
               {skill ? <Rank now={rankOf(block, skill)} settled={settled} onChoose={(to) => save(act.rank(skill, to, (steps) => { const c = creatureUnder(replayed.current, steps); return c && rankOf(c, skill)?.rank }))} /> : null}
+              {found?.what === 'skill' && isLore(skill) ? <LoreName creature={block} now={skill} settled={settled} onChange={(to) => save(act.change({ target: `${found.target}/name`, name: 'skill', was: skill, now: to, value: to }))} /> : null}
               {damage ? <DamageKind item={damage} target={number.target.replace(/\/formula$/, '')} name={`${ability ? ability.name : found.on} damage`} fixed={ability && !ability.follows} edition={edition} settled={settled} onChange={(params) => save(act.change(params))} /> : null}
               {checked ? <Checked check={unchecked.params.check} onChecked={checked} /> : null}
               {words}

@@ -9,12 +9,13 @@ import { spellAt } from './spells.js'
 
 const ACTIONS_LIST = '/stat_block/offense/offensive_actions'
 const HP = '/stat_block/defense/hitpoints/\\d+'
-// [a list's path, what one of its items is called, the words on its plus]
+// [a list's path, what one of its items is called, the words on its plus, if it has one]
 const LISTS = [
   ['/stat_block/creature_type/traits', 'trait', 'Add a trait'],
   [SENSES, 'sense', 'Add a sense'],
   [LANGUAGES, 'language', 'Add a language'],
   [TELEPATHY, 'telepathy', 'Add telepathy'],
+  ['/stat_block/statistics/skills', 'skill'],
   ['/stat_block/gear', 'item', 'Add an item'],
   ['/stat_block/offense/speed/movement', 'Speed', 'Add a Speed'],
   [`${HP}/immunities`, 'immunity', 'Add an immunity'],
@@ -40,7 +41,7 @@ export function endAt(creature, path) {
   if (path === `${ACTIONS_LIST}/-/spells`) return { list: ACTIONS_LIST, what: 'spells', label: 'Add spells', section: ACTIONS_LIST }
   const list = path.endsWith('/-') ? path.slice(0, -2) : null
   const found = list && listOf(list)
-  if (!found) return null
+  if (!found?.label) return null
   const label = found.what === 'HP entry' ? ofHP(found.label, valueAt(creature, list.replace(/\/\w+$/, ''))) : found.what === 'rank' ? `Add a spell to ${valueAt(creature, list.replace(/spell_list$/, 'name'))}` : found.label
   return { list, what: found.what, label, section: targetAt(creature, list) }
 }
@@ -69,7 +70,7 @@ export function itemText(what, item) {
   if (what === 'damage') return damageText(item)
   const name = item.weapon || item.name || item.ability?.name || ''
   if (what === 'sense' || what === 'telepathy') return senseText(item)
-  if (what === 'item' || what === 'language') return name
+  if (what === 'item' || what === 'language' || what === 'skill') return name
   if (what === 'HP entry') return [name, item.value].filter((x) => x !== undefined).join(' ')
   return [what, name, item.value].filter((x) => x !== undefined && x !== '').join(' ')
 }
@@ -143,7 +144,8 @@ export const triggered = (action) => action === 'Reaction' || action === 'Free A
 
 // What an ability is stored as, and where: the book keeps a defensive reaction apart.
 const TYPES = { interaction_abilities: 'interaction', automatic_abilities: 'automatic', reactive_abilities: 'reactive', offensive_actions: 'offensive' }
-export function abilityStep(section, { name, action, traits, trigger, text }) {
+export const SAVE_TYPES = { Fort: 'Fortitude', Ref: 'Reflex', Will: 'Will' }
+export function abilityStep(section, { name, action, traits, trigger, text, save, dc, basic }) {
   const at = section.replace(/(automatic|reactive)_abilities$/, triggered(action) ? 'reactive_abilities' : 'automatic_abilities')
   const when = triggered(action) ? trigger : ''
   const ability = part('ability', {
@@ -151,6 +153,7 @@ export function abilityStep(section, { name, action, traits, trigger, text }) {
     ability_type: TYPES[at.split('/').at(-1)],
     ...(action ? { action_type: part('action_type', { name: action }) } : {}),
     ...(traits.length ? { traits: traits.map((t) => ({ name: t, type: 'trait' })) } : {}),
+    ...(save ? { saving_throw: [part('save_dc', { dc, save_type: save, ...(basic ? { basic: true } : {}), text: `DC ${dc} ${basic ? 'basic ' : ''}${SAVE_TYPES[save]}` })] } : {}),
     ...(when ? { trigger: when, ...(text ? { effect: text } : {}) } : text ? { text } : {}),
   })
   return { kind: 'add', params: { section: at, item: at.endsWith('offensive_actions') ? part('offensive_action', { name, offensive_action_type: 'ability', ability }) : ability } }
@@ -158,7 +161,8 @@ export function abilityStep(section, { name, action, traits, trigger, text }) {
 // What abilityStep was given, from the step.
 export function abilityFields({ item }) {
   const a = item.ability || item
-  return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '' }
+  const { save_type: save = '', dc = '', basic = false } = a.saving_throw?.[0] || {}
+  return { name: a.name, action: a.action_type?.name || '', traits: (a.traits || []).map((t) => t.name), trigger: a.trigger || '', text: a.effect || a.text || '', save, dc, basic }
 }
 // The step that added an ability or a Strike, if the GM wrote it here. A borrowed one has a text.
 export const writtenBy = (steps, found) => (['ability', 'Strike'].includes(found.what) && steps.find((s) => s.kind === 'add' && !s.params.text && (found.what === 'ability' || ownStrike(s.params)) && found.target.split('/@').at(-1).startsWith(`${s.id}.`))) || null

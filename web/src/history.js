@@ -203,7 +203,7 @@ export function actions(api, id, latest, ahead = () => {}) {
           const inside = last?.params.item?.spells?.spell_list && params.target.includes('/spell_list/') // of a whole entry it added
           const part = /^(.*\/attack\/(?:traits|damage))\/@[^/]+$/.exec(params.target)?.[1] // of a Strike, which more than this part can have come with
           const whence = part && (last?.group || last?.params.section !== part)
-          const mine = !inside && !whence && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const mine = !inside && !whence && !last?.params.replaces && (last?.kind === 'add' || last?.kind === 'training' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind, params })
           return action.do()
         },
@@ -245,7 +245,7 @@ export function actions(api, id, latest, ahead = () => {}) {
         undo: () => api.editStep(id, step.id, { params: before }),
       }
     },
-    // Changes what a step adds. For a Strike, the later steps that name it or its parts follow, all or none.
+    // Changes what a step adds. The later steps that name it or its parts follow, all or none.
     rewrite(step, change) {
       let all
       return {
@@ -254,7 +254,7 @@ export function actions(api, id, latest, ahead = () => {}) {
             const { steps } = latest()
             const was = steps[place(step)]?.params ?? step.params
             const now = change(was)
-            const moved = was.item?.attack && now.item?.attack ? movedIds(was.item, now.item, step.id) : []
+            const moved = movedIds(was.item, now.item, step.id, [was.section, now.section])
             const follow = moved.length ? steps.filter((s) => s.id !== step.id && JSON.stringify(withIds(s.params, moved)) !== JSON.stringify(s.params)) : []
             all = [this.edit(step, () => now), ...follow.map((s) => this.edit(s, (p) => withIds(p, moved)))]
           }

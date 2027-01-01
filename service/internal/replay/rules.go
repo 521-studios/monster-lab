@@ -122,6 +122,39 @@ func (r *Rules) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) 
 	return doc, nil
 }
 
+// On puts a rune or a material on item, which is base with what went on it before.
+func (r *Rules) On(ctx context.Context, item json.RawMessage, base lab.Base, on Fitting) (json.RawMessage, error) {
+	q := url.Values{}
+	if on.Grade != nil {
+		q.Set("grade", strings.Trim(string(on.Grade), `"`)) // a rune's is a number, a material's a word
+	}
+	if on.Choices != nil {
+		q.Set("choices", string(on.Choices))
+	}
+	res, err := r.do(ctx, http.MethodPost, "/entries/"+url.PathEscape(base.Key())+"/apply/"+url.PathEscape(on.Key())+"?"+q.Encode(), item)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	var out struct {
+		Item json.RawMessage `json:"item"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxReply)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("rules API: the item: %w", err)
+	}
+	if !isCreature(out.Item) { // an item has a stat block too
+		return nil, errors.New("rules API: the reply has no item")
+	}
+	return out.Item, nil
+}
+
+// Fitting is a rune or a material as an equip step names it.
+type Fitting struct {
+	lab.Base
+	Grade   json.RawMessage `json:"grade,omitempty"`
+	Choices json.RawMessage `json:"choices,omitempty"`
+}
+
 // Apply applies a template step to creature, and returns the result with the
 // patches that made it.
 func (r *Rules) Apply(ctx context.Context, creature, params json.RawMessage) (after, patches json.RawMessage, err error) {
@@ -199,6 +232,12 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		req.Header.Set("X-Amz-Content-Sha256", hex.EncodeToString(sum[:]))
 	}
 	res, err := r.http.Do(req)
+	if method == http.MethodPost { // what a GM chose for a rune is in its query, and none of that is logged
+		path, _, _ = strings.Cut(path, "?")
+	}
+	if at := (*url.Error)(nil); errors.As(err, &at) {
+		return nil, fmt.Errorf("rules API: %s %s: %w", method, path, at.Err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -221,12 +260,12 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 		return nil, err
 	}
 	switch res.StatusCode {
-	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
+	case http.StatusBadRequest, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		return nil, Refused{Reason: e.Error}
 	case http.StatusNotFound: // or not there just now, while the data is being published
 		return nil, Refused{Reason: e.Error, Again: true}
 	case http.StatusInternalServerError:
-		if method == http.MethodPost { // up, but applying this template breaks it, perhaps every time
+		if method == http.MethodPost { // up, but applying this breaks it, perhaps every time
 			return nil, Refused{Reason: "the rules service had a problem with it", Again: true, fault: err}
 		}
 	}

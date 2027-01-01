@@ -138,6 +138,35 @@ export const pfsrd2 = {
     return { fundamental: runes?.fundamental || [], property: byName(runes?.property), material: byName(materials) }
   },
 
+  // What an equip step names for the runes and material that ../fittings.js's fittingsOf gives.
+  async fit({ runes, material }) {
+    const named = async ({ row, ...more }) => {
+      const { entry_id, game_id, current_schema_version: version } = (await get(`/entries/${encodeURIComponent(idOf(row))}`)).entry
+      return { entry_id, game_id, version, ...more }
+    }
+    return { runes: await Promise.all(runes.map(named)), material: material && await named(material) }
+  },
+
+  // A published item's entry with a step's runes and then its material on it, as the Lab's service does it.
+  async fitted({ runes = [], material, ...ref }) {
+    let item = await this.item(ref)
+    let key = `${idOf(ref)}@${ref.version}`
+    for (const { grade, choices, ...on } of [...runes, ...(material ? [material] : [])]) {
+      const query = new URLSearchParams({ ...(grade === undefined ? {} : { grade }), ...(choices ? { choices: JSON.stringify(choices) } : {}) })
+      key += `/${idOf(on)}?${query}`
+      const before = item
+      if (!items.has(key)) items.set(key, request('POST', `/api/pfsrd2/entries/${encodeURIComponent(idOf(ref))}/apply/${encodeURIComponent(idOf(on))}?${query}`, { body: before, tokenProvider: () => null }).then((r) => r.item).catch((e) => { items.delete(key); throw e }))
+      item = await items.get(key)
+    }
+    return item
+  },
+
+  // An item's row in the edition, or the row itself if it has none: stat blocks often link to the older one.
+  async counterpart(row, edition) {
+    const { edition: own, alternate_link: link } = row.item
+    return (own !== edition && link && await this.linked(link)) || row
+  },
+
   // A rune's or material's row as the edition has it, or the row itself if that has none: runes() gives the weapon's
   // edition, and some weapons are only in the other one.
   async inEdition(row, edition) {

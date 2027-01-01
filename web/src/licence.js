@@ -9,8 +9,9 @@ export const UNDER = 'What is under which licence'
 export const underEach = (licence) => licence?.sections?.find((s) => s.name === UNDER)?.sections ?? []
 
 // The books a creature's licence credits. An ORC notice has them under Attribution, the
-// OGL at the top, and a licence can hold another whole.
+// OGL at the top, and a licence can hold another whole. Any of them may credit no book,
+// and then the API leaves its sections out.
 const NOTICES = [UNDER, 'Attributing us', 'Reserved Material', 'Expressly Designated Licensed Material']
 export const booksIn = (licence) => [
-  ...new Set((licence?.sections || []).flatMap((s) => (NOTICES.includes(s.name) ? [] : s.sections ? booksIn(s) : s.name))),
+  ...new Set((licence?.sections || []).flatMap((s) => (NOTICES.includes(s.name) ? [] : s.sections || s.license || s.name === 'Attribution' ? booksIn(s) : s.name))),
 ]

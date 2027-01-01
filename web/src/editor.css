@@ -72,7 +72,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .sheet { background: var(--sheet); padding: 18px 20px 22px; box-shadow: 0 1px 5px #0003; }
 /* The display library's colours assume a dark page: retint its text for ours. */
 :is(.sheet, .spell-rules) :is(.Monster__name, .Monster__heading, .Monster__ability-name, .Monster__sidebar-heading, .Monster__template-title, .Monster__family-title, .Monster__variant-name, .Monster__variant-level) { color: var(--rule); }
-:is(.sheet, .spell-rules) :is(.Monster__section-text, .Monster__source, .Monster__template-source, .Monster__template-description, .Monster__family-text, .Monster__variant-text) { color: var(--muted); }
+:is(.sheet, .spell-rules) :is(.Monster__section-text:not(.Monster__section-text--rules), .Monster__source, .Monster__template-source, .Monster__template-description, .Monster__family-text, .Monster__variant-text) { color: var(--muted); }
 :is(.sheet, .spell-rules) { --pf-accent: var(--change); } /* links and focus rings */
 .sheet .Monster__sidebar { background: var(--panel); }
 .sheet .Monster__changed { background: color-mix(in srgb, var(--change) 14%, transparent); border-color: var(--change); }
@@ -104,6 +104,7 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 .item-field :is(input, select, textarea) { width: 100%; }
 .item-field input[aria-invalid='true'] { border-color: var(--error); }
 .item-field textarea { padding: 8px; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--muted); resize: vertical; }
+.save-row { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
 .action-types { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .action-types label { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
 .action-types input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
@@ -114,6 +115,11 @@ button.link { min-height: 0; padding: 0; border: 0; font: inherit; text-align: l
 @media (pointer: coarse) { .number button.link.rules-link { min-height: 44px; } }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 fieldset.picks { padding: 0; border: 0; }
+.rune-on { align-items: end; }
+.rune-on p { flex-basis: 100%; margin: 0; }
+.rune-top { position: sticky; top: -4px; z-index: 1; margin: 0 -16px; padding: 4px 16px; background: var(--panel); }
+.rune-top p { margin: 0 0 4px; }
+@media (max-height: 480px) { .rune-top { position: static; } } /* a phone on its side has no room for it and the title */
 .checkline { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .checkline input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--change); }
 .damage-kind { margin-top: 12px; }
