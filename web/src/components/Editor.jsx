@@ -59,7 +59,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [switched, setSwitched] = useState(null) // { creature, says }: until its next change
   const [shown, setShown] = useState(null) // { creature, rows, steps, dressed, worn }: the last replay, and with the app's gear on
   const [selected, setSelected] = useState(null) // a step's id
-  const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row
+  const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row or on a phone
   const [adding, setAdding] = useState(inRow?.start ?? null) // 'template', 'skill' or 'borrow'
   const adders = useRef(null)
   const shut = () => { // the picker holds the focus and goes, so the button that opened it takes it
@@ -570,8 +570,15 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   // Used while it's beside the block, the panel stays open when the row gets narrow: a box may be open in it.
   const fold = (
     <button type="button" className="fold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
-      {history.doing() ?? (count ? `${count} ${count === 1 ? 'change' : 'changes'}` : `Level, templates, ${printed.length ? 'options, ' : ''}skills and borrowing`)} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
+      {history.doing() ?? (count || !inRow ? `${!inRow && Number.isInteger(level) ? `Level ${minus(level)} · ` : ''}${count} ${count === 1 ? 'change' : 'changes'}` : `Level, templates, ${printed.length ? 'options, ' : ''}skills and borrowing`)} <span aria-hidden="true">{unfolded ? '▲' : '▼'}</span>
     </button>
+  )
+  // On a phone, so the creature comes first.
+  const tools = (
+    <div className="tools">
+      {fold}
+      {unfolded ? null : <button type="button" className="primary" disabled={!shown?.creature} onClick={() => { setUnfolded(true); setAdding('template') }}>Add a template</button>}
+    </div>
   )
   const panel = (
     <aside className="panel" onClick={() => setUnfolded(true)}>
@@ -835,7 +842,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
         </div>
       ) : null}
       {inRow?.slot ? <div className="slot">{inRow.slot}</div> : null}
-      {inRow ? <div className="both">{fold}{panel}{sheet}</div> : <>{sheet}{panel}</>}
+      {inRow ? <div className="both">{fold}{panel}{sheet}</div> : <>{tools}{sheet}{panel}</>}
     </div>
   )
 }

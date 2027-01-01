@@ -71,8 +71,8 @@ export default function SharedCreature({ id, onName, onOpenOwn, onCopy, onMore }
         </div>
         {license ? (
           <details className="licence">
-            <summary>Licence and credits</summary>
-            <Guard block={license} message="The licence can't be drawn.">
+            <summary>License and credits</summary>
+            <Guard block={license} message="The license can't be drawn.">
               <Licence licence={license} />
             </Guard>
           </details>

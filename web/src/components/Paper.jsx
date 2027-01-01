@@ -51,7 +51,7 @@ const Sheet = memo(function Sheet({ block, name, licence, from, changed, author 
         <CreatureStatBlock data={{ ...block, name, alternate_link: null }} openSections />
       </Guard>
       <p className="made">{name}, {!from ? 'built in' : changed ? 'changed in' : 'from'} Monster Lab{author ? ` by ${author}` : ''}</p>
-      {licence ? <Guard block={licence} message="The licence can't be drawn."><div className="terms"><Licence licence={licence} /></div></Guard> : null}
+      {licence ? <Guard block={licence} message="The license can't be drawn."><div className="terms"><Licence licence={licence} /></div></Guard> : null}
     </div>,
     document.body,
   )
