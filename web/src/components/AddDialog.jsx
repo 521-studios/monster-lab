@@ -147,15 +147,18 @@ export function AbilityForm({ section, step, drafts, button, onSave }) {
       <Field label="Traits" hint="optional, with commas between"><input value={f.traits} maxLength={200} onChange={put('traits')} /></Field>
       {triggered(f.action) ? <Field label="Trigger" hint="optional"><textarea rows={2} maxLength={2000} value={f.trigger} onChange={put('trigger')} /></Field> : null}
       <Field label={triggered(f.action) && f.trigger.trim() ? 'Effect' : 'What it does'}><textarea rows={4} maxLength={8000} value={f.text} onChange={put('text')} /></Field>
-      <Field label="Saving throw" hint="optional">
-        <select value={f.save} onChange={put('save')}>
-          <option value="">None</option>
-          {Object.entries(SAVE_TYPES).map(([k, save]) => <option key={k} value={k}>{save}</option>)}
-        </select>
-      </Field>
+      <div className="save-row">
+        <Field label="Saving throw" hint="optional">
+          <select value={f.save} onChange={put('save')}>
+            <option value="">None</option>
+            {Object.entries(SAVE_TYPES).map(([k, save]) => <option key={k} value={k}>{save}</option>)}
+          </select>
+        </Field>
+        {f.save ? <Field label="DC"><input type="number" min="1" max="99" value={f.dc} onChange={put('dc')} aria-describedby="dc-hint" /></Field> : null}
+      </div>
       {f.save ? (
         <>
-          <Field label="DC" hint="later changes, such as Weak, come on top"><input type="number" min="1" max="99" value={f.dc} onChange={put('dc')} /></Field>
+          <p id="dc-hint" className="mute">Later changes, such as Weak, come on top of the DC.</p>
           <label className="checkline"><input type="checkbox" checked={f.basic} onChange={put('basic')} /><span>Basic save</span></label>
         </>
       ) : null}
