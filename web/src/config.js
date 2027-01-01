@@ -9,6 +9,7 @@ export const config = {
   ebURL: env.VITE_EB_URL,
   ptURL: env.VITE_PT_URL,
   rulesURL: env.VITE_RULES_URL,
+  homeURL: env.VITE_HOME_URL, // 521studios.com, for the privacy policy
   apiBase: env.VITE_API_BASE || '', // same origin
   sso: env.VITE_OIDC_SSO === '1',
   reports: env.VITE_REPORTS === '1', // Report a problem (tpp4w)

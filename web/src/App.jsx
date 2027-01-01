@@ -303,7 +303,13 @@ export default function App() {
           )}
         </main>
       )}
-      {user === null && config.reports ? <p className="foot"><button type="button" className="link" onClick={signIn}>Sign in to report a problem</button></p> : null}
+      {user === undefined ? null : (
+        <footer className="foot">
+          {config.homeURL ? <a href={`${config.homeURL}/privacy`}>Privacy policy</a> : null}
+          {!user && config.reports && config.homeURL ? <span aria-hidden="true">·</span> : null}
+          {!user && config.reports ? <button type="button" className="link" onClick={signIn}>Sign in to report a problem</button> : null}
+        </footer>
+      )}
     </>
   )
 }

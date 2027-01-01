@@ -68,6 +68,7 @@ jobs:
           VITE_EB_URL: https://encounters.${{ env.DOMAIN }}
           VITE_PT_URL: https://party-treasure.${{ env.DOMAIN }}
           VITE_RULES_URL: https://display.pfsrd2.${{ env.DOMAIN }}
+          VITE_HOME_URL: https://${{ env.DOMAIN }}
           VITE_REPORTS: "1"
           VITE_BUILD: ${{ github.sha }}
         run: |
