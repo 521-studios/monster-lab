@@ -170,6 +170,7 @@ var fakeEntries = map[string]string{
 	"hag": `{"name":"Hag","log":"","extra":[],"sources":[{"name":"Hag Book"}],"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Hag Book"}]}]},
 		"other_licenses":[null,{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]},{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Hag Book"},{"name":"GM Core"}]}]}],
 		"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}],"automatic_abilities":[{"name":"Old Trick","licensed_under":"OGL"},{"name":"Plain"}]}}}`,
+	"oldhag": `{"name":"Old Hag","log":"","extra":[],"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]},"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17}}}}`,
 	"sword": `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
@@ -228,6 +229,7 @@ var fakeCredits = map[string]string{
 	"potency":  `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"GM Core"}]}]}`,
 	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
+	"two":      `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Monster Core"}]},{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary 2"}]}]}`,
 	"credited": `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary 2"}]}`,
 }
 
@@ -1078,9 +1080,30 @@ func TestTwoLicencesInOneRecord(t *testing.T) {
 		c.do("POST", p+"/steps", `{"kind":"set","params":{"target":"`+target+`","value":"ORC"}}`, 400)
 	}
 
+	// Nor by changing all that holds it, but the rest of it can change.
+	set := func(value, want string) {
+		t.Helper()
+		got := c.do("POST", p+"/steps", `{"kind":"set","params":{"target":"/stat_block/defense/automatic_abilities/@base.old-trick.0","value":`+value+`}}`, 201)
+		if last := got.Results[len(got.Results)-1]; last.Status != want || want == lab.Failed && !strings.Contains(last.Reason, "which license") {
+			t.Errorf("%s: %+v", value, last)
+		}
+	}
+	set(`{"name":"Old Trick"}`, lab.Failed)
+	set(`{"name":"Old Trick","licensed_under":"ORC"}`, lab.Failed)
+	set(`{"name":"Older Trick","licensed_under":"OGL"}`, lab.Applied)
+
+	// A licence is never inside one that's inside another.
+	old := "/" + c.do("POST", "", `{"name":"Hag","base":{"game_id":"oldhag","version":"1.5"}}`, 201).ID
+	c.do("POST", old+"/steps", tmpl("two"), 201)
+	if got := credits(parse[struct {
+		JSON struct{ License map[string]any }
+	}](t, c.as("ann", "GET", old, "", 200)).JSON.License); got != "OPEN GAME LICENSE Version 1.0a[Bestiary, ORC Notice[Attribution[Monster Core]], Bestiary 2]" {
+		t.Error(got)
+	}
+
 	// In a whole creature that another app keeps.
 	for others, want := range map[string]int{`[` + fakeCredits["old"] + `]`: 200, `null`: 200, `{}`: 400, `"x"`: 400} {
-		doc := ownCreature(map[string]any{"defense.automatic_abilities": []any{map[string]any{"name": "Old Trick", "licensed_under": "OGL"}}})
+		doc := ownCreature(map[string]any{"defense.automatic_abilities": []any{map[string]any{"name": "Trick, Old", "licensed_under": "OGL"}}})
 		doc["other_licenses"], doc["license"] = json.RawMessage(others), json.RawMessage(fakeCredits["elite"])
 		body, _ := json.Marshal(map[string]any{"name": "Hag", "base": map[string]any{"json": doc}, "steps": []any{}})
 		b := c.at("", "POST", "/api/ml/replay", string(body), want)
@@ -1088,8 +1111,13 @@ func TestTwoLicencesInOneRecord(t *testing.T) {
 			continue
 		}
 		got := parse[struct{ JSON map[string]any }](t, b).JSON
-		if _, ogl := underEach(got["license"].(map[string]any)); got["other_licenses"] != nil || strings.Contains(others, "Bestiary") != strings.HasSuffix(ogl, ", Old Trick") {
+		if _, ogl := underEach(got["license"].(map[string]any)); got["other_licenses"] != nil || strings.Contains(others, "Bestiary") != strings.HasSuffix(ogl, ", Trick, Old") {
 			t.Errorf("%s: %v", others, got["license"])
+		}
+		// Sent back, it says the same.
+		body, _ = json.Marshal(map[string]any{"name": "Hag", "base": map[string]any{"json": got}, "steps": []any{}})
+		if again := parse[struct{ JSON map[string]any }](t, c.at("", "POST", "/api/ml/replay", string(body), 200)).JSON; fmt.Sprint(again["license"]) != fmt.Sprint(got["license"]) {
+			t.Errorf("sent back: %v", again["license"])
 		}
 	}
 }

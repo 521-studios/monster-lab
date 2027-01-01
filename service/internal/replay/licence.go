@@ -54,17 +54,35 @@ func credit(doc, from json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
-// with is l with the credits in add. One of the other kind goes in whole.
+// with is l with the credits in add. One of the other kind goes in whole, and so does each that add has whole inside it:
+// beside the others, never inside one of them.
 func (l *licence) with(add *licence) *licence {
-	switch {
-	case l == nil:
+	if l == nil {
 		return add
-	case l.Name == add.Name:
-		l.merge(add.Sections)
-	default:
-		l.merge([]licence{*add})
+	}
+	own, whole := *add, []licence(nil)
+	own.Sections = nil
+	for _, s := range add.Sections {
+		if s.whole() {
+			whole = append(whole, s)
+		} else {
+			own.Sections = append(own.Sections, s)
+		}
+	}
+	if l.Name == own.Name {
+		l.merge(own.Sections)
+	} else {
+		l.merge([]licence{own})
+	}
+	for i := range whole {
+		l.with(&whole[i])
 	}
 	return l
+}
+
+// whole reports whether l is a licence, not a part of one.
+func (l *licence) whole() bool {
+	return l.License != "" || slices.ContainsFunc(licenceNames, func(n licenceName) bool { return n.notice == l.Name })
 }
 
 // fold moves the licences in doc's other_licenses into its license, which is the one shape the Lab has for two: the

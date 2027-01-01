@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
@@ -247,6 +248,15 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 		return state{}, ours(ctx, err)
 	case a.Status != lab.Applied:
 		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
+	}
+	// A step can change all that holds a mark at once, so what it did is checked.
+	if on := func(d json.RawMessage) (all []string) {
+		for _, m := range marks(d) {
+			all = append(all, m.licence)
+		}
+		return all
+	}; s.Kind == "set" && !slices.Equal(on(doc), on(a.Creature)) {
+		return state{}, Refused{Reason: "it changes which license a part is under"}
 	}
 	if s.Kind == "roadmap" {
 		var doc struct {
