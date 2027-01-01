@@ -88,8 +88,8 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 		writeJSON(w, http.StatusOK, map[string]string{"issuer": issuer.URL, "jwks_uri": issuer.URL + "/keys"})
 	}))
 	defer issuer.Close()
-	token := func(aud string) string {
-		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Claim("scope", "ml:read").Expiration(time.Now().Add(5 * time.Minute)).Build()
+	token := func(aud string, apps ...string) string {
+		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Claim("scope", "ml:read").Claim("apps", apps).Expiration(time.Now().Add(5 * time.Minute)).Build()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 			}
 			for aud, in := range map[string]bool{"lab-web": true, "eb-web": let && shared[op], "rules-web": let && shared[op], "evil-web": false} {
 				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route), strings.NewReader("{}"))
-				req.Header.Set("X-Access-Token", token(aud))
+				req.Header.Set("X-Access-Token", token(aud, map[bool][]string{true: {"monster-lab"}}[aud == "lab-web"]...))
 				rec := httptest.NewRecorder()
 				router.ServeHTTP(rec, req)
 				if got := rec.Code != http.StatusUnauthorized; got != in {
@@ -131,6 +131,13 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 				if aud == "lab-web" && (rec.Code == http.StatusForbidden) != admins[op] {
 					t.Errorf("%s for someone who isn't an admin = %d", op, rec.Code)
 				}
+			}
+			req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route), strings.NewReader("{}"))
+			req.Header.Set("X-Access-Token", token("lab-web", "encounter-builder"))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"not_open"`) {
+				t.Errorf("%s for someone who can't use the Lab = %d %s", op, rec.Code, rec.Body)
 			}
 			for aud, in := range map[string]bool{"monster-lab-staging-svc": shared[op], "monster-lab-production-svc": false} {
 				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route)+"?on_behalf_of=ann", strings.NewReader("{}"))

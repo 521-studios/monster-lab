@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, signedInAs, takeSignedOut, tokenOf, trySilentLogin, userinfoEmail } from './auth/oidc.js'
+import { ClosedNotice, ClosedPage, createAccess, isNotOpen } from '@521studios/access'
+import '@521studios/access/style.css'
+import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, renewedToken, signedInAs, takeSignedOut, tokenOf, trySilentLogin, userinfoEmail } from './auth/oidc.js'
 import { setTokenProvider } from './api/token.js'
 import { lab } from './api/lab.js'
-import { underWay } from './api/client.js'
+import { underWay, whenChangeFails } from './api/client.js'
 import { errorMessage } from './api/errors.js'
 import { focusTitle } from './focus.js'
 import BrandBand from './components/BrandBand.jsx'
@@ -18,9 +20,11 @@ import Start from './components/Start.jsx'
 import { local, newLocal } from './local.js'
 import { newName } from './roadmaps.js'
 import { refOf } from './ids.js'
+import { wordsIn } from './refused.js'
 import { came, ulid } from './store.js'
 
 setTokenProvider(getAccessToken)
+const access = createAccess({ app: 'monster-lab', authority: config.authority })
 
 // The page: your creature (?c=), one in this browser (?local=), a shared one (?shared=), an admin's ?reports, or a new creature.
 const viewInURL = () => {
@@ -48,6 +52,10 @@ async function boot() {
 // One of the browser's that isn't in an account as it is now.
 const toCopy = (c) => !c.unreadable && !c.copied
 
+// What's typed in the boxes that are still open, for someone whose change was refused.
+const TYPED = 'main :is(textarea, input:not([type=search], [type=checkbox], [type=radio]))'
+const typed = () => [...document.querySelectorAll(TYPED)].filter((e) => e.offsetParent && e.value.trim()).map((e) => `${e.labels?.[0]?.innerText.trim() || e.getAttribute('aria-label') || 'Text'}: ${e.value}`).join('\n')
+
 // A change on its way, or a box or form that's open.
 const unsaved = () => underWay() || !local.keepsAll() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
 
@@ -67,6 +75,11 @@ export default function App() {
   const [listTry, setListTry] = useState(0)
   const [actions, setActions] = useState(null) // where the open creature puts its title bar buttons
   const [renewing, setRenewing] = useState(false) // the sign-in needs renewing, and there's unsaved work
+  const [answer, setAnswer] = useState({}) // { sub, seen }: what that person can see
+  const [tries, setTries] = useState(0)
+  const [shut, setShut] = useState(null) // { sub, words }: whose changes were refused, because the Lab has closed to them since, and what was in them
+  const wereIn = useRef(new Set()) // who has had it open in this page
+  const held = useRef(false)
   const booted = useRef(false)
 
   useEffect(() => {
@@ -100,6 +113,9 @@ export default function App() {
     window.addEventListener('beforeunload', onLeave)
     const off = onUserChange(setUser)
     onRenewal(unsaved, setRenewing)
+    whenChangeFails((e, body) => {
+      if (isNotOpen(e.status, e.body)) setShut((was) => ({ sub: now.current, words: [...(was?.sub === now.current ? was.words : []), ...wordsIn(body)] }))
+    })
     return () => {
       window.removeEventListener('popstate', onPop)
       window.removeEventListener('storage', reread)
@@ -112,19 +128,40 @@ export default function App() {
   const sub = user?.profile?.sub
   const now = useRef(sub)
   now.current = sub
+  const seen = answer.seen && answer.sub === sub ? answer.seen : access.checking // never someone else's
+  useEffect(() => {
+    if (user === undefined) return
+    let alive = true
+    const token = user?.access_token
+    access.check({ token, refresh: () => renewedToken(token) }).then((s) => {
+      if (!alive) return // it's for another token
+      if (s.state === 'open') wereIn.current.add(sub)
+      setAnswer({ sub, seen: s })
+    })
+    return () => { alive = false }
+  }, [user, tries])
+  // Someone who has had it open keeps the page: it may hold work that isn't saved.
+  // So does the page when someone signs in or out in another tab, until it's known whether they can.
+  const inside = user !== undefined && (seen.state === 'open' || wereIn.current.has(sub) || (seen.state === 'checking' && held.current))
+  held.current = inside
   const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
   const loadReports = () => {
     setReportsError(null)
     return lab.me().then((me) => (me.admin ? lab.reports() : null)).then(mineStill(setReports), mineStill((e) => setReportsError(`Couldn't load the reports: ${errorMessage(e)}`)))
   }
   useEffect(() => {
-    setCreatures(null)
     setEmail(null)
-    setListError(null)
-    setReports(undefined)
     if (!sub) return
     let alive = true
     userinfoEmail(user.access_token).then((e) => alive && setEmail(e), () => {}) // the menu does without it
+    return () => { alive = false }
+  }, [sub])
+  useEffect(() => {
+    setCreatures(null)
+    setListError(null)
+    setReports(undefined)
+    if (!sub || !inside) return
+    let alive = true
     loadReports()
     lab.list().then(
       // Keep one made while this loaded.
@@ -134,7 +171,7 @@ export default function App() {
     return () => {
       alive = false
     }
-  }, [sub, listTry])
+  }, [sub, inside, listTry])
 
   useEffect(() => {
     setOffer(sub && !local.later() && local.list().some(toCopy) ? {} : null)
@@ -214,7 +251,8 @@ export default function App() {
     ) : <CreatureList creatures={locals} current={localId} at={at} onOpen={(next) => go({ local: next })} onNew={() => go()} />
   )
   const readable = locals.filter((c) => !c.unreadable)
-  const signIn = () => login().catch((e) => setError(`Couldn't sign in: ${errorMessage(e)}`))
+  const signInWith = (prompt) => login(prompt).catch((e) => setError(`Couldn't sign in: ${errorMessage(e)}`))
+  const signIn = () => signInWith()
   const deleteAll = () => {
     readable.forEach((c) => local.remove(c.id))
     reread()
@@ -226,8 +264,8 @@ export default function App() {
   return (
     <>
       <div className="top">
-        <BrandBand signedIn={Boolean(user)} email={email} onSignIn={user === null ? signIn : null} onSignOut={logout} />
-        {user !== undefined ? (
+        <BrandBand signedIn={Boolean(user)} email={email} can={seen.can} closed={user !== undefined && !inside} onSignIn={user === null && inside ? signIn : null} onSignOut={logout} />
+        {inside ? (
           <div className="title-bar">
             <Menu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
               {list}
@@ -242,13 +280,14 @@ export default function App() {
           Your sign-in has run out, so changes may not save. Renewing it reloads the page: copy anything you haven't saved first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
         </p>
       ) : null}
+      {shut && shut.sub === sub ? <ClosedNotice app="monster-lab" unsaved={() => [...shut.words, typed()].filter(Boolean).join('\n')} /> : null}
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
-      {listError ? (
+      {inside && listError ? (
         <p className="error page-note" role="alert">
           {listError} <button type="button" onClick={() => { focusTitle(); setListTry(listTry + 1) }}>Try again</button>
         </p>
       ) : null}
-      {user && offer ? (
+      {user && inside && offer ? (
         <CopyOffer
           key={`${sub} ${Boolean(offer.asked)}`}
           focus={offer.asked}
@@ -261,6 +300,8 @@ export default function App() {
       ) : null}
       {user === undefined ? (
         <p className="page-note mute">Loading…</p>
+      ) : !inside ? (
+        <ClosedPage seen={seen} email={email} onSignIn={signIn} onSwitch={() => signInWith('login')} onRetry={() => { setAnswer({}); setTries(tries + 1) }} />
       ) : (
         <main className={`columns ${user || locals.length ? '' : 'no-list'}`}>
           {user || locals.length ? (
@@ -303,7 +344,7 @@ export default function App() {
           )}
         </main>
       )}
-      {user === undefined ? null : (
+      {!inside ? null : (
         <footer className="foot">
           {config.homeURL ? <a href={`${config.homeURL}/privacy`}>Privacy policy</a> : null}
           {!user && config.reports && config.homeURL ? <span aria-hidden="true">·</span> : null}

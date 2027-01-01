@@ -41,6 +41,7 @@ func Verifier(ctx context.Context) (*auth.Verifier, error) {
 		ReadAudiences: strings.FieldsFunc(os.Getenv("OIDC_READ_AUDIENCES"), func(r rune) bool { return r == ',' || r == ' ' }),
 		APIAudience:   "monster-lab-" + env + "-api",
 		APIScope:      "ml",
+		App:           "monster-lab",
 		// Let's Roll's server: its browser holds no token (lab-creatures-elsewhere.md §3).
 		ServiceAudience: "monster-lab-" + env + "-svc",
 		ServiceScope:    "ml:read",

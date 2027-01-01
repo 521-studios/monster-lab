@@ -281,6 +281,48 @@ func TestReadMiddleware(t *testing.T) {
 	}
 }
 
+// An app that's closed to someone refuses its own page's tokens and its API tokens, and no others.
+func TestClosedApp(t *testing.T) {
+	tp := newTestProvider(t)
+	defer tp.close()
+	v, err := NewVerifier(context.Background(), Config{
+		Issuer: tp.issuer, Audience: tp.audience, ReadAudiences: []string{"reader-web"}, APIAudience: "lab-api", APIScope: "ml", App: "monster-lab",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := AllowAnonymous(v.ReadMiddleware)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for _, c := range []struct {
+		aud  string
+		apps any
+		want int
+	}{
+		{tp.audience, []string{"account", "monster-lab"}, 200},
+		{tp.audience, []string{"account", "monster-lab/community"}, 403},
+		{tp.audience, "monster-lab", 403},
+		{tp.audience, nil, 403},
+		{"lab-api", []string{"monster-lab"}, 200},
+		{"lab-api", []string{}, 403},
+		{"reader-web", nil, 200},
+	} {
+		rec, req := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("X-Access-Token", tp.mint(t, func(b *jwt.Builder) *jwt.Builder {
+			if c.apps != nil {
+				b = b.Claim("apps", c.apps)
+			}
+			return b.Audience([]string{c.aud}).Claim("scope", "ml.read")
+		}))
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want || (c.want == 403) != strings.Contains(rec.Body.String(), `"error":"not_open"`) {
+			t.Errorf("%s with %v: %d %s, want %d", c.aud, c.apps, rec.Code, rec.Body, c.want)
+		}
+	}
+	rec := httptest.NewRecorder()
+	if h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil)); rec.Code != 200 {
+		t.Errorf("with no token: %d", rec.Code)
+	}
+}
+
 // Without a token a request goes through as nobody. A bad token never does.
 func TestAllowAnonymous(t *testing.T) {
 	tp := newTestProvider(t)
