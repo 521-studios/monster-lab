@@ -68,7 +68,7 @@ jobs:
           VITE_EB_URL: https://encounters.${{ env.DOMAIN }}
           VITE_PT_URL: https://party-treasure.${{ env.DOMAIN }}
           VITE_RULES_URL: https://display.pfsrd2.${{ env.DOMAIN }}
-          VITE_REPORTS: ${{ env.TARGET == 'staging' && '1' || '' }} # production waits for the whole feature's release (tpp4w)
+          VITE_REPORTS: "1"
           VITE_BUILD: ${{ github.sha }}
         run: |
           # npm pins the public pfsrd2-display repo over ssh; CI has no ssh key.
