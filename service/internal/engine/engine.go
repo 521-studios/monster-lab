@@ -108,6 +108,9 @@ func ReadLevel(ctx context.Context, creature json.RawMessage) (*int, error) {
 	return &n, nil
 }
 
+// maxCallStack is the rules API's limit too. goja has none of its own.
+const maxCallStack = 10_000
+
 // run calls the function fn evaluates to, in a new VM: they can't be shared, and
 // one takes 0.2 ms to make. It stops when ctx does.
 func run(ctx context.Context, fn *goja.Program, args ...any) (goja.Value, error) {
@@ -115,6 +118,7 @@ func run(ctx context.Context, fn *goja.Program, args ...any) (goja.Value, error)
 		return nil, fmt.Errorf("engine: %w", err)
 	}
 	vm := goja.New()
+	vm.SetMaxCallStackSize(maxCallStack)
 	defer context.AfterFunc(ctx, func() { vm.Interrupt(ctx.Err()) })()
 	if _, err := vm.RunProgram(program); err != nil {
 		return nil, fmt.Errorf("engine: %w", err)

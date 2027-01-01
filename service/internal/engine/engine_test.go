@@ -42,6 +42,17 @@ func TestStopsWithTheContext(t *testing.T) {
 	}
 }
 
+func TestStopsAtMaxCallStack(t *testing.T) {
+	calls := goja.MustCompile("calls.js", `(max) => { let n = 0; const f = () => { if (++n < max) f() }; f(); return n }`, true)
+	if v, err := run(t.Context(), calls, maxCallStack-10); err != nil || v.ToInteger() != maxCallStack-10 {
+		t.Errorf("under the limit: got %v, %v", v, err)
+	}
+	var over *goja.StackOverflowError
+	if _, err := run(t.Context(), calls, maxCallStack*10); !errors.As(err, &over) {
+		t.Errorf("over the limit: got %v", err)
+	}
+}
+
 // What the engine throws can quote the creature, and errors are logged.
 func TestThrownTextIsDropped(t *testing.T) {
 	throws := goja.MustCompile("throws.js", `(s) => { throw new Error('no such ' + s) }`, true)
