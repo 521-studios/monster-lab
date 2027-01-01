@@ -41,6 +41,18 @@ test('names the books a licence credits', () => {
   assert.deepEqual([booksIn(undefined), licencesIn(undefined)], [[], []])
 })
 
+test('a licence that credits no book adds none', () => {
+  const books = [{ name: 'Bestiary', text: '' }]
+  const orc = (attribution) => ({ name: 'ORC Notice', license: 'Open RPG Creative license', sections: [{ name: 'Attribution', text: '', ...attribution }, { name: 'Reserved Material', text: '' }] })
+  const ogl = (sections) => ({ name: 'OPEN GAME LICENSE Version 1.0a', license: 'OPEN GAME LICENSE Version 1.0a', ...sections })
+  for (const none of [{}, { sections: [] }]) {
+    assert.deepEqual([booksIn(orc(none)), booksIn(ogl(none))], [[], []])
+    const mixed = (o, g) => booksIn({ ...o, sections: [...o.sections, g] })
+    assert.deepEqual(mixed(orc(none), ogl({ sections: books })), ['Bestiary'])
+    assert.deepEqual(mixed(orc({ sections: books }), ogl(none)), ['Bestiary'])
+  }
+})
+
 test('the edition is remastered until chosen, and can always change', () => {
   const draw = (params) => renderToStaticMarkup(<RoadMap params={{ road_map: 'brute', level: 1, ...params }} />)
   assert.match(draw({}), /<option value="remastered" selected="">/)
