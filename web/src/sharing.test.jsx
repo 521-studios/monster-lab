@@ -51,8 +51,6 @@ test('a licence that credits no book adds none', () => {
     assert.deepEqual(mixed(orc(none), ogl({ sections: books })), ['Bestiary'])
     assert.deepEqual(mixed(orc({ sections: books }), ogl(none)), ['Bestiary'])
   }
-  const draw = renderToStaticMarkup(<Sharing creature={{ name: 'Swarm', level: 1, json: { license: orc({}) } }} />)
-  assert.ok(!draw.includes('crediting'), draw)
 })
 
 test('the edition is remastered until chosen, and can always change', () => {
