@@ -50,6 +50,12 @@ test('armor swaps in one change, and comes off with its numbers', async () => {
   assert.equal(previewOff(c, { entry: c.stat_block.gear[1], row: row('chain') }), 'AC 17 → 15, Speed 20 → 25 feet, Acrobatics and Stealth +2')
   assert.equal(stepLabel(off), 'Removed chain mail')
   assert.equal(stepLabel(gearStep(row('steel'))), 'Added steel shield')
+  const runes = [{ game_id: 'p', version: '1.0', name: 'Armor Potency (+1)', grade: 5 }, { game_id: 'r', version: '1.0', name: 'Resilient', grade: 8 }]
+  const material = { game_id: 'm', version: '1.0', name: 'Cold Iron Armor' }
+  const again = gearStep({ ...row('leather'), runes, material }, old)
+  assert.deepEqual([again.params.runes, again.params.material], [runes, material])
+  assert.equal(stepLabel(again), 'Changed +1 resilient studded leather to +1 resilient cold iron studded leather armor')
+  assert.equal(stepLabel(gearStep({ ...row('chain'), runes, material: null })), 'Added +1 resilient chain mail')
 })
 
 test('everything on the Items line can be opened, and a weapon leads to its Strike', async () => {

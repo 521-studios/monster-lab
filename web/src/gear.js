@@ -2,6 +2,7 @@
 // out, and the steps that put one on, swap it or take it off.
 import { apply } from './engine.js'
 import { refOf } from './ids.js'
+import { fittedWords } from './fittings.js'
 import { part } from './items.js'
 import { shown, valueAt } from './numbers.js'
 
@@ -53,14 +54,15 @@ function others(all, { entry }, f) {
   return suits.length ? { worn: Object.fromEntries(suits.map((w) => [w.entry.lab_id, f(w.row)])) } : {}
 }
 // row is a published one, as api/pfsrd2.js finds it. old, if it takes one's place, is
-// { entry, row }.
+// { entry, row }. row has the runes and material to put on it, if any, as api/pfsrd2.js's fit gives them.
 export const gearStep = (row, old, all = []) => ({
   kind: 'equip',
-  params: { ...refOf(row), slot: kindOf(row.item), ...(old ? { replaces: old.entry.lab_id, replaced: refOf(old.row), was: old.entry.name, ...(kindOf(row.item) === 'armor' ? others(all, old, refOf) : {}) } : {}) },
+  params: { ...refOf(row), slot: kindOf(row.item), ...(row.runes?.length ? { runes: row.runes } : {}), ...(row.material ? { material: row.material } : {}), ...(old ? { replaces: old.entry.lab_id, replaced: refOf(old.row), was: old.entry.name, ...(kindOf(row.item) === 'armor' ? others(all, old, refOf) : {}) } : {}) },
 })
 export const takeOff = ({ entry, row }, all = []) => ({ target: `${GEAR}/@${entry.lab_id}`, ...refOf(row), name: entry.name, ...(kindOf(row.item) === 'armor' ? others(all, { entry }, refOf) : {}) })
 export const plainItem = (name) => ({ kind: 'add', params: { section: GEAR, item: part('item', { name }) } })
-export const gearLabel = ({ name, was }) => (was ? `Swapped ${was} for ${lower(name)}` : `Added ${lower(name)}`)
+const runed = (r) => [fittedWords(r), lower(r.name)].filter(Boolean).join(' ')
+export const gearLabel = ({ was, replaced, ...r }) => (!was ? `Added ${runed(r)}` : replaced?.name === r.name ? `Changed ${was} to ${runed(r)}` : `Swapped ${was} for ${runed(r)}`)
 
 // The equip and unequip steps of an app that keeps the gear, filled in: it may give only the item.
 export const wornSteps = (steps) =>
@@ -117,13 +119,15 @@ export function previewOff(creature, worn, all = []) {
   return r.status === 'applied' ? changes(creature, r.creature).join(', ') || 'no numbers change' : ''
 }
 
-// What a published armor or shield would do to the creature: { text }, or { refused: why }.
+// What a published armor or shield, with any runes already in its item, would do to the creature: { text }, or { refused: why }.
 export function previewGear(creature, row, old, all = []) {
-  if (old && lower(old.entry.name) === lower(row.name)) return { refused: 'It has this already' }
+  if (old && !row.runes && lower(old.entry.name) === lower(row.name)) return { refused: 'It has this already' }
   const { params } = gearStep(row, old)
   const r = apply(creature, { id: 'preview', v: 1, kind: 'equip', params: { ...params, item: row.item, ...(old ? { replaced: old.row.item, ...others(all, old, (r) => r.item) } : {}) } })
   if (r.status !== 'applied') return { refused: r.reason[0].toUpperCase() + r.reason.slice(1) }
-  const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map((m) => m.name) || []
+  // "Hardness 5 → 8", or "Hardness 5" if it's new or the same.
+  const had = (name) => old?.entry.modifiers?.map((m) => m.name).find((was) => was !== name && was.replace(/\d+$/, '') === name.replace(/\d+$/, ''))
+  const stats = r.creature.stat_block.gear.find((g) => !g.lab_id || g.lab_id.startsWith('preview.'))?.modifiers?.map(({ name }) => (had(name) ? `${had(name)} → ${/\d+$/.exec(name)[0]}` : name)) || []
   const moved = changes(creature, r.creature)
   const last = moved.at(-1) === 'adds Shield Block' ? moved.splice(-1) : []
   return { text: [...moved, ...stats, ...last].join(', ') || 'no numbers change' }

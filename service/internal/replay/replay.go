@@ -329,7 +329,26 @@ func (r *Replayer) option(ctx context.Context, base *lab.Base, doc json.RawMessa
 	return state{after, patches}, ours(ctx, err)
 }
 
-// equip applies a step that gives the creature a published item, and credits its book, or
+// fitted is a published item with a step's runes and then its material on it.
+func (r *Replayer) fitted(ctx context.Context, b lab.Base, on []Fitting) (json.RawMessage, error) {
+	item, err := r.entry(ctx, b)
+	key := hash("item", b.EntryID, b.GameID, b.Version)
+	for _, f := range on {
+		if err != nil {
+			return nil, err
+		}
+		before := item
+		key = hash(key, f.EntryID, f.GameID, f.Version, string(f.Grade), string(f.Choices))
+		st, e := r.cached(key, func() (state, error) {
+			after, err := r.rules.On(ctx, before, b, f)
+			return state{creature: after}, err
+		})
+		item, err = st.creature, e
+	}
+	return item, err
+}
+
+// equip applies a step that gives the creature a published item, and credits its book and its runes', or
 // one that takes it off. The engine also needs the entry of armor or a shield that goes,
 // and of the creature's other suits, as its AC counts only one.
 func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) {
@@ -338,11 +357,16 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 		lab.Base
 		Replaced *lab.Base           `json:"replaced"`
 		Worn     map[string]lab.Base `json:"worn"`
+		Runes    []Fitting           `json:"runes"`
+		Material *Fitting            `json:"material"`
 	}
 	if err := errors.Join(json.Unmarshal(s.Params, &params), json.Unmarshal(s.Params, &from)); err != nil {
 		return state{}, err
 	}
-	item, err := r.entry(ctx, from.Base)
+	if from.Material != nil {
+		from.Runes = append(from.Runes, *from.Material)
+	}
+	item, err := r.fitted(ctx, from.Base, from.Runes)
 	if err != nil {
 		return state{}, err
 	}
@@ -373,11 +397,20 @@ func (r *Replayer) equip(ctx context.Context, doc json.RawMessage, s lab.Step) (
 	if s.Kind == "unequip" {
 		return st, nil
 	}
-	credits, err := licenceOf(item)
-	if err != nil {
-		return state{}, err
+	for _, b := range s.Brings() {
+		entry, err := r.entry(ctx, b)
+		if err != nil {
+			return state{}, err
+		}
+		credits, err := licenceOf(entry)
+		if err != nil {
+			return state{}, err
+		}
+		if st, err = credited(ctx, st, credits); err != nil {
+			return state{}, err
+		}
 	}
-	return credited(ctx, st, credits)
+	return st, nil
 }
 
 // add applies a step that adds an item written by hand. If it was filled in from a published

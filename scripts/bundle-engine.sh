@@ -20,7 +20,7 @@ import { applyStep, tagItems } from './pf2e/apply.js';
 export { diff };
 export { damageWordsSpan, moveItem, proseSpan, untagItems } from './pf2e/apply.js';
 export { levelInputs, calculatedLevel, defaultRank } from './pf2e/level.js';
-export { RANKS, SKILL_ATTRIBUTES } from './pf2e/rules.js';
+export { RANKS, RUNE_CHOICES, SKILL_ATTRIBUTES } from './pf2e/rules.js';
 export { TABLES } from './pf2e/tables.js';
 
 // tagItems for a creature that may hold copies: a template can add a Strike by
