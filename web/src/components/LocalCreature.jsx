@@ -76,7 +76,7 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
     </>
   )
   return (
-    <Editor api={store} id="" {...{ refusal, titleActions, note }}>
+    <Editor api={store} id="" exportSoon={!local.keeps(id)} {...{ refusal, titleActions, note }}>
       {({ creature, block, settled }) => (
         <>
           {onSignIn && !local.keepsAll() ? null : ( // signing in leaves the page, and would lose one that isn't kept

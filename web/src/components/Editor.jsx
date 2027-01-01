@@ -42,6 +42,8 @@ const minus = (n) => String(n).replace('-', '−')
 
 let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+Z is for that one
 
+const TAP = 'Tap anything in the stat block to change or remove it.'
+
 // One creature: its stat block with the changes beside it. Mounted per creature.
 // api: where it's kept: get, rename, addStep, addGroup, editStep and removeStep, as in
 // ../api/lab.js. onChanged gets each creature it saves. titleActions: where undo and redo go. note: goes over it all.
@@ -51,7 +53,7 @@ let lastUsed = null // the editor that was, if an app has several in rows: Ctrl+
 // was: what an app had for the creature before it was opened here, and gear: { steps, onOpen } from an app that keeps the creature's equipment: see Lab.jsx.
 // inRow: { onClose, slot, start } in another app: a bar of its own instead of titleActions, with the
 // app's slot under it, and the changes folded up where there's no room beside the block. start: what is open at first, as adding has it.
-export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, note, onChanged = () => {}, children }) {
+export default function Editor({ api, id, was, gear, refusal, inRow, titleActions, note, exportSoon, onChanged = () => {}, children }) {
   const root = useRef(null)
   const [creature, setCreature] = useState(null)
   const [loaded, setLoaded] = useState(null) // { at: which base, entry }: the last one, until a switched creature's new one is here
@@ -60,6 +62,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const [shown, setShown] = useState(null) // { creature, rows, steps, dressed, worn }: the last replay, and with the app's gear on
   const [selected, setSelected] = useState(null) // a step's id
   const [unfolded, setUnfolded] = useState(Boolean(inRow?.start)) // the changes, in a narrow row or on a phone
+  useEffect(() => { if (exportSoon) setUnfolded(true) }, [exportSoon]) // the button for it is in there
   const [adding, setAdding] = useState(inRow?.start ?? null) // 'template', 'skill' or 'borrow'
   const adders = useRef(null)
   const shut = () => { // the picker holds the focus and goes, so the button that opened it takes it
@@ -582,7 +585,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   )
   const panel = (
     <aside className="panel" onClick={() => setUnfolded(true)}>
-      {shown?.creature ? <p className="mute">Tap anything in the stat block to change or remove it.</p> : null}
+      {shown?.creature ? <p className={`mute ${inRow || count ? '' : 'said'}`}>{TAP}</p> : null}
       {shown?.creature ? (
         <p className="level-line">
           {Number.isInteger(level) ? (
@@ -673,6 +676,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const sheet = (
     <div className="sheet-side">
       {inRow ? null : nameField}
+      {!inRow && !count && shown?.creature ? <p className="hint mute">{TAP}</p> : null}
       {error ? <p className="error" role="alert" ref={errorLine}>{error}</p> : null}
       {scratch && shown && !block ? (
         <p>{shown.rows[0]?.error ? `Its road map can't be used: ${errorMessage(shown.rows[0].error)}.` : 'It has no road map, so it has no numbers yet.'}</p>
