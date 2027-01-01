@@ -1070,7 +1070,11 @@ func TestTwoLicencesInOneRecord(t *testing.T) {
 	trick := func(mark string) string {
 		return `{"kind":"add","params":{"section":"/stat_block/defense/automatic_abilities","item":{"name":"New Trick"` + mark + `},"from":{"game_id":"hag","version":"1.5","name":"Hag"}}}`
 	}
-	last := p + "/steps/" + c.do("POST", p+"/steps", trick(`,"licensed_under":"ORC"`), 201).Steps[1].ID
+	claw := `{"kind":"add","params":{"section":"/stat_block/defense/automatic_abilities","item":{"name":"Claw","attack":{"name":"Melee","weapon":"claw","licensed_under":"OGL"}},"from":{"game_id":"hag","version":"1.5","name":"Hag"}}}`
+	last := p + "/steps/" + c.do("POST", p+"/steps", claw, 201).Steps[1].ID
+	check(fmt.Sprintf(both, ", Bestiary 2"), "Hag (Hag Book)", "Hag (Hag Book), T template, claw from Hag (Hag Book), Old Trick")
+	c.do("DELETE", last, "", 200)
+	last = p + "/steps/" + c.do("POST", p+"/steps", trick(`,"licensed_under":"ORC"`), 201).Steps[1].ID
 	check(fmt.Sprintf(both, ", Bestiary 2"), "Hag (Hag Book), New Trick from Hag (Hag Book)", "Hag (Hag Book), T template, Old Trick")
 	c.do("DELETE", last, "", 200)
 	c.do("POST", p+"/steps", trick(""), 201)

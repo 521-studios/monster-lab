@@ -98,9 +98,11 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			}
 		}
 		l.Sections = slices.Delete(l.Sections, was, was+1)
-		for _, m := range marks(c.Custom) { // the app may have added one since
-			for i, n := range licenceNames {
-				text, name := ", "+strings.Join(names[i], ", ")+", ", ", "+plain(m.name)
+		all := marks(c.Custom)
+		for i, n := range licenceNames {
+			text := ", " + strings.Join(names[i], ", ") + ", "
+			for _, m := range all { // the app may have added one since
+				name := ", " + plain(m.name)
 				if n.mark == m.licence && (strings.Contains(text, name+", ") || strings.Contains(text, name+" from ") || strings.Contains(text, name+" (")) {
 					said[m]++
 				}
@@ -181,7 +183,7 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 	return json.Marshal(fields)
 }
 
-// mark is a part's licensed_under, and its name if it has one.
+// mark is a part's licensed_under, and its name if it has one, as pieceName has it.
 type mark struct{ name, licence string }
 
 // marks is each one in doc, in order.
@@ -200,6 +202,9 @@ func marks(doc json.RawMessage) (all []mark) {
 			}
 		case map[string]any:
 			name, _ := x["name"].(string)
+			if w, _ := x["weapon"].(string); w != "" { // a Strike's name is only Melee or Ranged
+				name = w
+			}
 			if on, _ := x["licensed_under"].(string); on != "" {
 				all = append(all, mark{name, on})
 			}
