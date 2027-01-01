@@ -73,11 +73,11 @@ export function option(entry, { option: id, picks }) {
 
 // One bonus, set, level, training or roadmap step on a tagged creature, which is null for a
 // roadmap: { status, reason } or { status,
-// creature, patches }, with patches shaped like the rules API's. Items the step
+// creature, patches, notes? }, with notes sentences on what else it did, and patches shaped like the rules API's. Items the step
 // adds are tagged with its id.
 export function apply(doc, step) {
   if (doc === null && step.kind === 'roadmap') doc = blank(step.params?.edition);
-  const { doc: after, status, reason } = applyStep(doc, step);
+  const { doc: after, status, reason, notes } = applyStep(doc, step);
   if (status !== 'applied') return { status, reason };
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   if (!isObject(after?.stat_block)) return { status: 'failed', reason: 'it would leave no stat block' };
@@ -85,7 +85,7 @@ export function apply(doc, step) {
   if (!isObject(type) || !Number.isInteger(type.level ?? 0)) return { status: 'failed', reason: 'the level must be a whole number' };
   if (type.level == null && doc.stat_block?.creature_type?.level != null) return { status: 'failed', reason: 'it would leave the creature without a level' };
   const creature = tag(after, step.id);
-  return { status, creature, patches: { applied_patches: [{ change_category: step.kind, operations: diff(doc, creature) }] } };
+  return { status, creature, patches: { applied_patches: [{ change_category: step.kind, operations: diff(doc, creature) }] }, ...(notes ? { notes } : {}) };
 }
 JS
 

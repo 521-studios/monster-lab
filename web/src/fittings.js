@@ -52,20 +52,32 @@ function byIds(entry, all) {
 
 const plain = (s) => lower(s).replace(/-/g, ' ').replace('chainmail', 'chain mail').split(/\s+/)
 
+// Print names energy-resistant by its type: "+1 cold-resistant leather armor", "greater fire resistant", "lightning-resistant".
+const TYPED = /(?<!\S)(acid|cold|electricity|lightning|fire)[- ]resistant(?!\S)/g
+const typesIn = (name) => [...lower(name).matchAll(TYPED)].map(([, type]) => (type === 'lightning' ? 'electricity' : type))
+// The same runes, in the line's order, with those types chosen where the data doesn't say.
+const typed = (property, name) => {
+  const types = typesIn(name)
+  return property.map((p) => (printed(p.row.name) === 'energy-resistant' && !p.choices && types.length ? { ...p, choices: { damage_type: types.shift() } } : p))
+}
+
 // What a gear line has on it: { now, unknown: the words that aren't in the catalog }. By its ids, or by its name if it has none.
 // item: its published name.
 export function readFittings(entry, item, slot, all) {
   const known = !entry.pending && (entry.runes?.length || entry.material) ? byIds(entry, all) : null
-  if (known) return { now: known, unknown: '' }
+  if (known) return { now: { ...known, property: typed(known.property, entry.name) }, unknown: '' }
   let rest = lower(entry.name)
+  if (all.property.some((r) => printed(r.name) === 'energy-resistant')) rest = rest.replace(TYPED, 'energy-resistant')
   const take = (re) => {
     const m = re.exec(rest)
     if (m) rest = `${rest.slice(0, m.index)}${' '.repeat(m[0].length)}${rest.slice(m.index + m[0].length)}`
     return m
   }
   const { slot: name, tiers } = TOUGH[slot]
-  const potency = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
-  const tough = slotted(all, name) && take(new RegExp(`(?<!\\S)(?:(${[...tiers, 'mythic'].filter(Boolean).join('|')}) )?${name}(?!\\S)`))
+  const plus = Number(take(/(?<!\S)\+(\d)(?!\S)/)?.[1] ?? 0)
+  const [most, myth] = gradesIn(all, 'armor_potency')
+  const potency = plus > most + myth ? 0 : plus // +4 is mythic, which legacy has none of
+  const tough = slotted(all, name) && take(new RegExp(`(?<!\\S)(?:(${[...tiers, slotted(all, name, true) && 'mythic'].filter(Boolean).join('|')}) )?${name}(?!\\S)`))
   const one = (rows, grades) => {
     const names = [...rows].sort((a, b) => b.name.length - a.name.length)
     const m = rows.length ? take(new RegExp(`(?<!\\S)(?:(${grades}) )?(${names.map((r) => escaped(printed(r.name))).join('|')})(?!\\S)`)) : null
@@ -81,10 +93,10 @@ export function readFittings(entry, item, slot, all) {
     now: {
       potency,
       tough: tough ? (tough[1] === 'mythic' ? tiers.length : tiers.indexOf(tough[1] ?? '')) + 1 : 0,
-      property: property.filter((p) => !strange.includes(p)).sort((a, b) => a.index - b.index).map(({ row, at }) => ({ row, at })),
+      property: typed(property.filter((p) => !strange.includes(p)).sort((a, b) => a.index - b.index).map(({ row, at }) => ({ row, at })), entry.name),
       material: material && { row: material.row, grade: material.grade.replace('-grade', '') },
     },
-    unknown: [...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`.trim()), ...chosen].join(' '),
+    unknown: [...(potency === plus ? [] : [`+${plus}`]), ...plain(rest).filter((w) => w && !own.includes(w)), ...strange.map((p) => `${p.grade} ${printed(p.row.name)}`.trim()), ...chosen].join(' '),
   }
 }
 
@@ -117,16 +129,15 @@ export const withAnswers = (name, runes = []) => runes.reduce((said, { choices }
   return rune ? said.replace(rune, `${rune}${answer(choices)}`) : said
 }, name)
 
-// What a property rune does and the stat block won't say, or '' if it was on the line already: a printed creature may have it.
-// ponytail: the engine puts on only potency, resilient and reinforcing. The resistances go once it puts them on too.
+// What a property rune does and the stat block won't say, or '' if it was on the line already: a printed creature may have it. One with no type chosen never gives its resistance.
+// ponytail: the engine puts on only potency, resilient, reinforcing and the resistances.
 export function leftOut(p, was) {
-  if (was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices))) return ''
   const name = printed(p.row.name)
-  const type = RUNE_CHOICES[name]?.key === 'damage_type' && p.choices?.damage_type
-  return [
-    ...(type ? [`${titled(type)} resistance ${p.at ? 10 : 5} isn't added to the stat block. Add it under Resistances.`] : []),
-    ...(type && name === 'energy-resistant' ? [] : [`What ${name} does isn't added to the stat block.`]),
-  ].join(' ')
+  const type = RUNE_CHOICES[name]?.key === 'damage_type'
+  if (type && !p.choices?.damage_type) return 'Choose a damage type, or its resistance isn\'t added to the stat block.'
+  if (was.property.some((w) => idOf(w.row) === idOf(p.row) && w.at === p.at && JSON.stringify(w.choices) === JSON.stringify(p.choices))) return ''
+  if (!type) return `What ${name} does isn't added to the stat block.`
+  return name === 'energy-resistant' ? '' : "Its reaction isn't added to the stat block."
 }
 
 // The words that go before the item's name: "+1 resilient energy-resistant (fire) cold iron".

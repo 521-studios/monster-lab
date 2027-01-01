@@ -18,7 +18,7 @@ const CHANGES = ['bonus', 'set', 'add', 'equip', 'unequip', 'remove', 'level', '
 
 // base is null for a creature built from scratch: a roadmap step starts it.
 // replay(base, steps, apply, cache, entry) -> { base, creature, rows, key }. rows[i] belongs to
-// steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
+// steps[i]: { before, after, patches, notes } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
 // that only fails with the choices made in it has { error, before, choices, refused }: what
@@ -62,12 +62,12 @@ export async function replay(base, steps, apply, cache, entry, on) {
       continue
     }
     try {
-      const { creature: after, patches, status, reason } = await run(s)
+      const { creature: after, patches, notes, status, reason } = await run(s)
       if (status === 'waiting') {
         rows.push({ waiting: reason })
         continue
       }
-      rows.push({ before: creature, after, patches })
+      rows.push({ before: creature, after, patches, ...(notes ? { notes } : {}) })
       creature = after
       key = keyOf(s)
     } catch (error) {

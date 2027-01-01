@@ -70,10 +70,10 @@ test("legacy dread's grades have names of their own", () => {
 test('the box says what a rune does that the stat block will not', () => {
   const put = (name, at, damage_type) => ({ row: rune(name, 'property', 8, 12), at, ...(damage_type ? { choices: { damage_type } } : {}) })
   const fire = put('Energy-Resistant', 0, 'fire')
-  assert.equal(leftOut(fire, NONE), "Fire resistance 5 isn't added to the stat block. Add it under Resistances.")
-  assert.equal(leftOut(put('Energy-Resistant', 1, 'cold'), { ...NONE, property: [fire] }), "Cold resistance 10 isn't added to the stat block. Add it under Resistances.")
-  assert.equal(leftOut(put('Energy-Resistant', 0), NONE), "What energy-resistant does isn't added to the stat block.")
-  assert.match(leftOut(put('Energy-Absorbing', 0, 'acid'), NONE), /^Acid resistance 5 .* What energy-absorbing does/) // its reaction too
+  assert.equal(leftOut(fire, NONE), '') // the engine adds it
+  assert.match(leftOut(put('Energy-Resistant', 0), NONE), /^Choose a damage type/)
+  assert.match(leftOut(put('Energy-Absorbing', 0, 'acid'), NONE), /^Its reaction/)
+  assert.match(leftOut(put('Slick', 0), NONE), /^What slick does/)
   assert.equal(leftOut(fire, { ...NONE, property: [fire] }), '')
 })
 
@@ -81,4 +81,25 @@ test("a shield's reinforcing rune is unknown in an edition that has none, so the
   const { now, unknown } = read('lesser reinforcing steel shield', 'Steel Shield', {}, 'shield', { fundamental: [], property: [], material: [] })
   assert.equal(now.tough, 0)
   assert.equal(unknown, 'lesser reinforcing')
+})
+
+test('the box says a mythic rune goes in an edition that has none', () => {
+  const legacy = { ...all, fundamental: all.fundamental.filter((r) => !r.name.startsWith('Mythic')) }
+  assert.equal(read('mythic resilient chain mail').unknown, '')
+  assert.equal(read('mythic resilient chain mail').now.tough, 4)
+  assert.equal(read('mythic resilient chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, 'mythic')
+  assert.equal(read('+4 chain mail').now.potency, 4)
+  assert.equal(read('+4 chain mail', 'Chain Mail', {}, 'armor', legacy).unknown, '+4')
+})
+
+test("a printed suit's resistance type is read from its name, by its ids or without", () => {
+  const types = (name, more) => { const { now, unknown } = read(name, 'Leather Armor', more); return [now.property.map((p) => [p.at, p.choices?.damage_type]), unknown] }
+  const ids = { runes: [{ game_id: 'armor potency', grade: 11 }, { game_id: 'energy-resistant', grade: 12 }] }
+  assert.deepEqual(types('+2 greater cold-resistant leather armor', ids), [[[1, 'cold']], ''])
+  assert.deepEqual(types('+2 greater fire resistant greater resilient leather armor'), [[[1, 'fire']], ''])
+  assert.deepEqual(types('+1 lightning-resistant leather armor'), [[[0, 'electricity']], ''])
+  assert.deepEqual(types('+2 greater energy-resistant leather armor', ids), [[[1, undefined]], ''])
+  const { now } = read('+2 greater cold-resistant leather armor', 'Leather Armor', ids)
+  assert.match(leftOut({ ...now.property[0], choices: undefined }, now), /^Choose a damage type/)
+  assert.equal(leftOut(now.property[0], now), '')
 })
