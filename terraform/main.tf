@@ -181,6 +181,36 @@ resource "aws_cloudwatch_metric_alarm" "api" {
   tags                = local.tags
 }
 
+# A reported creature, in both environments. The pattern reads requestLogger's line
+# (service/internal/api/router.go); a report answers 204. No ok_actions: going back
+# to OK isn't news.
+resource "aws_cloudwatch_log_metric_filter" "reported" {
+  name           = "${local.name}-reported"
+  log_group_name = aws_cloudwatch_log_group.api.name
+  pattern        = "[date, time, level, msg=request, method=\"method=POST\", path=\"path=/api/ml/creatures/*/reports\", status=\"status=204\", ...]"
+  metric_transformation {
+    name      = "Reported"
+    namespace = "monster-lab/${var.env}"
+    value     = "1"
+  }
+}
+
+# 15 minutes, so several reports close together raise it once.
+resource "aws_cloudwatch_metric_alarm" "reported" {
+  alarm_name          = "${local.name}-reported"
+  alarm_description   = "Not a fault: at least one shared creature was reported. An admin can see the reports at https://monsterlab.${var.env == "production" ? "" : "${var.env}."}521studios.com/?reports"
+  namespace           = "monster-lab/${var.env}"
+  metric_name         = "Reported"
+  statistic           = "Sum"
+  period              = 900
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = ["arn:aws:sns:${var.aws_region}:${data.aws_caller_identity.current.account_id}:521studios-${var.env}-alarms"]
+  tags                = local.tags
+}
+
 # ─── S3: the web app, served from /current by CloudFront ─────────────────────
 resource "aws_s3_bucket" "site" {
   bucket = "521studios-${var.env}-monster-lab-spa"
