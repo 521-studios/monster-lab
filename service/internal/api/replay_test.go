@@ -101,6 +101,7 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Extra     []any  `json:"extra"`
 			Edition   string `json:"edition"`
 			License   any    `json:"license"`
+			Others    []any  `json:"other_licenses,omitempty"`
 			StatBlock struct {
 				Type struct {
 					Level int `json:"level"`
@@ -140,6 +141,9 @@ func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if in.Template == "copy" {
 		in.Creature.Extra = append(in.Creature.Extra, in.Creature.Extra[0])
 	}
+	if in.Template == "credited" { // as the rules API will do it, where the creature is under the other one
+		in.Creature.Others = []any{json.RawMessage(fakeCredits["credited"])}
+	}
 	in.Creature.StatBlock.Type.Level++
 	mw := multipart.NewWriter(w)
 	w.Header().Set("Content-Type", "multipart/mixed; boundary="+mw.Boundary())
@@ -163,6 +167,9 @@ var fakeEntries = map[string]string{
 		{"id":"bare","name":"Bare","changes":[{"effects":[{"operation":"add_items"}]}]},
 		{"id":"skymetal","name":"Skymetal","changes":[{"effects":[{"operation":"remove_item"}]},{"effects":[{"operation":"add_item"},{"operation":"select","selection":{"id":"metal","min":1,"max":7,"options":[{"id":"abysium"},{"id":"djezet"},{"id":"noqual"}]}}]}]}],
 		"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}]}}}`,
+	"hag": `{"name":"Hag","log":"","extra":[],"sources":[{"name":"Hag Book"}],"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Hag Book"}]}]},
+		"other_licenses":[null,{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]},{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Hag Book"},{"name":"GM Core"}]}]}],
+		"stat_block":{"creature_type":{"level":2},"defense":{"ac":{"value":17},"hitpoints":[{"hp":20}],"automatic_abilities":[{"name":"Old Trick","licensed_under":"OGL"},{"name":"Plain"}]}}}`,
 	"sword": `{"name":"Longsword","game-obj":"Weapons","aonid":386,"license":{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"Player Core"}]}]},
 		"stat_block":{"offense":{"weapon_modes":[{"subtype":"melee","damage":[{"formula":"1d8","die_size":8,"damage_type":"slashing"}]}]}}}`,
 	"oldsword": `{"name":"Longsword","game-obj":"Weapons","aonid":36,"license":{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Core Rulebook"}]},
@@ -221,6 +228,7 @@ var fakeCredits = map[string]string{
 	"potency":  `{"name":"ORC Notice","sections":[{"name":"Attribution","sections":[{"name":"GM Core"}]}]}`,
 	"oldwhole": `{"name":"OPEN GAME LICENSE Version 1.0a","license":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary"}]}`,
 	"uncredit": `null`,
+	"credited": `{"name":"OPEN GAME LICENSE Version 1.0a","sections":[{"name":"Bestiary 2"}]}`,
 }
 
 func tmpl(id string) string {
@@ -1034,6 +1042,56 @@ func underEach(l map[string]any) (orc, ogl string) {
 		}
 	}
 	return orc, ogl
+}
+
+// A book's second licence comes beside the first, and the Lab keeps it inside.
+func TestTwoLicencesInOneRecord(t *testing.T) {
+	c := newClient(t)
+	p := "/" + c.do("POST", "", `{"name":"Hag","base":{"game_id":"hag","version":"1.5"}}`, 201).ID
+	check := func(want, orc, ogl string) {
+		t.Helper()
+		got := parse[struct {
+			Mixed bool
+			JSON  map[string]any
+		}](t, c.as("ann", "GET", p, "", 200))
+		l, _ := got.JSON["license"].(map[string]any)
+		if x, y := underEach(l); credits(l) != want || x != orc || y != ogl || !got.Mixed || got.JSON["other_licenses"] != nil {
+			t.Errorf("mixed %v: %s, ORC %q, OGL %q, other %v; want %s, %q, %q", got.Mixed, credits(l), x, y, got.JSON["other_licenses"], want, orc, ogl)
+		}
+	}
+	const both = "ORC Notice[Attribution[Hag Book, GM Core], OPEN GAME LICENSE Version 1.0a[Bestiary%s]]"
+	check(fmt.Sprintf(both, ""), "Hag (Hag Book)", "Hag (Hag Book), Old Trick")
+	// The rules API credits a template too: once in all.
+	c.do("POST", p+"/steps", tmpl("credited"), 201)
+	check(fmt.Sprintf(both, ", Bestiary 2"), "Hag (Hag Book)", "Hag (Hag Book), T template, Old Trick")
+	// A part with a mark of its own isn't under the rest of what its entry is.
+	trick := func(mark string) string {
+		return `{"kind":"add","params":{"section":"/stat_block/defense/automatic_abilities","item":{"name":"New Trick"` + mark + `},"from":{"game_id":"hag","version":"1.5","name":"Hag"}}}`
+	}
+	last := p + "/steps/" + c.do("POST", p+"/steps", trick(`,"licensed_under":"ORC"`), 201).Steps[1].ID
+	check(fmt.Sprintf(both, ", Bestiary 2"), "Hag (Hag Book), New Trick from Hag (Hag Book)", "Hag (Hag Book), T template, Old Trick")
+	c.do("DELETE", last, "", 200)
+	c.do("POST", p+"/steps", trick(""), 201)
+	check(fmt.Sprintf(both, ", Bestiary 2"), "Hag (Hag Book), New Trick from Hag (Hag Book)", "Hag (Hag Book), T template, New Trick from Hag (Hag Book), Old Trick")
+
+	for _, target := range []string{"/other_licenses", "other_licenses/0/name", "/stat_block/defense/automatic_abilities/0/licensed_under"} {
+		c.do("POST", p+"/steps", `{"kind":"set","params":{"target":"`+target+`","value":"ORC"}}`, 400)
+	}
+
+	// In a whole creature that another app keeps.
+	for others, want := range map[string]int{`[` + fakeCredits["old"] + `]`: 200, `null`: 200, `{}`: 400, `"x"`: 400} {
+		doc := ownCreature(map[string]any{"defense.automatic_abilities": []any{map[string]any{"name": "Old Trick", "licensed_under": "OGL"}}})
+		doc["other_licenses"], doc["license"] = json.RawMessage(others), json.RawMessage(fakeCredits["elite"])
+		body, _ := json.Marshal(map[string]any{"name": "Hag", "base": map[string]any{"json": doc}, "steps": []any{}})
+		b := c.at("", "POST", "/api/ml/replay", string(body), want)
+		if want != 200 {
+			continue
+		}
+		got := parse[struct{ JSON map[string]any }](t, b).JSON
+		if _, ogl := underEach(got["license"].(map[string]any)); got["other_licenses"] != nil || strings.Contains(others, "Bestiary") != strings.HasSuffix(ogl, ", Old Trick") {
+			t.Errorf("%s: %v", others, got["license"])
+		}
+	}
 }
 
 // Each game_id here is one the rules service refuses, so only the entry ids can have been used.

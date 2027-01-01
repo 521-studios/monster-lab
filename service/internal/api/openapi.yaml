@@ -543,6 +543,7 @@ components:
         A whole creature of the app's own, in the shape of a pfsrd2 entry. If `name` is the same as its name,
         the applied templates go in front of it in the finished `json` ("Elite Marsh Hag"). Its `license` is kept, and what the
         steps bring is added to it. `ref` comes back empty: keep `{json}`.
+        Licenses in its `other_licenses` are moved into its `license`, the second whole inside the first.
       additionalProperties: false
       required: [json]
       properties:

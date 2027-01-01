@@ -436,7 +436,7 @@ func (s *Step) validate() error {
 		return invalid("unknown kind %q", s.Kind)
 	}
 	if ok && s.changesCredits() {
-		return invalid("the edition, licence and sources can't be changed")
+		return invalid("the edition, license and sources can't be changed")
 	}
 	if !ok {
 		return invalid("a %s step's params need %s", s.Kind, need)

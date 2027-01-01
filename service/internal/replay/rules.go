@@ -119,7 +119,8 @@ func (r *Rules) entry(ctx context.Context, b lab.Base) (json.RawMessage, error) 
 	if !json.Valid(doc) {
 		return nil, errors.New("rules API: the entry isn't JSON")
 	}
-	return doc, nil
+	doc, err = fold(doc)
+	return doc, ours(ctx, err)
 }
 
 // On puts a rune or a material on item, which is base with what went on it before.
@@ -216,7 +217,8 @@ func (r *Rules) apply(ctx context.Context, in map[string]any) (after, patches js
 	if !isCreature(after) || !json.Valid(patches) {
 		return nil, nil, fmt.Errorf("rules API: the reply has no creature or no patches")
 	}
-	return after, patches, nil
+	after, err = fold(after)
+	return after, patches, ours(ctx, err)
 }
 
 // do sends a request and returns a 200's response, a Refused, or another error.

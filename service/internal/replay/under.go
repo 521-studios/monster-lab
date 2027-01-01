@@ -1,8 +1,10 @@
 package replay
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,9 +15,9 @@ import (
 // license of its own, so nothing takes it for a whole one.
 const under = "What is under which licence"
 
-var licenceNames = []struct{ notice, name string }{
-	{"ORC Notice", "Under the ORC License"},
-	{"OPEN GAME LICENSE Version 1.0a", "Under the Open Game License"},
+var licenceNames = []struct{ notice, name, mark string }{
+	{"ORC Notice", "Under the ORC License", "ORC"},
+	{"OPEN GAME LICENSE Version 1.0a", "Under the Open Game License", "OGL"},
 }
 
 // piece is what an entry says about where it's from.
@@ -61,13 +63,13 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 	}
 
 	names := make([][]string, len(licenceNames))
-	add := func(p piece, name string) {
+	add := func(p piece, name, mark string) { // mark: the one it's under, or "" for all of p's
 		if book := p.book(); book != "" {
 			name += " (" + book + ")"
 		}
 		name = plain(name)
 		for i, n := range licenceNames {
-			if p.Licence.has(n.notice) && !slices.Contains(names[i], name) {
+			if (mark == n.mark || mark == "" && p.Licence.has(n.notice)) && !slices.Contains(names[i], name) {
 				names[i] = append(names[i], name)
 			}
 		}
@@ -96,13 +98,13 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 		if err != nil {
 			return nil, err
 		}
-		add(p, p.Name)
+		add(p, p.Name, "")
 	case c.Custom != nil:
 		var p piece
 		if err := json.Unmarshal(c.Custom, &p); err != nil {
 			return nil, err
 		}
-		add(p, p.Name)
+		add(p, p.Name, "")
 	}
 	for i, res := range results {
 		s := c.Steps[i]
@@ -118,7 +120,7 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			if err := json.Unmarshal(from, &p.Licence); err != nil {
 				return nil, err
 			}
-			add(p, "the creature-building rules ("+book+")")
+			add(p, "the creature-building rules ("+book+")", "")
 			continue
 		}
 		for i, b := range s.Brings() {
@@ -129,11 +131,35 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			if err != nil {
 				return nil, err
 			}
-			name := p.Name // a deity's
+			name, mark := p.Name, "" // a deity's
 			if i == 0 {
 				name = pieceName(s, p.Name)
+				if s.Kind == "add" {
+					if m := marked(s.Params); len(m) > 0 {
+						mark = m[0][1]
+					}
+				}
 			}
-			add(p, name)
+			add(p, name, mark)
+		}
+	}
+
+	// Parts of the creature that their book says are under one of them. One that a step brought is there by now.
+	parts := marked(doc)
+	for i, n := range licenceNames {
+		said := strings.Split(strings.Join(names[i], ", "), ", ")
+		seen := map[string]bool{}
+		for _, m := range parts {
+			name := plain(m[0])
+			if m[1] != n.mark || seen[name] {
+				continue
+			}
+			seen[name] = true
+			if !slices.ContainsFunc(said, func(s string) bool {
+				return s == name || strings.HasPrefix(s, name+" from ") || strings.HasPrefix(s, name+" (")
+			}) {
+				names[i] = append(names[i], name)
+			}
 		}
 	}
 
@@ -147,6 +173,34 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 		return nil, err
 	}
 	return json.Marshal(fields)
+}
+
+// marked is the name and licensed_under of each part of doc that has both, in order.
+func marked(doc json.RawMessage) (all [][2]string) {
+	if !bytes.Contains(doc, []byte(`"licensed_under"`)) {
+		return nil
+	}
+	var v any
+	_ = json.Unmarshal(doc, &v) // it has been read before
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		case map[string]any:
+			name, _ := x["name"].(string)
+			if mark, _ := x["licensed_under"].(string); name != "" && mark != "" {
+				all = append(all, [2]string{name, mark})
+			}
+			for _, k := range slices.Sorted(maps.Keys(x)) {
+				walk(x[k])
+			}
+		}
+	}
+	walk(v)
+	return all
 }
 
 // pieceName is what s brings from the entry of that name: "Ghoul template", "Longsword", "Rend from Troll".

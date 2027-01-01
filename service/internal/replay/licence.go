@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -46,25 +47,72 @@ func credit(doc, from json.RawMessage) (json.RawMessage, error) {
 			return nil, err
 		}
 	}
-	switch {
-	case has == nil:
-		has = add
-	case has.Name == add.Name:
-		has.merge(add.Sections)
-	default:
-		has.merge([]licence{*add})
-	}
 	var err error
-	if fields["license"], err = json.Marshal(has); err != nil {
+	if fields["license"], err = json.Marshal(has.with(add)); err != nil {
 		return nil, err
 	}
 	return json.Marshal(fields)
 }
 
-// CanCredit reports whether what a step brings can be credited in doc's licence.
-func CanCredit(doc json.RawMessage) bool {
-	_, err := credit(doc, orc)
-	return err == nil
+// with is l with the credits in add. One of the other kind goes in whole.
+func (l *licence) with(add *licence) *licence {
+	switch {
+	case l == nil:
+		return add
+	case l.Name == add.Name:
+		l.merge(add.Sections)
+	default:
+		l.merge([]licence{*add})
+	}
+	return l
+}
+
+// fold moves the licences in doc's other_licenses into its license, which is the one shape the Lab has for two: the
+// second whole inside the first. A book that's credited in both is credited once. (521-architect content-ref.md)
+func fold(doc json.RawMessage) (json.RawMessage, error) {
+	if !bytes.Contains(doc, []byte(`"other_licenses"`)) {
+		return doc, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(doc, &fields); err != nil {
+		return nil, err
+	}
+	raw, there := fields["other_licenses"]
+	if !there { // it's in some text
+		return doc, nil
+	}
+	var has *licence
+	if l := fields["license"]; l != nil {
+		if err := json.Unmarshal(l, &has); err != nil {
+			return nil, err
+		}
+	}
+	var others []*licence
+	if err := json.Unmarshal(raw, &others); err != nil {
+		return nil, err
+	}
+	for _, o := range others {
+		if o != nil {
+			has = has.with(o)
+		}
+	}
+	delete(fields, "other_licenses")
+	if has != nil {
+		var err error
+		if fields["license"], err = json.Marshal(has); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(fields)
+}
+
+// Creditable is doc with its licences as the Lab keeps them, and whether what a step brings can be credited there.
+func Creditable(doc json.RawMessage) (json.RawMessage, bool) {
+	doc, err := fold(doc)
+	if err == nil {
+		_, err = credit(doc, orc)
+	}
+	return doc, err == nil
 }
 
 func (l *licence) merge(parts []licence) {

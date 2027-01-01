@@ -227,7 +227,7 @@ func TestSharingNeedsABlockAndItsCredits(t *testing.T) {
 	step := c.do("POST", "/"+id+"/steps", numStep("set", "/licence", `"value":"Mine"`), 201)
 	row := c.db.rows["LABCREATURE#"+id+"|CREATURE"]
 	row["payload"] = str(strings.Replace(text(row["payload"]), "/licence", "/license", 1))
-	if got := share(id, 400); !strings.Contains(got, "licence") {
+	if got := share(id, 400); !strings.Contains(got, "license or sources") {
 		t.Fatal(got)
 	}
 	c.do("DELETE", "/"+id+"/steps/"+step.Steps[0].ID, "", 200)
