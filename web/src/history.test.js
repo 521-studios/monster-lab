@@ -286,6 +286,19 @@ test('says how many calls are waiting, undo and redo included', async () => {
   assert.equal(pending, 0)
 })
 
+test('removing a skill that was just added drops that change', async () => {
+  const { h, act, steps } = setup()
+  await h.run(act.add({ kind: 'training', params: { skill: 'Sailing Lore', rank: 'trained' } }))
+  const target = `/stat_block/statistics/skills/@${steps()[0].id}.sailing-lore.0`
+  await h.run(act.rank('Stealth', 'expert', () => 'trained'))
+  await h.run(act.drop({ target }))
+  assert.deepEqual(steps().map((s) => s.kind), ['training', 'training', 'remove'])
+  await h.undo()
+  await h.undo()
+  await h.run(act.drop({ target }))
+  assert.deepEqual(steps(), [])
+})
+
 test('taking off an item drops the change that just added it, or adds one', async () => {
   const { h, act, steps } = setup()
   await h.run(act.add({ kind: 'add', params: {} })) // s1

@@ -203,7 +203,7 @@ export function actions(api, id, latest, ahead = () => {}) {
           const inside = last?.params.item?.spells?.spell_list && params.target.includes('/spell_list/') // of a whole entry it added
           const part = /^(.*\/attack\/(?:traits|damage))\/@[^/]+$/.exec(params.target)?.[1] // of a Strike, which more than this part can have come with
           const whence = part && (last?.group || last?.params.section !== part)
-          const mine = !inside && !whence && !last?.params.replaces && (last?.kind === 'add' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
+          const mine = !inside && !whence && !last?.params.replaces && (last?.kind === 'add' || last?.kind === 'training' || (last?.kind === 'equip' && whole)) && params.target.split('/@').at(-1).startsWith(`${last.id}.`)
           action ??= mine ? this.remove(last) : this.add({ kind, params })
           return action.do()
         },
