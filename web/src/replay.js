@@ -10,6 +10,7 @@ import { published, templateLabel } from './ids.js'
 import { addedText } from './items.js'
 import { picksIn } from './options.js'
 import { signed, valueAt } from './numbers.js'
+import { withAnswers } from './fittings.js'
 import { weaponLabel } from './strikes.js'
 import { roadMapName } from './roadmaps.js'
 
@@ -17,7 +18,7 @@ const CHANGES = ['bonus', 'set', 'add', 'equip', 'unequip', 'remove', 'level', '
 
 // base is null for a creature built from scratch: a roadmap step starts it.
 // replay(base, steps, apply, cache, entry) -> { base, creature, rows, key }. rows[i] belongs to
-// steps[i]: { before, after, patches } when it ran, { error } when it couldn't,
+// steps[i]: { before, after, patches, notes } when it ran, { error } when it couldn't,
 // { waiting: reason } when what it changes isn't on the creature,
 // { skipped: true } when it's off or of a kind that can't be applied here. A template
 // that only fails with the choices made in it has { error, before, choices, refused }: what
@@ -61,12 +62,12 @@ export async function replay(base, steps, apply, cache, entry, on) {
       continue
     }
     try {
-      const { creature: after, patches, status, reason } = await run(s)
+      const { creature: after, patches, notes, status, reason } = await run(s)
       if (status === 'waiting') {
         rows.push({ waiting: reason })
         continue
       }
-      rows.push({ before: creature, after, patches })
+      rows.push({ before: creature, after, patches, ...(notes ? { notes } : {}) })
       creature = after
       key = keyOf(s)
     } catch (error) {
@@ -109,7 +110,7 @@ function nameOf(target) {
 }
 
 // Whether the rules said no to a step, so that trying again can't help.
-export const ruledOut = (error) => Boolean(error.rule) || error.status === 400
+export const ruledOut = (error) => Boolean(error.rule) || [400, 409, 413, 422].includes(error.status)
 
 // A change of one or more steps. Parts borrowed together are from one creature. printed: the creature's options, which
 // name the choices picked in one.
@@ -133,7 +134,10 @@ export function stepLabel(s, printed = []) {
   if (s.kind === 'training') return [s.params.rank, s.params.skill].map((t) => t[0].toUpperCase() + t.slice(1)).join(' in ')
   if (['set', 'add'].includes(s.kind) && s.params.text) return s.params.text
   const { name: slot, was, now = s.params.value?.name ?? s.params.item?.name } = s.params
-  if (was && now) return `Changed ${slot} ${was} → ${now}`
+  if (was && now) {
+    const said = withAnswers(now, s.params.gear?.runes)
+    return was === said ? `Changed what was chosen for ${now}'s runes` : `Changed ${slot} ${was} → ${said}`
+  }
   if (s.kind === 'equip') return s.params.slot ? gearLabel(s.params) : weaponLabel(s.params)
   if (s.kind === 'add') return `Added ${addedText(s.params)}`
   if (s.kind === 'remove' || s.kind === 'unequip') return `Removed ${s.params.name || (s.params.target ? nameOf(s.params.target) : 'an item')}`

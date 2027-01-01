@@ -1,5 +1,5 @@
 import { Markdown } from '@521studios/pfsrd2-display'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { GEAR, lineOf } from '../gear.js'
 import { swapLoses, weaponLink } from '../runes.js'
 import { staysOf } from '../items.js'
@@ -41,11 +41,12 @@ export const Checked = ({ check, onChecked }) => <div><p>Check against its level
 // saves several at once. onParts(steps) saves a change to one part of a Strike. canSwap: a Strike's weapon can be another.
 export default function ItemDialog({ found, step, steps, creature, edition, settled, drafts, onEdit, onSwap, canSwap, onTakeOff, onAC, onGo, onRunes, onSlots, onParts, path, check, onChecked, onRemove, onClose, children }) {
   const { item, name, what, entry } = found
+  const flush = useRef(null) // saves its runes, if they are open
   const [q, setQ] = useState(null) // the weapon to swap it for, as typed
   const Form = what === 'Strike' ? StrikeForm : AbilityForm
   const title = name[0].toUpperCase() + name.slice(1)
   if (what === 'item' && weaponLink(entry)) return <Runes {...{ entry, creature, settled, onGo, onSave: onRunes, onRemove, onClose }} />
-  if (what === 'item') return <Popup name={title} onClose={onClose}><GearItem {...{ entry, creature, edition, settled, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
+  if (what === 'item') return <Popup name={title} onFlush={() => flush.current?.()} onClose={onClose}><GearItem {...{ entry, creature, edition, settled, flush, onRunes, onSwap, onTakeOff, onAC, onRemove }} /></Popup>
   if (found.on) {
     const Part = what === 'damage' ? EffectForm : TraitForm
     return (

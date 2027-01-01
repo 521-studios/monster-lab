@@ -3,6 +3,7 @@ import { pfsrd2 } from '../api/pfsrd2.js'
 import { errorMessage } from '../api/errors.js'
 import { gearStep, kindOf, mainOf, plainItem, previewGear, previewOff, sameItem, wornBy } from '../gear.js'
 import { idOf } from '../ids.js'
+import Fittings from './Fittings.jsx'
 import { Editions, OtherEdition, tidy, useSearch } from './form.jsx'
 
 // Finds the published entry of each armor and shield a creature has, for the engine to take
@@ -79,18 +80,21 @@ export function GearSearch({ creature, edition, settled, swap, onAdd, onAC, onSt
 
 // What can be done with something on the Items line: armor and shields can be swapped, or
 // taken off with their numbers. onTakeOff({ entry, row }, all it wears) does that; onRemove() takes only the words.
-export function GearItem({ entry, creature, edition, settled, onSwap, onTakeOff, onRemove, onAC }) {
-  const [swapping, setSwapping] = useState(false)
+// Its runes can be changed too, unless print has something else in its line, which that would lose. flush, onRunes: as Fittings has them.
+export function GearItem({ entry, creature, edition, settled, flush, onRunes, onSwap, onTakeOff, onRemove, onAC }) {
+  const [open, setOpen] = useState(null) // 'swap' or 'runes'
   const linked = wornBy(creature).some((w) => w.entry.lab_id === entry.lab_id)
   const all = useWorn(creature)
   const worn = all?.find((w) => w.entry.lab_id === entry.lab_id)
   if (linked && !all) return <p className="mute">Loading…</p>
-  if (swapping && worn) return <GearSearch creature={creature} edition={edition} settled={settled} swap={worn} onAdd={onSwap} onAC={onAC} />
+  if (open === 'swap' && worn) return <GearSearch creature={creature} edition={edition} settled={settled} swap={worn} onAdd={onSwap} onAC={onAC} />
   const known = worn?.row?.item
+  if (open === 'runes' && known) return <Fittings {...{ worn, all, creature, settled, flush, onSave: onRunes }} />
   return (
     <>
       {worn && !known ? <Unknown worn={worn} onAC={onAC} /> : null}
-      {known ? <button type="button" className="quiet swap" onClick={() => setSwapping(true)}>Swap it</button> : null}
+      {known ? <button type="button" className="quiet swap" onClick={() => setOpen('swap')}>Swap it</button> : null}
+      {known && !entry.attached && !entry.differs ? <button type="button" className="quiet swap" onClick={() => setOpen('runes')}>Runes and material</button> : null}
       {worn?.row?.error ? null : <button type="button" className="quiet remove" disabled={!settled} onClick={() => (known ? onTakeOff(worn, all) : onRemove())}>Remove</button>}
       {known ? <p className="mute off">{previewOff(creature, worn, all)}</p> : null}
       {worn && !worn.row ? <p className="mute">Removing it leaves the numbers as they are.</p> : null}

@@ -190,7 +190,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
 
   const wornKey = JSON.stringify(gear?.steps ?? []) // the app may make the list again each time it draws
   const worn = useMemo(() => wornSteps(JSON.parse(wornKey)), [wornKey])
-  const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+  const work = (steps) => replayWorn(base, steps, worn, pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.fitted(ref))
   ahead.current = (steps) => { if (!behind) work(steps).catch(() => {}) } // for the cache
   useEffect(() => {
     if (!creature || behind) return
@@ -498,7 +498,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const checkSwitch = async () => {
     const { row } = other
     const { params, stays } = await moved(creature.steps, base.edition, pfsrd2.template)
-    const { rows } = await replay(row.item, withParams(creature.steps, params), pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.item(ref))
+    const { rows } = await replay(row.item, withParams(creature.steps, params), pfsrd2.applyTemplate, cache.current, (ref) => pfsrd2.fitted(ref))
     return { to: row.item, params, stays, ...carried(creature.steps, shown.rows, rows) }
   }
   const switchTo = ({ to, params, lost }) => {
