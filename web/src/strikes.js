@@ -192,7 +192,7 @@ export const abilityNamed = (creature, name) => ['offense/offensive_actions', 'i
   .flatMap((at) => valueAt(creature, `/stat_block/${at}`) || []).find((a) => lower(a.name || '') === lower(name))
 
 // A published ability's rules, as a stat block holds them. row is from api/pfsrd2.js.
-export const rulesOf = ({ item: { license, schema_version, type, ...rules } }) => rules
+export const rulesOf = ({ item: { license, other_licenses, schema_version, type, ...rules } }) => rules
 
 // The steps that give a Strike an effect. row is its published ability, from api/pfsrd2.js, or null. too: the ability
 // goes among the creature's own as well, unless it's there.

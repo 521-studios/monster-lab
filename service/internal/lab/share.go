@@ -47,7 +47,7 @@ func (c *Creature) ShareAs(author string) error {
 	}
 	for _, s := range c.Steps { // steps from before validate refused these
 		if s.changesCredits() {
-			return invalid("a step changes the edition, licence or sources, so this can't be shared: delete it first")
+			return invalid("a step changes the edition, license or sources, so this can't be shared: delete it first")
 		}
 	}
 	c.Share = &Share{On: true, Author: author}
@@ -87,7 +87,7 @@ func (c *Creature) Listing() Summary {
 }
 
 // changesCredits reports whether s would change the edition, licence and credits that
-// a creature carries wherever it goes.
+// a creature carries wherever it goes, or what the book says a part of it is under.
 func (s Step) changesCredits() bool {
 	var p params
 	if json.Unmarshal(s.Params, &p) != nil {
@@ -96,8 +96,8 @@ func (s Step) changesCredits() bool {
 	for _, key := range []string{"target", "section"} {
 		var at string
 		_ = json.Unmarshal(p[key], &at)
-		first, _, _ := strings.Cut(strings.TrimPrefix(at, "/"), "/")
-		if first == "license" || first == "sources" || first == "edition" {
+		keys := strings.Split(strings.TrimPrefix(at, "/"), "/")
+		if slices.Contains([]string{"license", "other_licenses", "sources", "edition"}, keys[0]) || slices.Contains(keys, "licensed_under") {
 			return true
 		}
 	}

@@ -1,8 +1,12 @@
 package replay
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -13,9 +17,11 @@ import (
 // license of its own, so nothing takes it for a whole one.
 const under = "What is under which licence"
 
-var licenceNames = []struct{ notice, name string }{
-	{"ORC Notice", "Under the ORC License"},
-	{"OPEN GAME LICENSE Version 1.0a", "Under the Open Game License"},
+type licenceName struct{ notice, name, mark string }
+
+var licenceNames = []licenceName{
+	{"ORC Notice", "Under the ORC License", "ORC"},
+	{"OPEN GAME LICENSE Version 1.0a", "Under the Open Game License", "OGL"},
 }
 
 // piece is what an entry says about where it's from.
@@ -61,13 +67,13 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 	}
 
 	names := make([][]string, len(licenceNames))
-	add := func(p piece, name string) {
+	add := func(p piece, name, on string) { // on: the one its mark says, or "" for all of p's
 		if book := p.book(); book != "" {
 			name += " (" + book + ")"
 		}
 		name = plain(name)
 		for i, n := range licenceNames {
-			if p.Licence.has(n.notice) && !slices.Contains(names[i], name) {
+			if (on == n.mark || on == "" && p.Licence.has(n.notice)) && !slices.Contains(names[i], name) {
 				names[i] = append(names[i], name)
 			}
 		}
@@ -80,6 +86,7 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 		return p, err
 	}
 
+	said := map[mark]int{} // the marked parts that are listed already
 	was := slices.IndexFunc(l.Sections, func(s licence) bool { return s.Name == under })
 	switch {
 	case was >= 0:
@@ -91,18 +98,28 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			}
 		}
 		l.Sections = slices.Delete(l.Sections, was, was+1)
+		all := marks(c.Custom)
+		for i, n := range licenceNames {
+			text := ", " + strings.Join(names[i], ", ") + ", "
+			for _, m := range all { // the app may have added one since
+				name := ", " + plain(m.name)
+				if n.mark == m.licence && (strings.Contains(text, name+", ") || strings.Contains(text, name+" from ") || strings.Contains(text, name+" (")) {
+					said[m]++
+				}
+			}
+		}
 	case c.Base != nil:
 		p, err := read(*c.Base)
 		if err != nil {
 			return nil, err
 		}
-		add(p, p.Name)
+		add(p, p.Name, "")
 	case c.Custom != nil:
 		var p piece
 		if err := json.Unmarshal(c.Custom, &p); err != nil {
 			return nil, err
 		}
-		add(p, p.Name)
+		add(p, p.Name, "")
 	}
 	for i, res := range results {
 		s := c.Steps[i]
@@ -118,7 +135,7 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			if err := json.Unmarshal(from, &p.Licence); err != nil {
 				return nil, err
 			}
-			add(p, "the creature-building rules ("+book+")")
+			add(p, "the creature-building rules ("+book+")", "")
 			continue
 		}
 		for i, b := range s.Brings() {
@@ -129,11 +146,28 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			if err != nil {
 				return nil, err
 			}
-			name := p.Name // a deity's
+			name, on := p.Name, "" // a deity's
 			if i == 0 {
 				name = pieceName(s, p.Name)
+				if s.Kind == "add" {
+					on = markOf(s)
+					for _, m := range marks(s.Params) {
+						if m.licence == on {
+							said[m]++
+						}
+					}
+				}
 			}
-			add(p, name)
+			add(p, name, on)
+		}
+	}
+
+	// Parts of the creature that their book says are under one of them.
+	for _, m := range marks(doc) {
+		i := slices.IndexFunc(licenceNames, func(n licenceName) bool { return n.mark == m.licence })
+		if said[m]--; said[m] < 0 && i >= 0 && m.name != "" {
+			said[m] = math.MaxInt // once is enough
+			names[i] = append(names[i], plain(m.name))
 		}
 	}
 
@@ -147,6 +181,59 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 		return nil, err
 	}
 	return json.Marshal(fields)
+}
+
+// mark is a part's licensed_under, and its name if it has one, as pieceName has it.
+type mark struct{ name, licence string }
+
+// marks is each one in doc, in order.
+func marks(doc json.RawMessage) (all []mark) {
+	if !bytes.Contains(doc, []byte(`"licensed_under"`)) {
+		return nil
+	}
+	var v any
+	_ = json.Unmarshal(doc, &v) // it has been read before
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		case map[string]any:
+			name, _ := x["name"].(string)
+			if w, _ := x["weapon"].(string); w != "" { // a Strike's name is only Melee or Ranged
+				name = w
+			}
+			if on, _ := x["licensed_under"].(string); on != "" {
+				all = append(all, mark{name, on})
+			}
+			for _, k := range slices.Sorted(maps.Keys(x)) {
+				walk(x[k])
+			}
+		}
+	}
+	walk(v)
+	return all
+}
+
+// markOf is the licence that what an add step brings is marked with, or "".
+func markOf(s lab.Step) string {
+	type part struct {
+		On string `json:"licensed_under"`
+	}
+	var p struct {
+		Item struct {
+			part
+			Ability, Attack part
+		} `json:"item"`
+	}
+	_ = json.Unmarshal(s.Params, &p)
+	on := cmp.Or(p.Item.On, p.Item.Ability.On, p.Item.Attack.On)
+	if !slices.ContainsFunc(licenceNames, func(n licenceName) bool { return n.mark == on }) {
+		return ""
+	}
+	return on
 }
 
 // pieceName is what s brings from the entry of that name: "Ghoul template", "Longsword", "Rend from Troll".

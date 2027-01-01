@@ -452,8 +452,11 @@ func (h creatures) replayRecord(w http.ResponseWriter, r *http.Request) {
 			reply(w, 0, nil, lab.InvalidError("base.json's license has its credits already, so credits can't be sent with it"))
 			return
 		}
-		if err = c.StartFrom(custom); err == nil && !replay.CanCredit(custom) {
-			err = lab.InvalidError("base.json's license isn't in a form the Lab can add to")
+		if err = c.StartFrom(custom); err == nil {
+			var ok bool
+			if c.Custom, ok = replay.Creditable(c.Custom); !ok {
+				err = lab.InvalidError("base.json's license or other_licenses isn't in a form the Lab can add to")
+			}
 		}
 	}
 	if err != nil {

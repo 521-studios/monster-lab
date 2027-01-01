@@ -20,7 +20,7 @@ import (
 
 // version is part of every key, as is engine.Sum. Raise it when a change here, not in
 // the engine, makes a replay come out differently: stored results are worked out again as they're read.
-const version = 13
+const version = 14
 
 const maxCached = 200 // states, up to about 270 KB each
 
@@ -247,6 +247,18 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 		return state{}, ours(ctx, err)
 	case a.Status != lab.Applied:
 		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
+	}
+	// Only a book marks a part. One can go, when something else takes its place.
+	if s.Kind == "set" {
+		left := map[string]int{}
+		for _, m := range marks(doc) {
+			left[m.licence]++
+		}
+		for _, m := range marks(a.Creature) {
+			if left[m.licence]--; left[m.licence] < 0 {
+				return state{}, Refused{Reason: "it changes which license a part is under"}
+			}
+		}
 	}
 	if s.Kind == "roadmap" {
 		var doc struct {
