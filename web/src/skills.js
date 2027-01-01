@@ -39,14 +39,22 @@ export function rankOf(creature, skill) {
   return RANKS.includes(e.rank) ? { rank: e.rank } : { rank: usualRank(skill, valueAt(creature, '/stat_block/creature_type/level')), usual: true }
 }
 
+const inCapitals = (s) => s.replace(/(^|[\s-])\w/g, (c) => c.toUpperCase())
+export const isLore = (name) => / lore$/i.test(name)
+// What a GM typed as the name of a Lore, or '': "sailing" is Sailing Lore, and capitals of their own stay.
+export function loreNamed(text) {
+  const topic = text.trim().replace(/\s+/g, ' ').replace(/(^| )lore$/i, '')
+  return topic && `${/[A-Z]/.test(topic) ? topic : inCapitals(topic)} Lore`
+}
+export const hasSkill = (creature, name) => skills(creature).some((s) => same(s.name, name))
+
 // The skills that match q and the creature hasn't got, and q as a Lore if it's no skill.
 export function toAdd(creature, q) {
-  const has = (name) => skills(creature).some((s) => same(s.name, name))
+  const has = (name) => hasSkill(creature, name)
   const text = q.trim().replace(/\s+/g, ' ')
   const all = Object.keys(SKILL_ATTRIBUTES).map(capital)
   const found = all.filter((s) => !has(s) && s.toLowerCase().includes(text.toLowerCase())).map((name) => ({ name, attribute: capital(SKILL_ATTRIBUTES[name.toLowerCase()]) }))
-  const topic = text.replace(/(^| )lore$/i, '')
-  const lore = topic && `${topic.replace(/(^|[\s-])\w/g, (c) => c.toUpperCase())} Lore`
+  const lore = inCapitals(loreNamed(text)) // as the engine adds it
   if (lore && !has(lore) && !all.some((s) => same(s, text)) && !same(text, 'perception')) found.push({ name: lore, attribute: 'Int' })
   return found
 }
