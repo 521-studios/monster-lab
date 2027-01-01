@@ -259,6 +259,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     el?.setAttribute('aria-expanded', String(opened?.edition === 'sheet'))
   })
 
+  const toTop = () => (inRow ? root.current.querySelector('.bar input').focus() : focusTitle())
   const still = !saving && !behind && shown && shown.steps === creature?.steps && shown.worn === worn && shown.from === base
   useEffect(() => {
     if (!still || !next.current) return
@@ -270,7 +271,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     if (document.activeElement !== document.body) return
     if (i === 'alignment') return (root.current.querySelector(`.sheet [data-edit="${ALIGNMENT}"]`) || root.current.querySelector(`.sheet [data-edit="${list}/-"]`))?.focus()
     const find = (path) => root.current.querySelector(`.sheet [data-edit="${path}"]`)
-    ;((plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list}/${at}/value`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`))?.focus() // reactions share a plus, and so does telepathy
+    const el = (plus && find(`${list}/${at}${plus}/-`)) || find(`${list}/${at}`) || find(`${list}/${at}/ability`) || find(`${list}/${at}/value`) || find(`${list.replace('reactive', 'automatic').replace('communication_abilities', 'languages')}/-`) // reactions share a plus, and so does telepathy
+    el ? el.focus() : toTop() // its only skill went
   }, [still])
 
   // In an app's pane, in-row.css counts from the pane and not the window.
@@ -349,7 +351,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const li = root.current.querySelector('.changes .selected')
     ;(li?.querySelector('.stale button') || li?.querySelector('.choice :is(input, select)') || li?.querySelector('.step'))?.focus() // no li: the step was just deleted
   }
-  const again = <button type="button" onClick={() => { inRow ? root.current.querySelector('.bar input').focus() : focusTitle(); setShown(null); setTries(tries + 1) }}>Try again</button>
+  const again = <button type="button" onClick={() => { toTop(); setShown(null); setTries(tries + 1) }}>Try again</button>
   const waiting = behind || shown?.steps !== creature.steps || shown.worn !== worn || shown.from !== base
   const settled = !saving && !waiting
   if (settled) sent.current.clear()
