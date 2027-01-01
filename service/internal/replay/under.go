@@ -98,8 +98,13 @@ func (r *Replayer) attribute(ctx context.Context, c *lab.Creature, results []lab
 			}
 		}
 		l.Sections = slices.Delete(l.Sections, was, was+1)
-		for _, m := range marks(c.Custom) {
-			said[m]++
+		for _, m := range marks(c.Custom) { // the app may have added one since
+			for i, n := range licenceNames {
+				text, name := ", "+strings.Join(names[i], ", ")+", ", ", "+plain(m.name)
+				if n.mark == m.licence && (strings.Contains(text, name+", ") || strings.Contains(text, name+" from ") || strings.Contains(text, name+" (")) {
+					said[m]++
+				}
+			}
 		}
 	case c.Base != nil:
 		p, err := read(*c.Base)

@@ -1088,9 +1088,9 @@ func TestTwoLicencesInOneRecord(t *testing.T) {
 			t.Errorf("%s: %+v", value, last)
 		}
 	}
-	set(`{"name":"Old Trick"}`, lab.Failed)
 	set(`{"name":"Old Trick","licensed_under":"ORC"}`, lab.Failed)
 	set(`{"name":"Older Trick","licensed_under":"OGL"}`, lab.Applied)
+	set(`{"name":"My own"}`, lab.Applied) // something else in its place
 
 	// A licence is never inside one that's inside another.
 	old := "/" + c.do("POST", "", `{"name":"Hag","base":{"game_id":"oldhag","version":"1.5"}}`, 201).ID
@@ -1118,6 +1118,16 @@ func TestTwoLicencesInOneRecord(t *testing.T) {
 		body, _ = json.Marshal(map[string]any{"name": "Hag", "base": map[string]any{"json": got}, "steps": []any{}})
 		if again := parse[struct{ JSON map[string]any }](t, c.at("", "POST", "/api/ml/replay", string(body), 200)).JSON; fmt.Sprint(again["license"]) != fmt.Sprint(got["license"]) {
 			t.Errorf("sent back: %v", again["license"])
+		}
+		if !strings.Contains(others, "Bestiary") {
+			continue
+		}
+		// With another that the app added since.
+		more := strings.Replace(string(body), `"automatic_abilities":[`, `"automatic_abilities":[{"name":"Newer","licensed_under":"OGL"},`, 1)
+		if _, ogl := underEach(parse[struct {
+			JSON struct{ License map[string]any }
+		}](t, c.at("", "POST", "/api/ml/replay", more, 200)).JSON.License); !strings.HasSuffix(ogl, ", Trick, Old, Newer") {
+			t.Errorf("added since: %q", ogl)
 		}
 	}
 }

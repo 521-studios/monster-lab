@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"slices"
 
 	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
@@ -249,14 +248,17 @@ func apply(ctx context.Context, doc json.RawMessage, s lab.Step) (state, error) 
 	case a.Status != lab.Applied:
 		return state{}, Refused{Reason: a.Reason, Waits: a.Status == lab.Waiting}
 	}
-	// A step can change all that holds a mark at once, so what it did is checked.
-	if on := func(d json.RawMessage) (all []string) {
-		for _, m := range marks(d) {
-			all = append(all, m.licence)
+	// Only a book marks a part. One can go, when something else takes its place.
+	if s.Kind == "set" {
+		left := map[string]int{}
+		for _, m := range marks(doc) {
+			left[m.licence]++
 		}
-		return all
-	}; s.Kind == "set" && !slices.Equal(on(doc), on(a.Creature)) {
-		return state{}, Refused{Reason: "it changes which license a part is under"}
+		for _, m := range marks(a.Creature) {
+			if left[m.licence]--; left[m.licence] < 0 {
+				return state{}, Refused{Reason: "it changes which license a part is under"}
+			}
+		}
 	}
 	if s.Kind == "roadmap" {
 		var doc struct {
