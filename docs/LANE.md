@@ -10,7 +10,7 @@ Written 2027-01-02, when the standing lane closed. It's for someone who has neve
 | pfsrd2-data-api in production | `b375edd9` |
 | pfsrd2-display, as pinned in `web/package.json` | `27962e26` |
 
-Tickets are beads (`bd show bd_521Studios-<id>`), in a private store. This repo is **public**, so some facts are only there: logins for testing, scripts and check results are on **bd_521Studios-04mpl.9** and the comments of **bd_521Studios-zca2f**.
+Tickets are beads (`bd show bd_521Studios-<id>`), in a private store. This repo is **public**, so logins for testing, check scripts and facts that don't belong here are on **bd_521Studios-zca2f.2**. What is left before the opening, in order, is on **bd_521Studios-mlpvx**.
 
 ## 1. What this is, and what it isn't
 
@@ -37,7 +37,7 @@ Monster Lab alters a published Pathfinder 2e creature or builds one from scratch
 
 Local setup is in the [README](../README.md). The [deploy workflow](../.github/workflows/deploy.yml) is the truth about releases.
 
-- **Staging:** every merge to `main` deploys it. https://monsterlab.staging.521studios.com
+- **Staging:** every merge to `main` deploys it, a change to the docs too. https://monsterlab.staging.521studios.com
 - **Production:** started by hand, always from `main`'s head, and only after Devon's yes. The PM does it. https://monsterlab.521studios.com
   `gh workflow run deploy.yml --ref main -f environment=production`
 - **Which version is live:** the page's script holds the commit.
@@ -46,7 +46,7 @@ Local setup is in the [README](../README.md). The [deploy workflow](../.github/w
 
 **Going back.** Nobody has had to yet, so neither way is tried.
 
-1. Re-run the last good production run: `gh run rerun <run id>`. It builds that run's own commit. `0ad796dc` is run 53223312485.
+1. Re-run the last good production run: `gh run rerun <run id>`. It builds that run's own commit. GitHub allows it for 30 days. `0ad796dc` is run 53223312485.
 2. Or revert on `main` with a PR and deploy. Slower, but it leaves `main` and production the same.
 
 **A re-run stops working once #176 is live.** #176 adds an IAM policy, older commits don't have it, so going back means deleting it, and the guard refuses. Nothing changes in that case, neither service nor page. To go back from #176, put only the old `PFSRD2_API_URL` line back (`https://monsterlab.<env>521studios.com/api/pfsrd2`, as in `0ad796dc`'s `terraform/main.tf`) and leave the policy. A full revert needs `confirm_destroy=true` and someone who has read the plan.
@@ -137,7 +137,7 @@ The words in quotes are Devon's. Everything from the alpha may be revisited: "si
 - Anyone may copy any shared creature; the author's credit stays, also after the author's account is deleted: "Keep it, say so" (2026-12-31). Nothing is copied or deleted without asking.
 - "you should also be able to use monsterlab without a sign in storing the data in your browser"; "monsterlab should be able to export the monster as a pdf" (2026-12-31).
 - Light and dark: "follow computer with a switch at the account level to make them all sticky as dark or light". Colors: "Yes, use these". Font: "Match them", and the PDF keeps its own (2027-01-02). Each app's new look goes to Devon before production.
-- Monster Lab is open on day one. There is no download button for now, but **"Download your work" must exist before Monster Lab is ever closed to the public**: people's creatures may be only in their browser.
+- Monster Lab is open on day one. There is no download button for now, but **"Download your work" must exist before Monster Lab is ever closed to the public**: people's creatures may be only in their browser (bd_521Studios-fbjnx).
 
 **Building**
 - "I don't want infrastructure in js because it's a security dumpster fire" (2026-12-31). No Node on servers. The engine inside Go is fine. Ask before adding a dependency to the service.
