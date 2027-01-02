@@ -81,12 +81,13 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system
 }
 @media (max-width: 819px) {
   .columns, .columns.no-list { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 12px 16px 60px; }
-  .lab > .panel { position: static; max-height: none; order: -1; } /* else it sits below the whole stat block */
+  .lab > .panel { position: static; max-height: none; }
+  .lab > .tools ~ .panel { order: -1; } /* the editor's, above the stat block; a shared page's stays below it */
   .panel .said { display: none; } /* it's above the stat block */
   .hint { display: block; margin: 0 0 8px; }
   .lab > .tools { display: flex; gap: 8px; order: -1; }
   .tools .fold { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--panel); border-color: var(--line); text-align: left; }
-  .lab:not(.unfolded) > .panel { display: none; }
+  .lab:not(.unfolded) > .tools ~ .panel { display: none; } /* .tools has the button that unfolds it; a shared page has none */
   .columns:has(.number) { padding-bottom: 60vh; }
   .sheet { margin: 0 -16px; padding: 14px 16px 20px; box-shadow: none; }
 }
