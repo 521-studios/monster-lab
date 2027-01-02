@@ -147,7 +147,7 @@ export default function App() {
   const inside = user !== undefined && (seen.state === 'open' || wereIn.current.has(sub) || (seen.state === 'checking' && held.current))
   held.current = inside
   const told = shut !== null && shut.sub === sub
-  useEffect(() => { if (told) document.querySelector('.access-notice')?.scrollIntoView({ block: 'center' }) }, [told]) // once: the change may have been far down the page
+  useEffect(() => { if (told) document.querySelector('.access-notice')?.scrollIntoView({ block: 'center' }) }, [told, shut]) // each time: the change may have been far down the page
   const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
   const loadReports = () => {
     setReportsError(null)
