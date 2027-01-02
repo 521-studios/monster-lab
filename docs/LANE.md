@@ -63,6 +63,17 @@ Going back is safe for stored creatures: results are worked out again when the s
 - **Tokens travel in `X-Access-Token`,** because CloudFront replaces `Authorization`. Every POST, PUT and PATCH through CloudFront needs `x-amz-content-sha256`, the hex SHA-256 of the body, or it's refused with a 403 before our code runs.
 - **Who may call what.** `/replay`, `/healthz` and the OpenAPI file are open to all. A shared creature can be read, copied and reported without signing in. `/search` and `/ref` also take Encounter Builder's and the Rules Reference's sign-ins, and Let's Roll's server. Everything else needs our own sign-in or a personal token.
 - **Closed or open (#173).** Our page's tokens and personal tokens must name `monster-lab` in their `apps` claim, or the API answers 403 `{"error":"not_open","app":"monster-lab"}`. A page that was open when the app closed keeps showing the creature, with a notice and a button that copies text that wasn't saved.
+- **Three parts can be closed by themselves** (`admin-app.md` §5), by rows in the same list as the app: `monster-lab/community`, `monster-lab/scratch` and `monster-lab/report`. The page (`web/src/features.js`) leaves out what isn't listed. The API answers 403 `not_open` with the `feature`, for the same tokens as above (`auth.CheckFeature`).
+
+  | Row | The page leaves out | The API refuses |
+  |---|---|---|
+  | `community` | The community's creatures on the start page, and the offer to share | Sharing a creature that isn't shared now |
+  | `scratch` | Build from scratch and its road maps | Making a creature with no base, unless it's a copy (`copy_of`) |
+  | `report` | Report a problem in the header, and "Sign in to report a problem" | Nothing: reports go to report-service |
+
+  What was made before keeps working. A creature built from scratch can be opened, changed, copied and deleted. A shared one can be read, copied and reported, and its owner can change it, its credit, or stop sharing it.
+  If the list can't be read, the page says it couldn't check whether Monster Lab is open, and someone who already had it open keeps what they had. To the API, a token without a list has an empty one.
+- **Open the three rows in an environment before this is released there,** at least 15 minutes before, so that tokens have them. A missing row is a closed one: otherwise these parts are gone for everyone. Merging to `main` releases to staging. Going back is the other way round: Monster Lab first, then the rows.
 - **Only creatures made signed out go in the browser,** one `localStorage` key each, opened at `?local=`. An account's creatures never do. The Lab never deletes or overwrites a record it can't read.
 - **The PDF** is the browser's print window. The sheet is always in the page, out of sight (`Paper.jsx`), black on white whatever the theme, in **Roboto**. That font is the PDF's own by Devon's choice: the page is moving to the system font with #178, and then the PDF is the only thing that uses Roboto, so the page loads it before anyone prints.
 - **Credits** are in `json.license`. The Lab adds each book as it's used, both licenses whole when they mix, a list of what is under which, and the sharer's line. `service/internal/replay/licences/*.json` are copies of two records from pfsrd2-data: copy them again if those change.
