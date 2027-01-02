@@ -7,7 +7,7 @@ import RoadMap from './components/RoadMap.jsx'
 import { booksIn, licencesIn } from './licence.js'
 
 test('offers what the creature allows', () => {
-  const draw = (share, level = 5) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level, share, json: {} }} />)
+  const draw = (share, level = 5) => renderToStaticMarkup(<Sharing community creature={{ name: 'Boss', level, share, json: {} }} />)
   const has = (html) => ['Share with', 'Credit as', 'Stop sharing', 'hidden', 'yet'].filter((w) => html.includes(w))
   assert.deepEqual(has(draw()), ['Share with'])
   assert.deepEqual(has(draw(undefined, null)), ['yet'])
@@ -22,7 +22,7 @@ test('a mixed creature is shared like any other, and says what is under which li
   const ogl = { name: 'OGL', license: 'OPEN GAME LICENSE Version 1.0a', sections: [{ name: 'Bestiary' }] }
   const under = { name: 'What is under which licence', sections: [part('Under the ORC License', 'Ogre Boss (Monster Core)'), part('Under the Open Game License', 'Ghoul template (Bestiary), \\[Fang\\]')] }
   const license = { name: 'ORC Notice', license: 'Open RPG Creative license', sections: [{ name: 'Attribution', sections: [{ name: 'Monster Core' }] }, ogl, under] }
-  const draw = (share, l = license) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license: l } }} />)
+  const draw = (share, l = license) => renderToStaticMarkup(<Sharing community creature={{ name: 'Boss', level: 5, mixed: true, share, json: { license: l } }} />)
   const on = draw({ on: true, author_name: 'Ann' })
   for (const text of ['Shared with the community', 'community page', 'Under the ORC License', 'Ogre Boss (Monster Core)', 'Ghoul template (Bestiary), [Fang]']) assert.ok(on.includes(text), text)
   assert.ok(draw().includes('Share with'))
@@ -81,6 +81,6 @@ test('one that cannot be opened is listed, with no button; what only the browser
 })
 
 test('whoever shares is told that others can copy it, and whether they get a line', () => {
-  const draw = (share, original) => renderToStaticMarkup(<Sharing creature={{ name: 'Boss', level: 5, share, original, json: {} }} />)
+  const draw = (share, original) => renderToStaticMarkup(<Sharing community creature={{ name: 'Boss', level: 5, share, original, json: {} }} />)
   assert.match(draw({ on: true, author_name: 'Ann' }), /make their own copy, with every change you have switched on/)
 })

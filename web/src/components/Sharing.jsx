@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { errorMessage } from '../api/errors.js'
+import { focusTitle } from '../focus.js'
 import { booksIn, licencesIn } from '../licence.js'
 import NameField from './NameField.jsx'
 import UnderEach from './UnderEach.jsx'
@@ -7,8 +8,8 @@ import UnderEach from './UnderEach.jsx'
 const maxAuthor = 100
 
 // Whether everyone can see this creature. onShare(author) and onStop() resolve to the
-// error, if there was one.
-export default function Sharing({ creature, onShare, onStop, onOpen }) {
+// error, if there was one. community: whether it's open to them. While it isn't, only one that's shared has this, to change or stop.
+export default function Sharing({ creature, community, onShare, onStop, onOpen }) {
   const [asking, setAsking] = useState(false)
   const [author, setAuthor] = useState('')
   const [missing, setMissing] = useState(false) // Share was pressed without a credit
@@ -18,6 +19,8 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const heading = useRef(null)
   const credit = useRef(null)
   const { on, hidden } = creature.share || {}
+
+  if (!community && !on) return null
 
   const run = async (call) => {
     setBusy(true)
@@ -34,7 +37,7 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
   const finish = async (call) => {
     if (!(await run(call))) return
     setAsking(false)
-    heading.current?.focus() // the button that was pressed is gone
+    community ? heading.current?.focus() : focusTitle() // the button that was pressed is gone, and with the community closed so is all of this
   }
   const share = (e) => {
     e.preventDefault()
@@ -101,6 +104,18 @@ export default function Sharing({ creature, onShare, onStop, onOpen }) {
       <h3 id="sharing" ref={heading} tabIndex={-1}>Sharing</h3>
       {body}
       {error ? <p className="error" role="alert">{error}</p> : null}
+    </section>
+  )
+}
+
+// In its place for a creature that's only in this browser: what sharing it takes first. onSignIn: null when they're signed in.
+// onCopy: opens the offer to copy it, or null.
+export function ShareFirst({ community, onSignIn, onCopy }) {
+  if (!community) return null
+  return (
+    <section className="sharing" aria-labelledby="sharing">
+      <h3 id="sharing">Sharing</h3>
+      <p>{onSignIn ? <><button type="button" className="link" onClick={onSignIn}>Sign in</button> to share it.</> : <>{onCopy ? <button type="button" className="link" onClick={onCopy}>Copy it to your account</button> : 'Copy it to your account'} to share it.</>}</p>
     </section>
   )
 }

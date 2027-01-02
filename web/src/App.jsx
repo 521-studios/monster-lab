@@ -7,6 +7,7 @@ import { lab } from './api/lab.js'
 import { callReports } from './api/reports.js'
 import { underWay, whenChangeFails } from './api/client.js'
 import { errorMessage } from './api/errors.js'
+import { featuresOf } from './features.js'
 import { focusTitle } from './focus.js'
 import { config } from './config.js'
 import Creature from './components/Creature.jsx'
@@ -78,8 +79,8 @@ export default function App() {
   const [answer, setAnswer] = useState({}) // { sub, seen }: what that person can see
   const [tries, setTries] = useState(0)
   const [shut, setShut] = useState(null) // { sub, words }: whose changes were refused, because the Lab has closed to them since, and what was in them
-  const wereIn = useRef(new Set()) // who has had it open in this page
-  const held = useRef(false)
+  const wereIn = useRef(new Map()) // who has had it open in this page, and the answer it's drawn by for them
+  const held = useRef(null)
   const booted = useRef(false)
 
   useEffect(() => {
@@ -114,7 +115,7 @@ export default function App() {
     const off = onUserChange(setUser)
     onRenewal(unsaved, setRenewing)
     whenChangeFails((e, body) => {
-      if (!isNotOpen(e.status, e.body)) return
+      if (!isNotOpen(e.status, e.body) || e.body.feature) return // a part of it that has closed says so where it was pressed
       const words = wordsIn(body)
       setShut((was) => ({ sub: now.current, words: [...(was?.sub === now.current ? was.words : []), ...words] }))
     })
@@ -137,15 +138,19 @@ export default function App() {
     const token = user?.access_token
     access.check({ token, refresh: () => renewedToken(token) }).then((s) => {
       if (!alive) return // it's for another token
-      if (s.state === 'open') wereIn.current.add(sub)
+      // A part that has closed meanwhile stays while it may hold what they're typing, until the next answer. The API refuses it.
+      if (s.state === 'open' && !(wereIn.current.has(sub) && unsaved())) wereIn.current.set(sub, s)
       setAnswer({ sub, seen: s })
     })
     return () => { alive = false }
   }, [user, tries])
   // Someone who has had it open keeps the page: it may hold work that isn't saved.
   // So does the page when someone signs in or out in another tab, until it's known whether they can.
-  const inside = user !== undefined && (seen.state === 'open' || wereIn.current.has(sub) || (seen.state === 'checking' && held.current))
-  held.current = inside
+  const drawn = user === undefined ? null : wereIn.current.get(sub) ?? (seen.state === 'checking' ? held.current : null)
+  const inside = drawn !== null
+  held.current = drawn
+  const features = featuresOf(drawn)
+  const problems = config.reports && features.report // Report a problem
   const told = shut !== null && shut.sub === sub
   useEffect(() => { if (told) document.querySelector('.access-notice')?.scrollIntoView({ block: 'center' }) }, [told, shut]) // each time: the change may have been far down the page
   const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
@@ -280,7 +285,7 @@ export default function App() {
         seen={seen}
         user={user && { email, picture: user.profile.picture }}
         closed={user !== undefined && !inside}
-        report={config.reports ? <ReportButton app="monster-lab" version={config.build} call={callReports} adminHref={config.ebURL && seen.can('encounter-builder') && `${config.ebURL}/?view=reports`} /> : null}
+        report={problems ? <ReportButton app="monster-lab" version={config.build} call={callReports} adminHref={config.ebURL && seen.can('encounter-builder') && `${config.ebURL}/?view=reports`} /> : null}
         onSignIn={inside ? signIn : null}
         onSignOut={logout}
         title={inside ? (
@@ -342,13 +347,13 @@ export default function App() {
             </div>
           ) : at === 'local' ? (
             <>
-              <LocalCreature key={localId} id={localId} titleActions={actions} onChange={reread} onDeleted={() => { reread(); go(); focusTitle() }} onNew={() => go()} onSignIn={user ? null : signIn} onCopy={user && !offer && left.some((c) => c.id === localId) ? () => setOffer({ asked: true }) : null} />
+              <LocalCreature key={localId} id={localId} community={features.community} titleActions={actions} onChange={reread} onDeleted={() => { reread(); go(); focusTitle() }} onNew={() => go()} onSignIn={user ? null : signIn} onCopy={user && !offer && left.some((c) => c.id === localId) ? () => setOffer({ asked: true }) : null} />
               {kept('narrow', false)}
             </>
           ) : at === 'mine' ? (
-            <Creature key={id} id={id} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
+            <Creature key={id} id={id} community={features.community} titleActions={actions} onChanged={changed} onDeleted={(gone) => { setCreatures((l) => l && l.filter((c) => c.id !== gone)); go() }} onOpenShared={openShared} />
           ) : (
-            <Start onCreate={create} onBuild={build} onOpenShared={openShared}>
+            <Start features={features} onCreate={create} onBuild={build} onOpenShared={openShared}>
               {signedOut && !user ? <p>You're signed out of every 521 app in this browser.</p> : null}
               {id ? <p className="notice" role="status">Sign in to open this creature.</p> : null}
               {!user && locals.length ? (
@@ -362,7 +367,7 @@ export default function App() {
           )}
         </main>
       )}
-      {!inside ? null : <Footer homeURL={config.homeURL} authority={config.authority} report={!user && config.reports ? signIn : null} />}
+      {!inside ? null : <Footer homeURL={config.homeURL} authority={config.authority} report={!user && problems ? signIn : null} />}
     </>
   )
 }
