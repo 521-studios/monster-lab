@@ -17,7 +17,7 @@ test('creatures to start from: a pair is one row, all of NPC Core comes first, a
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
   }
   const all = await pfsrd2.startingPoints('orc')
-  assert.ok(asked.every((q) => q.get('pairs') === 'true' && q.get('q') === 'orc'))
+  assert.ok(asked.every((q) => q.get('pairs') === 'true' && q.get('q') === 'orc' && q.getAll('type').length === 2))
   assert.deepEqual([all.core.total, new Set(all.core.rows.map((r) => r.entry_id)).size], [250, 250])
   assert.deepEqual([all.rest.total, all.rest.rows.map((r) => r.entry_id)], [2, ['orc']])
   assert.ok(!('fits' in all.core.rows[0].alternates[0])) // or the legacy one would never lead

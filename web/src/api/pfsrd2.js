@@ -204,18 +204,19 @@ export const pfsrd2 = {
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
   // One printed in both editions is one row, found by either name, with the other edition's in alternates.
   async startingPoints(q) {
+    const types = [['type', 'monsters'], ['type', 'npcs']] // always both: a few NPC Core rows, and some other editions of them, are monsters
     const find = async (params, offset = 0) => {
       const { total, results } = await get(`/search?${new URLSearchParams([...params, ...(q ? [['q', q]] : []), ['pairs', 'true'], ['limit', '100'], ['offset', offset]])}`)
       // Only the GM's own filters say which edition fits, and there are none here.
       return { total, rows: (results || []).map(({ fits, ...r }) => ({ ...r, alternates: (r.alternates || []).map(({ fits: _, ...a }) => a) })) }
     }
-    const people = async () => { // all of them: 265, at 100 a page
-      const params = [['type', 'npcs'], ['source', 'NPC Core']]
+    const people = async () => { // all of them: 270, at 100 a page
+      const params = [...types, ['source', 'NPC Core']]
       const first = await find(params)
       const more = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 100) - 1) }, (_, i) => find(params, 100 * (i + 1))))
       return { total: first.total, rows: [first, ...more].flatMap((f) => f.rows) }
     }
-    const [core, all] = await Promise.all([people(), q ? find([['type', 'monsters'], ['type', 'npcs']]) : null])
+    const [core, all] = await Promise.all([people(), q ? find(types) : null])
     const seen = new Set(core.rows.map(idOf))
     return { core, rest: all ? { total: all.total - core.total, rows: all.rows.filter((r) => !seen.has(idOf(r))) } : { total: 0, rows: [] } }
   },
