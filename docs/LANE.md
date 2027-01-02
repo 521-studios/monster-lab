@@ -1,20 +1,20 @@
 # Monster Lab: what you need to know to work on it
 
-Written 2027-01-02, when the standing lane closed. It's for someone who has never seen this repo. Checked against:
+Written and last corrected 2027-01-02, the day the standing lane closed. It's for someone who has never seen this repo. Checked against:
 
 | Repo | Commit |
 |---|---|
-| monster-lab `main` (also what staging runs) | `89c77c68` |
-| monster-lab in production | `0ad796dc` |
+| monster-lab `main` (also what staging runs) | `6aec3506` |
+| monster-lab in production | `7b098869` |
 | 521-engine, as bundled here | `26d06111` |
-| pfsrd2-data-api in production | `b375edd9` |
+| pfsrd2-data-api in production | `8169763e` |
 | pfsrd2-display, as pinned in `web/package.json` | `27962e26` |
 
-Tickets are beads (`bd show bd_521Studios-<id>`), in a private store. This repo is **public**, so logins for testing, check scripts and facts that don't belong here are on **bd_521Studios-zca2f.2**. What is left before the opening, in order, is on **bd_521Studios-mlpvx**.
+Tickets are beads (`bd show bd_521Studios-<id>`), in a private store. This repo is **public**, so logins for testing, check scripts and facts that don't belong here are on **bd_521Studios-zca2f.2**.
 
 ## 1. What this is, and what it isn't
 
-Monster Lab alters a published Pathfinder 2e creature or builds one from scratch, on its own stat block. It works without an account (creatures stay in the browser), with one (they're stored), and inside other apps as a React package.
+Monster Lab alters a published Pathfinder 2e creature or builds one from scratch, on its own stat block. It has been open to everyone since 2027-01-02. It works without an account (creatures stay in the browser), with one (they're stored), and inside other apps as a React package.
 
 **Ours:** the web app, the Go API under `/api/ml/*`, its table, the editor package `@521studios/monster-lab`.
 
@@ -37,7 +37,7 @@ Monster Lab alters a published Pathfinder 2e creature or builds one from scratch
 
 Local setup is in the [README](../README.md). The [deploy workflow](../.github/workflows/deploy.yml) is the truth about releases.
 
-- **Staging:** every merge to `main` deploys it, a change to the docs too. https://monsterlab.staging.521studios.com
+- **Staging:** every merge to `main` deploys it, a change to the docs too. Its address is in the README.
 - **Production:** started by hand, always from `main`'s head, and only after Devon's yes. The PM does it. https://monsterlab.521studios.com
   `gh workflow run deploy.yml --ref main -f environment=production`
 - **Which version is live:** the page's script holds the commit.
@@ -46,10 +46,10 @@ Local setup is in the [README](../README.md). The [deploy workflow](../.github/w
 
 **Going back.** Nobody has had to yet, so neither way is tried.
 
-1. Re-run the last good production run: `gh run rerun <run id>`. It builds that run's own commit. GitHub allows it for 30 days. `0ad796dc` is run 53223312485.
+1. Re-run the last good production run: `gh run rerun <run id>`. It builds that run's own commit. GitHub allows it for 30 days. `7b098869` is run 53267415194, and `c4a66ec6` before it is 53262456423.
 2. Or revert on `main` with a PR and deploy. Slower, but it leaves `main` and production the same.
 
-**A re-run stops working once #176 is live.** #176 adds an IAM policy, older commits don't have it, so going back means deleting it, and the guard refuses. Nothing changes in that case, neither service nor page. To go back from #176, put only the old `PFSRD2_API_URL` line back (`https://monsterlab.<env>521studios.com/api/pfsrd2`, as in `0ad796dc`'s `terraform/main.tf`) and leave the policy. A full revert needs `confirm_destroy=true` and someone who has read the plan.
+**A re-run works only back to #176 (`6f6f848c`).** #176 added an IAM policy. Going back to an older commit means deleting it, so the guard refuses, and neither service nor page changes. To undo #176 itself, put only the old `PFSRD2_API_URL` line back (it's in `0ad796dc`'s `terraform/main.tf`) and leave the policy. A full revert needs `confirm_destroy=true` and someone who has read the plan.
 
 Going back is safe for stored creatures: results are worked out again when the service's version differs. In the browser, a record with `format: 2` (a copy with credits) can't be read by a release from before #152, which lists it and leaves it alone.
 
@@ -73,9 +73,10 @@ Going back is safe for stored creatures: results are worked out again when the s
 
   What was made before keeps working. A creature built from scratch can be opened, changed, copied and deleted. A shared one can be read, copied and reported, and its owner can change it, its credit, or stop sharing it.
   If the list can't be read, the page says it couldn't check whether Monster Lab is open, and someone who already had it open keeps what they had. To the API, a token without a list has an empty one.
-- **Open the three rows in an environment before this is released there,** at least 15 minutes before, so that tokens have them. A missing row is a closed one: otherwise these parts are gone for everyone. Merging to `main` releases to staging. Going back is the other way round: Monster Lab first, then the rows.
+- **The three rows are open to everyone, in both environments** (`/apps.json` at the sign-in address lists what is). A missing row is a closed one: add a new part's row at least 15 minutes before its release, so that tokens have it. Merging to `main` releases to staging. Going back is the other way round.
+- **Device, Dark or Light (#183)** is chosen on the account page. A cookie carries it, read before anything is drawn (`themeHead` in `web/vite.config.js`). A change made in another browser arrives when the sign-in is renewed: 14 minutes after signing in while a page is open, and when a page loads or comes back into view. Give `takeTheme` only the user a sign-in or renewal just returned: a stored one can bring an old choice back.
 - **Only creatures made signed out go in the browser,** one `localStorage` key each, opened at `?local=`. An account's creatures never do. The Lab never deletes or overwrites a record it can't read.
-- **The PDF** is the browser's print window. The sheet is always in the page, out of sight (`Paper.jsx`), black on white whatever the theme, in **Roboto**. That font is the PDF's own by Devon's choice: the page is moving to the system font with #178, and then the PDF is the only thing that uses Roboto, so the page loads it before anyone prints.
+- **The PDF** is the browser's print window. The sheet is always in the page, out of sight (`Paper.jsx`), black on white whatever the theme, in **Roboto**. That font is the PDF's own by Devon's choice: the page itself uses the system font, so it loads Roboto before anyone prints.
 - **Credits** are in `json.license`. The Lab adds each book as it's used, both licenses whole when they mix, a list of what is under which, and the sharer's line. `service/internal/replay/licences/*.json` are copies of two records from pfsrd2-data: copy them again if those change.
 
 ### The two kinds of report
@@ -95,7 +96,7 @@ The alarm reads the request log line, so **changing the order of the fields in `
 
 Each request's log line ends with `visitor_total=N`: that address's weighted requests in this minute, in this running copy (`visitors.go`; a replay weighs 3, anything else 1). The address itself is never logged. CloudFront sets `X-Viewer-Ip` and overwrites one the visitor sends. Separately, `/replay` has its own limit (`throttle.go`), answered with 429 and `Retry-After`.
 
-Our server's own calls to the rules API go through our site until #176, so the rules API counts all of Monster Lab as one visitor. #176 calls it directly, signed, and those calls aren't counted. bd_521Studios-4hhyd waits for it.
+Our server calls the rules API directly, signed (#176), not through our site, so the rules API doesn't count those calls as a visitor's. bd_521Studios-4hhyd was waiting for that.
 
 ## 4. What other apps depend on
 
@@ -148,7 +149,7 @@ The words in quotes are Devon's. Everything from the alpha may be revisited: "si
 - Anyone may copy any shared creature; the author's credit stays, also after the author's account is deleted: "Keep it, say so" (2026-12-31). Nothing is copied or deleted without asking.
 - "you should also be able to use monsterlab without a sign in storing the data in your browser"; "monsterlab should be able to export the monster as a pdf" (2026-12-31).
 - Light and dark: "follow computer with a switch at the account level to make them all sticky as dark or light". Colors: "Yes, use these". Font: "Match them", and the PDF keeps its own (2027-01-02). Each app's new look goes to Devon before production.
-- Monster Lab is open on day one. There is no download button for now, but **"Download your work" must exist before Monster Lab is ever closed to the public**: people's creatures may be only in their browser (bd_521Studios-fbjnx).
+- There is no download button yet, but **"Download your work" must exist before Monster Lab is ever closed to the public**: people's creatures may be only in their browser (bd_521Studios-fbjnx).
 
 **Building**
 - "I don't want infrastructure in js because it's a security dumpster fire" (2026-12-31). No Node on servers. The engine inside Go is fine. Ask before adding a dependency to the service.
@@ -156,7 +157,7 @@ The words in quotes are Devon's. Everything from the alpha may be revisited: "si
 - Every kind of game object gets a Lab (2026-12-25): build nothing creature-only without a reason.
 
 **Opening**
-- Devon decides when Monster Lab is announced. What has to be done first, in order, is on bd_521Studios-mlpvx. It includes Google sign-in and the feature switches (2027-01-01).
+- Devon decides when Monster Lab is announced (bd_521Studios-mlpvx).
 
 ## 7. Before you merge, before you release
 
@@ -171,7 +172,7 @@ node web/build-package.mjs                           # the package other apps in
 gh pr checks <PR>                                    # three checks
 ```
 
-On the shared dev box, put a memory cap in front of each test run: `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 …` (3G for Go, with `GOFLAGS=-p=4 GOMAXPROCS=4`), one suite at a time. Send output to a file and read the exit code. Don't pipe a test into `tail`, which hides a failure.
+On the shared dev box, put a memory cap in front of each test run: `systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 …` (3G for Go, with `GOFLAGS=-p=4 GOMAXPROCS=4`), one suite at a time. In a ticket worker's sandbox `systemd-run --user` doesn't work; use `nice -n 19`. Send output to a file and read the exit code. Don't pipe a test into `tail`, which hides a failure.
 
 - **Code review** has converged, and every finding has an answer on the PR.
 - **Anything people see** has 521-Design's pass at the PR's head. Another commit needs another look. Check 1440 and 390 wide (and 320 for long names), light and dark, keyboard focus, and touch targets of 44 px.
@@ -196,6 +197,7 @@ On the shared dev box, put a memory cap in front of each test run: `systemd-run 
 
 - **A refresh token works once.** A page left while it renews loses the answer. The page then tries one silent sign-in a minute (#138). Don't simplify `web/src/auth/`.
 - **`/replay` in scripts:** each step needs `v: 1`, `on: true` and an id that is a ULID. Test scripts share the limit with everyone at the same address.
+- **After an esbuild or Vite update,** compare `dist/` from `node web/build-package.mjs` before and after too: esbuild rewrites the nested CSS that other apps load. esbuild is pinned twice, in `package.json` (what other apps build with) and in `web/package.json`.
 - **Two entries can share a `game_id`** (a spell and a creature). Send `entry_id` too. It's tried first.
 - **A creature with two suits of armor** and an earlier armor change switched off: bd_521Studios-qumq.
 - **Long names on phones** pushed Redo off the screen once. Try one with any header change.
