@@ -2,6 +2,7 @@ package replay
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 )
 
 func TestVersionFallbackIsLogged(t *testing.T) {
@@ -72,5 +74,34 @@ func TestARunLogsWhatBrokeOnce(t *testing.T) {
 	}
 	if got := log.String(); strings.Count(got, "level=ERROR") != 1 || !strings.Contains(got, "steps=6") || strings.Contains(got, "Secret") {
 		t.Errorf("logged %s", got)
+	}
+}
+
+func TestRequestsAreSignedOnlyWithCreds(t *testing.T) {
+	var got http.Header
+	api := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.Header }))
+	defer api.Close()
+	r := NewRules(api.URL)
+	send := func(method string, body []byte) string {
+		t.Helper()
+		res, err := r.do(context.Background(), method, "/entries/a/full?version=1.4", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return got.Get("Authorization")
+	}
+	if a := send("POST", []byte("{}")); a != "" || got.Get("X-Amz-Content-Sha256") == "" {
+		t.Errorf("without creds: Authorization %q, hash %q", a, got.Get("X-Amz-Content-Sha256"))
+	}
+	r.Creds = credentials.NewStaticCredentialsProvider("KEY", "secret", "session")
+	for method, signed := range map[string]string{"GET": "host;x-amz-date;x-amz-security-token", "POST": "content-length;content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token"} {
+		var body []byte
+		if method == "POST" {
+			body = []byte("{}")
+		}
+		if a := send(method, body); !strings.Contains(a, "/us-east-2/lambda/aws4_request") || !strings.Contains(a, "SignedHeaders="+signed+",") {
+			t.Errorf("%s: %s", method, a)
+		}
 	}
 }

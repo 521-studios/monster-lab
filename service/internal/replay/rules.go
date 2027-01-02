@@ -2,6 +2,7 @@ package replay
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,6 +21,8 @@ import (
 
 	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
 const maxReply = 16 << 20
@@ -35,10 +38,13 @@ type Refused struct {
 
 func (r Refused) Error() string { return r.Reason }
 
-// Rules is the public pfsrd2 rules API (pfsrd2-data-api).
+// Rules is the pfsrd2 rules API (pfsrd2-data-api).
 type Rules struct {
 	url  string
 	http *http.Client
+
+	// Set to call its Lambda function URL, which only takes requests signed by someone who may.
+	Creds aws.CredentialsProvider
 
 	Recheck time.Duration // how long to go by a build before asking again
 	build   chan build    // whoever has received it owns it
@@ -56,11 +62,32 @@ func NewRules(url string) *Rules {
 	return r
 }
 
-// Build identifies the rules data now served: it changes each time data is published. It's the last one known if the
+// versionHeader is on each of the rules API's replies: which data and code the copy that answered has.
+const versionHeader = "X-Rules-Version"
+
+// watch is one run's look at the versions that answer it. While the rules API is released or its data published, copies
+// of both versions answer for some minutes.
+type watch struct {
+	build string
+	other atomic.Bool // a reply came from another version
+}
+
+type watchKey struct{}
+
+// watching returns ctx for a run that goes by build.
+func watching(ctx context.Context, build string) (context.Context, *watch) {
+	w := &watch{build: build}
+	return context.WithValue(ctx, watchKey{}, w), w
+}
+
+func saw(ctx context.Context, version string) {
+	if w, ok := ctx.Value(watchKey{}).(*watch); ok && version != "" && w.build != "" && version != w.build {
+		w.other.Store(true)
+	}
+}
+
+// Build identifies the rules data and code now served: it changes each time either does. It's the last one known if the
 // rules API can't say, or "".
-// ponytail: for some minutes after a publish, the rules API's instances can name different builds, and creatures are replayed
-// each time the answer changes. They end up right, as entries are read from storage whichever index finds them, except that an
-// old index finds the old file of an entry whose name was corrected. If that's ever seen, have each reply carry its build.
 func (r *Rules) Build(ctx context.Context) string {
 	b := <-r.build
 	defer func() { r.build <- b }()
@@ -82,7 +109,7 @@ func (r *Rules) Build(ctx context.Context) string {
 		slog.Warn("replay: the rules data's build isn't known", "last", b.id, "err", err)
 		return b.id
 	}
-	b.id = status.ID
+	b.id = cmp.Or(res.Header.Get(versionHeader), status.ID)
 	return b.id
 }
 
@@ -221,6 +248,24 @@ func (r *Rules) apply(ctx context.Context, in map[string]any) (after, patches js
 	return after, patches, ours(ctx, err)
 }
 
+// sign signs req for the function URL. Without Creds the request goes through a site's CloudFront, which
+// signs it, and needs only the hash of a body.
+func (r *Rules) sign(ctx context.Context, req *http.Request, body []byte) error {
+	sum := sha256.Sum256(body)
+	hash := hex.EncodeToString(sum[:])
+	if body != nil {
+		req.Header.Set("X-Amz-Content-Sha256", hash)
+	}
+	if r.Creds == nil {
+		return nil
+	}
+	creds, err := r.Creds.Retrieve(ctx)
+	if err != nil {
+		return err
+	}
+	return v4.NewSigner().SignHTTP(ctx, creds, req, hash, "lambda", "us-east-2", time.Now())
+}
+
 // do sends a request and returns a 200's response, a Refused, or another error.
 func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, r.url+path, bytes.NewReader(body))
@@ -229,9 +274,9 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
-		// CloudFront signs requests to the rules API and needs the body's hash.
-		sum := sha256.Sum256(body)
-		req.Header.Set("X-Amz-Content-Sha256", hex.EncodeToString(sum[:]))
+	}
+	if err := r.sign(ctx, req, body); err != nil {
+		return nil, fmt.Errorf("rules API: signing: %w", err)
 	}
 	res, err := r.http.Do(req)
 	if method == http.MethodPost { // what a GM chose for a rune is in its query, and none of that is logged
@@ -243,6 +288,7 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 	if err != nil {
 		return nil, err
 	}
+	saw(ctx, res.Header.Get(versionHeader))
 	if res.StatusCode == http.StatusOK {
 		// The version asked for is gone, so this is another one's record. The page says so if a saved creature's numbers
 		// change; this is for whoever runs the service.

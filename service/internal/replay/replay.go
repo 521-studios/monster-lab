@@ -46,7 +46,7 @@ type Replayer struct {
 	// cache holds states by the hash of everything that led to them: both ids of an entry, as either can have found it. Whoever has
 	// received the map owns it.
 	cache chan map[string]state
-	build string // of the rules data, during a run
+	watch *watch // of the rules data and code, during a run
 }
 
 func New(rules *Rules) *Replayer {
@@ -74,6 +74,7 @@ func (r *Replayer) Current(ctx context.Context, c *lab.Creature) bool {
 // Run replays c and returns the result. ctx limits how long it may take. If the rules service can't be reached,
 // done is false and only Results and Error are set.
 func (r *Replayer) Run(ctx context.Context, c *lab.Creature) (f lab.Finished, done bool) {
+	r, ctx = r.begin(ctx)
 	f, _, done = r.run(ctx, c, len(c.Steps))
 	if !done || f.JSON == nil {
 		return f, done
@@ -83,24 +84,30 @@ func (r *Replayer) Run(ctx context.Context, c *lab.Creature) (f lab.Finished, do
 		slog.Error("replay: untag", "creature", c.ID, "err", err)
 		return lab.Finished{Results: f.Results, Error: broke}, false
 	}
-	r = &Replayer{r.rules, r.cache, f.Data} // the build the block was made from
 	if doc, err = r.attribute(ctx, c, f.Results, doc); err != nil {
 		slog.Error("replay: attribute", "creature", c.ID, "err", err)
 		return lab.Finished{Results: f.Results, Error: why(err)}, false
 	}
 	f.JSON = doc
+	f.Retry = f.Retry || r.watch.other.Load()
 	return f, true
+}
+
+// begin returns r and ctx for one run, which goes by one build.
+func (r *Replayer) begin(ctx context.Context) (*Replayer, context.Context) {
+	ctx, w := watching(ctx, r.rules.Build(ctx))
+	return &Replayer{r.rules, r.cache, w}, ctx
 }
 
 // Row replays c up to and including step i.
 func (r *Replayer) Row(ctx context.Context, c *lab.Creature, i int) (row Row, done bool) {
+	r, ctx = r.begin(ctx)
 	f, row, done := r.run(ctx, c, i+1)
 	row.Result = f.Results[i]
 	return row, done
 }
 
 func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finished, last Row, done bool) {
-	r = &Replayer{r.rules, r.cache, r.rules.Build(ctx)} // one build for the whole run
 	f.Results = []lab.Result{}
 	done = true
 	var doc json.RawMessage
@@ -226,7 +233,7 @@ func (r *Replayer) run(ctx context.Context, c *lab.Creature, n int) (f lab.Finis
 		slog.Error("replay: broke", "creature", c.ID, "steps", faults, "first", first)
 	}
 	if done {
-		f.Key, f.Data, f.JSON = Key(c), r.build, doc
+		f.Key, f.Data, f.JSON = Key(c), r.watch.build, doc
 		f.Level, _ = level(doc) // the engine refuses a step that breaks it
 	}
 	return f, last, done
@@ -296,7 +303,7 @@ func (r *Replayer) Counterparts(ctx context.Context, a, b lab.Base) (bool, error
 		ref
 		Alternate ref `json:"alternate_link"`
 	}
-	r = &Replayer{r.rules, r.cache, r.rules.Build(ctx)} // links are corrected as data is published
+	r, ctx = r.begin(ctx) // links are corrected as data is published
 	var both [2]entry
 	for i, base := range []lab.Base{a, b} {
 		doc, err := r.entry(ctx, base)
@@ -491,7 +498,7 @@ func ours(ctx context.Context, err error) error {
 
 // cached returns the state at key, or makes and keeps it.
 func (r *Replayer) cached(key string, make func() (state, error)) (state, error) {
-	key = hash(r.build, key)
+	key = hash(r.watch.build, key)
 	m := <-r.cache
 	s, ok := m[key]
 	r.cache <- m
@@ -499,7 +506,7 @@ func (r *Replayer) cached(key string, make func() (state, error)) (state, error)
 		return s, nil
 	}
 	s, err := make()
-	if err != nil {
+	if err != nil || r.watch.other.Load() {
 		return s, err
 	}
 	m = <-r.cache
