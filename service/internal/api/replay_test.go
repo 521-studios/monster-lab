@@ -33,6 +33,8 @@ type fakeRules struct {
 	calls   int
 	unready bool   // no entry is there, as while data is being published
 	build   string // of its data, if it says. The goblin is level 7 in "fixed"
+	status  string // the version that /db/status says it is, if any
+	version string // the version that every other reply says it is from, if any
 }
 
 // quoted is what a refusal says of a creature with the marker word in it, as the real ones can.
@@ -44,6 +46,13 @@ func quoted(body []byte) string {
 }
 
 func (f *fakeRules) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	version := f.version
+	if r.URL.Path == "/db/status" {
+		version = f.status
+	}
+	if version != "" {
+		w.Header().Set("X-Rules-Version", version)
+	}
 	if r.URL.Path == "/db/status" && f.build != "" && !f.down { // not counted: it isn't a replay's
 		writeJSON(w, 200, map[string]string{"local_etag": f.build})
 		return
@@ -336,6 +345,32 @@ func TestReplayAfterTheRulesDataChanges(t *testing.T) {
 	if !replay.New(replay.NewRules("http://127.0.0.1:0")).Current(t.Context(), &made) {
 		t.Fatal("not current when the build isn't known")
 	}
+}
+
+// A release changes only the code, and for some minutes old and new copies both answer.
+func TestReplayWhileTheRulesCodeChanges(t *testing.T) {
+	c := newClient(t)
+	c.rules.build, c.rules.status, c.rules.version = "data", "data-1", "data-1"
+	p := "/" + c.do("POST", "", fromBook, 201).ID
+	c.do("POST", p+"/steps", tmpl("a"), 201)
+	read := func(calls int, why string) {
+		t.Helper()
+		n := c.rules.calls
+		c.do("GET", p, "", 200).check(t, "done", "a", 3, "applied")
+		if c.rules.calls != n+calls {
+			t.Fatalf("%s: %d calls, want %d", why, c.rules.calls-n, calls)
+		}
+	}
+	read(0, "nothing changed")
+	c.rules.status = "data-2" // a new copy says so, and old ones do the work
+	read(3, "the code is new")
+	read(3, "an old copy answered, so nothing was kept")
+	c.rules.version = "data-2"
+	read(3, "all copies are new")
+	read(0, "it's right now")
+	c.rules.status, c.rules.version = "", "" // as before the header
+	read(3, "only the data's build is known")
+	read(0, "and it's the same")
 }
 
 func TestReplayKeepsWhatNewDataLosesForNow(t *testing.T) {

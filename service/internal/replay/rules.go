@@ -2,6 +2,7 @@ package replay
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -61,11 +62,32 @@ func NewRules(url string) *Rules {
 	return r
 }
 
-// Build identifies the rules data now served: it changes each time data is published. It's the last one known if the
+// versionHeader is on each of the rules API's replies: which data and code the copy that answered has.
+const versionHeader = "X-Rules-Version"
+
+// watch is one run's look at the versions that answer it. While the rules API is released or its data published, copies
+// of both versions answer for some minutes.
+type watch struct {
+	build string
+	other atomic.Bool // a reply came from another version
+}
+
+type watchKey struct{}
+
+// watching returns ctx for a run that goes by build.
+func watching(ctx context.Context, build string) (context.Context, *watch) {
+	w := &watch{build: build}
+	return context.WithValue(ctx, watchKey{}, w), w
+}
+
+func saw(ctx context.Context, version string) {
+	if w, ok := ctx.Value(watchKey{}).(*watch); ok && version != "" && w.build != "" && version != w.build {
+		w.other.Store(true)
+	}
+}
+
+// Build identifies the rules data and code now served: it changes each time either does. It's the last one known if the
 // rules API can't say, or "".
-// ponytail: for some minutes after a publish, the rules API's instances can name different builds, and creatures are replayed
-// each time the answer changes. They end up right, as entries are read from storage whichever index finds them, except that an
-// old index finds the old file of an entry whose name was corrected. If that's ever seen, have each reply carry its build.
 func (r *Rules) Build(ctx context.Context) string {
 	b := <-r.build
 	defer func() { r.build <- b }()
@@ -87,7 +109,7 @@ func (r *Rules) Build(ctx context.Context) string {
 		slog.Warn("replay: the rules data's build isn't known", "last", b.id, "err", err)
 		return b.id
 	}
-	b.id = status.ID
+	b.id = cmp.Or(res.Header.Get(versionHeader), status.ID)
 	return b.id
 }
 
@@ -266,6 +288,7 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 	if err != nil {
 		return nil, err
 	}
+	saw(ctx, res.Header.Get(versionHeader))
 	if res.StatusCode == http.StatusOK {
 		// The version asked for is gone, so this is another one's record. The page says so if a saved creature's numbers
 		// change; this is for whoever runs the service.
