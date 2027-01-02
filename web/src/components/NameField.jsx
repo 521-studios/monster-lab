@@ -11,7 +11,7 @@ export default function NameField({ label = 'Name', name, maxLength = 200, onRen
   return (
     <label className="name-field">
       <span>{label}</span>
-      <input {...props} value={value} maxLength={maxLength} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <input {...props} data-was={name} value={value} maxLength={maxLength} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </label>
   )
 }

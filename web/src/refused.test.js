@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { request, whenChangeFails } from './api/client.js'
 import { wordsIn } from './refused.js'
+import { ACTIONS, NEW_STRIKE, strikeStep } from './strikes.js'
 
 test('a refused change is told to the page with what was in it, for its person to copy', async (t) => {
   t.after(() => whenChangeFails(() => {}))
@@ -16,9 +17,18 @@ test('a refused change is told to the page with what was in it, for its person t
   await send('GET')
   await send('DELETE')
   assert.deepEqual(told, [
-    [403, 'not_open', ['Foul Breath', 'It stinks.\n\nVery much.', 'poison']],
+    [403, 'not_open', ['Added ability Foul Breath', 'It stinks.\n\nVery much.', 'poison']],
     [403, 'not_open', ['Old Nan']],
-    [403, 'not_open', ['AC', '21']],
+    [403, 'not_open', ['AC changed', 'value: 21']],
     [403, 'not_open', []],
   ])
+})
+
+test('a refused change reads as it does in the list of changes, with what the list leaves out', () => {
+  const ac = { target: '/stat_block/defense/ac/value', name: 'AC', amount: 3, on: 'value' }
+  assert.deepEqual(wordsIn({ kind: 'bonus', v: 1, params: ac }), ['AC +3'])
+  assert.deepEqual(wordsIn({ params: ac }), ['AC +3']) // an edit
+  const strike = strikeStep(ACTIONS, { ...NEW_STRIKE, name: 'Hook', bonus: '12', damage: '1d10+7', type: 'piercing' })
+  const said = wordsIn({ steps: [{ kind: 'bonus', v: 1, params: ac }, strike] }).join(' | ')
+  for (const w of ['AC +3', 'Hook', ': 12', '1d10+7', 'piercing']) assert.ok(said.includes(w), `${w} in ${said}`)
 })

@@ -7,7 +7,7 @@ export function appLinks(c, can, here = true) {
     { id: 'encounter-builder', name: 'Encounter Builder', tag: '(Alpha)', href: c.ebURL },
     { id: 'party-treasure', name: 'Party Treasure', tag: '(Alpha)', href: c.ptURL },
     { name: 'Monster Lab', tag: '(Alpha)', href: '/', current: true },
-    { id: 'rules-reference', name: 'Rules reference', tag: '(Beta)', href: c.rulesURL },
+    { id: 'rules-reference', name: 'Rules Reference', tag: '(Beta)', href: c.rulesURL },
   ].filter((a) => (a.current ? here : a.href && can(a.id)))
 }
 

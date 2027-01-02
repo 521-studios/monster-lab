@@ -54,7 +54,7 @@ const toCopy = (c) => !c.unreadable && !c.copied
 
 // What's typed in the boxes that are still open, for someone whose change was refused.
 const TYPED = 'main :is(textarea, input:not([type=search], [type=checkbox], [type=radio]))'
-const typed = () => [...document.querySelectorAll(TYPED)].filter((e) => e.offsetParent && e.value.trim()).map((e) => `${e.labels?.[0]?.innerText.trim() || e.getAttribute('aria-label') || 'Text'}: ${e.value}`).join('\n')
+const typed = () => [...document.querySelectorAll(TYPED)].filter((e) => e.offsetParent && e.value.trim() && e.value !== e.dataset.was).map((e) => `${e.labels?.[0]?.innerText.trim() || e.getAttribute('aria-label') || 'Text'}: ${e.value}`).join('\n')
 
 // A change on its way, or a box or form that's open.
 const unsaved = () => underWay() || !local.keepsAll() || Boolean(document.querySelector('.lab[data-saving], dialog[open], dialog:popover-open, main form') || document.activeElement?.matches('textarea, select, input:not([type=search], [type=checkbox], [type=radio])'))
@@ -144,6 +144,8 @@ export default function App() {
   // So does the page when someone signs in or out in another tab, until it's known whether they can.
   const inside = user !== undefined && (seen.state === 'open' || wereIn.current.has(sub) || (seen.state === 'checking' && held.current))
   held.current = inside
+  const told = shut !== null && shut.sub === sub
+  useEffect(() => { if (told) document.querySelector('.access-notice')?.scrollIntoView({ block: 'center' }) }, [told]) // once: the change may have been far down the page
   const mineStill = (f) => (x) => now.current === sub && f(x) // someone else may have signed in since
   const loadReports = () => {
     setReportsError(null)
@@ -280,7 +282,7 @@ export default function App() {
           Your sign-in has run out, so changes may not save. Renewing it reloads the page: copy anything you haven't saved first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
         </p>
       ) : null}
-      {shut && shut.sub === sub ? <ClosedNotice app="monster-lab" unsaved={() => [...shut.words, typed()].filter(Boolean).join('\n')} /> : null}
+      {told ? <ClosedNotice app="monster-lab" unsaved={() => [...shut.words, typed()].filter(Boolean).join('\n')} /> : null}
       {error ? <p className="error page-note" role="alert">{error}</p> : null}
       {inside && listError ? (
         <p className="error page-note" role="alert">
