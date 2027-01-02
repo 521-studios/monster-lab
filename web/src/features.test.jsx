@@ -45,6 +45,17 @@ test('with building from scratch closed, the start page has no road maps and doe
   }
 })
 
+test('with the community closed the start page does not ask for its list', () => { // the API doesn't refuse it
+  const asks = (community) => {
+    let tree
+    const Probe = () => { tree = Start({ features: { community, scratch: true } }); return null }
+    renderToStaticMarkup(<Probe />)
+    return tree.props.children.some((c) => c?.type?.name === 'Community')
+  }
+  assert.equal(asks(true), true)
+  assert.equal(asks(false), false)
+})
+
 test('with the community closed nobody is offered to share, and one that is shared can still be taken down', async () => {
   const shared = { on: true, author_name: 'Ann' }
   for (const who of WHO) {
