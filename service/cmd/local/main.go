@@ -38,7 +38,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("startup: %v", err)
 	}
-	rp, err := api.Replayer()
+	rp, err := api.Replayer(ctx)
 	if err != nil {
 		log.Fatalf("startup: %v", err)
 	}

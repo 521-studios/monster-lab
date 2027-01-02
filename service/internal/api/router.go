@@ -64,13 +64,21 @@ func Store(ctx context.Context) (*store.Store, error) {
 	return store.New(dynamodb.NewFromConfig(cfg), table), nil
 }
 
-// Replayer applies steps with the rules API at PFSRD2_API_URL.
-func Replayer() (*replay.Replayer, error) {
+// Replayer applies steps with the rules API at PFSRD2_API_URL: its function URL, signed for, or a site that has it.
+func Replayer(ctx context.Context) (*replay.Replayer, error) {
 	u := os.Getenv("PFSRD2_API_URL")
 	if u == "" {
 		return nil, errors.New("PFSRD2_API_URL is required")
 	}
-	return replay.New(replay.NewRules(u)), nil
+	rules := replay.NewRules(u)
+	if strings.Contains(u, ".lambda-url.") {
+		cfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("aws config: %w", err)
+		}
+		rules.Creds = cfg.Credentials
+	}
+	return replay.New(rules), nil
 }
 
 // NewRouter wires the routes, served by both cmd/lambda and cmd/local.

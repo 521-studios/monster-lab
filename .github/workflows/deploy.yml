@@ -103,7 +103,8 @@ jobs:
           set -o pipefail
           tofu plan -input=false -no-color -out=tfplan \
             -var="env=${TARGET}" -var="oidc_issuer=https://auth.${DOMAIN}" -var="oidc_audience=monster-lab-web-${TARGET}" \
-            -var="oidc_read_audiences=encounter-builder-web-${TARGET},rules-reference-web-${TARGET}"
+            -var="oidc_read_audiences=encounter-builder-web-${TARGET},rules-reference-web-${TARGET}" \
+            -var="tf_state_bucket=521studios-infra-tfstate-${ACCOUNT}"
       - name: Guard against unreviewed destroys
         working-directory: terraform
         run: |
