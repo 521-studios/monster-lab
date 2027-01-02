@@ -20,6 +20,8 @@ import (
 
 	"github.com/521studios/monster-lab/internal/engine"
 	"github.com/521studios/monster-lab/internal/lab"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
 const maxReply = 16 << 20
@@ -35,10 +37,13 @@ type Refused struct {
 
 func (r Refused) Error() string { return r.Reason }
 
-// Rules is the public pfsrd2 rules API (pfsrd2-data-api).
+// Rules is the pfsrd2 rules API (pfsrd2-data-api).
 type Rules struct {
 	url  string
 	http *http.Client
+
+	// Set to call its Lambda function URL, which only takes requests signed by someone who may.
+	Creds aws.CredentialsProvider
 
 	Recheck time.Duration // how long to go by a build before asking again
 	build   chan build    // whoever has received it owns it
@@ -221,6 +226,24 @@ func (r *Rules) apply(ctx context.Context, in map[string]any) (after, patches js
 	return after, patches, ours(ctx, err)
 }
 
+// sign signs req for the function URL. Without Creds the request goes through a site's CloudFront, which
+// signs it, and needs only the hash of a body.
+func (r *Rules) sign(ctx context.Context, req *http.Request, body []byte) error {
+	sum := sha256.Sum256(body)
+	hash := hex.EncodeToString(sum[:])
+	if body != nil {
+		req.Header.Set("X-Amz-Content-Sha256", hash)
+	}
+	if r.Creds == nil {
+		return nil
+	}
+	creds, err := r.Creds.Retrieve(ctx)
+	if err != nil {
+		return err
+	}
+	return v4.NewSigner().SignHTTP(ctx, creds, req, hash, "lambda", "us-east-2", time.Now())
+}
+
 // do sends a request and returns a 200's response, a Refused, or another error.
 func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, r.url+path, bytes.NewReader(body))
@@ -229,9 +252,9 @@ func (r *Rules) do(ctx context.Context, method, path string, body []byte) (*http
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
-		// CloudFront signs requests to the rules API and needs the body's hash.
-		sum := sha256.Sum256(body)
-		req.Header.Set("X-Amz-Content-Sha256", hex.EncodeToString(sum[:]))
+	}
+	if err := r.sign(ctx, req, body); err != nil {
+		return nil, fmt.Errorf("rules API: signing: %w", err)
 	}
 	res, err := r.http.Do(req)
 	if method == http.MethodPost { // what a GM chose for a rune is in its query, and none of that is logged

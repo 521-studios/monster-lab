@@ -106,6 +106,42 @@ resource "aws_iam_role_policy" "dynamo" {
   policy = data.aws_iam_policy_document.dynamo.json
 }
 
+data "terraform_remote_state" "rules" {
+  backend = "s3"
+  config = {
+    bucket = var.tf_state_bucket
+    key    = "pfsrd2-data-api/${var.env}/terraform.tfstate"
+    region = "us-east-2"
+  }
+}
+
+locals {
+  rules_arn = "arn:aws:lambda:${var.aws_region}:${data.aws_caller_identity.current.account_id}:function:${data.terraform_remote_state.rules.outputs.lambda_function_name}"
+}
+
+# A function URL needs both actions: with only InvokeFunctionUrl it answers 403.
+data "aws_iam_policy_document" "rules_invoke" {
+  statement {
+    actions   = ["lambda:InvokeFunctionUrl"]
+    resources = [local.rules_arn]
+  }
+  statement {
+    actions   = ["lambda:InvokeFunction"]
+    resources = [local.rules_arn]
+    condition {
+      test     = "Bool"
+      variable = "lambda:InvokedViaFunctionUrl"
+      values   = ["true"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "rules_invoke" {
+  name   = "${local.name}-rules-invoke"
+  role   = aws_iam_role.lambda.id
+  policy = data.aws_iam_policy_document.rules_invoke.json
+}
+
 resource "aws_cloudwatch_log_group" "api" {
   name              = "/aws/lambda/${local.name}"
   retention_in_days = 14
@@ -137,8 +173,8 @@ resource "aws_lambda_function" "api" {
       OIDC_AUDIENCE = var.oidc_audience
       # Other apps' sign-ins, for the routes that let them show creatures.
       OIDC_READ_AUDIENCES = var.oidc_read_audiences
-      # The rules API, through this app's own CloudFront: public, no IAM needed.
-      PFSRD2_API_URL = "https://monsterlab.${var.env == "production" ? "" : "${var.env}."}521studios.com/api/pfsrd2"
+      # The rules API's function URL. Through a site, everyone here would count there as one visitor.
+      PFSRD2_API_URL = sensitive("${trimsuffix(data.terraform_remote_state.rules.outputs.lambda_function_url, "/")}/api/pfsrd2") # kept out of the public deploy log
       # Collect garbage less often: about an eighth off a replay, for 93 MB at most instead of 69
       # when measured (fc82.5). The limit makes it collect more again before memory runs out.
       GOGC       = "400"
@@ -146,7 +182,7 @@ resource "aws_lambda_function" "api" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.api]
+  depends_on = [aws_cloudwatch_log_group.api, aws_iam_role_policy.rules_invoke] # or it could call before it may
   tags       = local.tags
 }
 

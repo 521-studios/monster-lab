@@ -35,3 +35,8 @@ variable "oidc_audience" {
   description = "Required JWT audience (the web app's client id); the Lambda refuses to start without it"
   type        = string
 }
+
+variable "tf_state_bucket" {
+  description = "Bucket with the Terraform states; the rules API's has its function URL"
+  type        = string
+}
