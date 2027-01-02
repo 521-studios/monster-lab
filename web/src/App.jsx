@@ -11,6 +11,7 @@ import { focusTitle } from './focus.js'
 import { config } from './config.js'
 import Creature from './components/Creature.jsx'
 import CreatureList from './components/CreatureList.jsx'
+import Footer from './components/Footer.jsx'
 import { CopyOffer, Kept } from './components/InBrowser.jsx'
 import LocalCreature from './components/LocalCreature.jsx'
 import Reports from './components/Reports.jsx'
@@ -361,13 +362,7 @@ export default function App() {
           )}
         </main>
       )}
-      {!inside ? null : (
-        <footer className="foot">
-          {config.homeURL ? <a href={`${config.homeURL}/privacy`}>Privacy policy</a> : null}
-          {!user && config.reports && config.homeURL ? <span aria-hidden="true">·</span> : null}
-          {!user && config.reports ? <button type="button" className="link" onClick={signIn}>Sign in to report a problem</button> : null}
-        </footer>
-      )}
+      {!inside ? null : <Footer homeURL={config.homeURL} authority={config.authority} report={!user && config.reports ? signIn : null} />}
     </>
   )
 }
