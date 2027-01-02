@@ -76,7 +76,7 @@ func Replayer() (*replay.Replayer, error) {
 // NewRouter wires the routes, served by both cmd/lambda and cmd/local.
 func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(requestLogger)
+	r.Use(requestLogger(visitorCounter()))
 
 	r.Get("/api/ml/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -94,14 +94,21 @@ func NewRouter(v *auth.Verifier, st *store.Store, rp *replay.Replayer) *chi.Mux 
 	return r
 }
 
-func requestLogger(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		sw := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(sw, r)
-		slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", sw.Status(),
-			"bytes", sw.BytesWritten(), "dur_ms", time.Since(start).Milliseconds())
-	})
+func requestLogger(countVisitor func(*http.Request) int) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			total := countVisitor(r)
+			sw := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(sw, r)
+			attrs := []any{"method", r.Method, "path", r.URL.Path, "status", sw.Status(),
+				"bytes", sw.BytesWritten(), "dur_ms", time.Since(start).Milliseconds()}
+			if total > 0 {
+				attrs = append(attrs, "visitor_total", total)
+			}
+			slog.Info("request", attrs...)
+		})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
