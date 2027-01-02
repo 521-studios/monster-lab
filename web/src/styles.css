@@ -38,11 +38,13 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system
 .copy-offer ul { list-style: none; margin: 0 0 12px; padding: 0; max-height: 19.5rem; overflow: auto; } /* six and a half, so it shows that it scrolls */
 .copy-offer label { display: flex; align-items: center; gap: 10px; min-height: 48px; max-width: 40rem; overflow-wrap: anywhere; }
 .copy-offer input { flex: none; width: 20px; height: 20px; min-height: 0; }
-.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 0 max(16px, 1.5vw) 24px; }
+.foot { padding: 0 max(16px, 1.5vw) 24px; }
+.foot-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
 .foot a { color: inherit; }
+.foot-note { max-width: 60ch; margin: 12px 0 0; font-size: 14px; overflow-wrap: anywhere; } /* Paizo's notice, under the links: about 75 characters a line */
 @media (pointer: coarse) {
-  .foot > :is(a, button.link) { min-height: 44px; }
-  .foot > a { display: flex; align-items: center; }
+  .foot-links > :is(a, button.link) { min-height: 44px; }
+  .foot-links > a { display: flex; align-items: center; }
   :is(.in-browser, .sharing) p > .link { padding-block: 12px; margin-block: -12px; } /* 44px to tap, and the lines stay together */
 }
 .start .creature-list button { padding-inline: 4px; border-top: 1px solid var(--line); }
