@@ -67,7 +67,7 @@ Going back is safe for stored creatures: results are worked out again when the s
 
   | Row | The page leaves out | The API refuses |
   |---|---|---|
-  | `community` | The community's creatures on the start page, and the offer to share | Sharing a creature that isn't shared now |
+  | `community` | The community's creatures on the start page, and the offer to share | Sharing a creature that isn't shared now. Not the community's list (`/search?scope=community`), which anyone can read without a token |
   | `scratch` | Build from scratch and its road maps | Making a creature with no base, unless it's a copy (`copy_of`) |
   | `report` | Report a problem in the header, and "Sign in to report a problem" | Nothing: reports go to report-service |
 
