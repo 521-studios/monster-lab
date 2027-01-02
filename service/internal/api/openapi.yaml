@@ -499,7 +499,7 @@ components:
       schema: { type: string }
   responses:
     AuthError:
-      description: "`invalid_token` (401) `insufficient_scope` (403, with the `scope` needed) or `forbidden` (403: admins only)"
+      description: "`invalid_token` (401) `insufficient_scope` (403, with the `scope` needed) `forbidden` (403: admins only) or `not_open` (403, with the `app`: Monster Lab isn't open to this account now)"
       content:
         application/json:
           schema:
@@ -509,6 +509,7 @@ components:
               error: { type: string }
               error_description: { type: string }
               scope: { type: string }
+              app: { type: string }
     Error:
       description: |
         `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`,

@@ -1,13 +1,14 @@
 // The brand band's menus (TEAM.md "Design: common patterns"): fixed lists from
-// build config. Apps whose address this build doesn't know are left out.
-export function appLinks(c) {
+// build config. Apps whose address this build doesn't know are left out, and those that the person can't see:
+// can(name), from @521studios/access. While someone is kept out of this one, it's left out too.
+export function appLinks(c, can, here = true) {
   return [
-    { name: "Let's Roll", href: c.letsRollURL },
-    { name: 'Encounter Builder', tag: '(Alpha)', href: c.ebURL },
-    { name: 'Party Treasure', tag: '(Alpha)', href: c.ptURL },
+    { id: 'lets-roll', name: "Let's Roll", href: c.letsRollURL },
+    { id: 'encounter-builder', name: 'Encounter Builder', tag: '(Alpha)', href: c.ebURL },
+    { id: 'party-treasure', name: 'Party Treasure', tag: '(Alpha)', href: c.ptURL },
     { name: 'Monster Lab', tag: '(Alpha)', href: '/', current: true },
-    { name: 'Rules reference', tag: '(Beta)', href: c.rulesURL },
-  ].filter((a) => a.href)
+    { id: 'rules-reference', name: 'Rules Reference', tag: '(Beta)', href: c.rulesURL },
+  ].filter((a) => (a.current ? here : a.href && can(a.id)))
 }
 
 export function accountLinks({ authority, clientId }, returnTo) {

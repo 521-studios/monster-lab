@@ -72,6 +72,7 @@ export default function NumberDialog({ number, creature, base, from, steps, rows
           aria-label={number.name}
           aria-invalid={typed === null}
           aria-describedby="number-hint"
+          data-was={shown(number.value, number.sign)}
           value={text ?? shown(now, number.sign)}
           onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => {

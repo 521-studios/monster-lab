@@ -136,10 +136,11 @@ export function onUserChange(cb) {
 }
 
 // The current query (e.g. ?c=) rides along as OIDC state, so a link
-// opened signed-out lands on the same creature after sign-in.
-export async function login() {
+// opened signed-out lands on the same creature after sign-in. prompt: 'login' asks who, even if
+// someone is signed in.
+export async function login(prompt) {
   if (!persists()) throw new Error('this browser is set to store nothing for this site') // we'd come back with no way to finish
-  return userManager.signinRedirect({ state: window.location.search })
+  return userManager.signinRedirect({ prompt, state: window.location.search })
 }
 
 // On load with no one signed in: a top-level prompt=none redirect, once per tab.
@@ -194,6 +195,14 @@ export async function getUser() {
 
 export async function getAccessToken() {
   return (await getUser())?.access_token ?? null
+}
+
+// A new token in place of was, for @521studios/access. Fails if there's none to be had.
+export async function renewedToken(was) {
+  await checkSession()
+  const token = await getAccessToken()
+  if (!token || token === was) throw new Error("the sign-in wasn't renewed")
+  return token
 }
 
 // sub's token, or none if they have signed out or someone else is signed in now.

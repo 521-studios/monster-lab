@@ -306,7 +306,7 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const show = () => {
       const line = errorLine.current
       if (!line) return
-      const { top, bottom } = line.getBoundingClientRect()
+      const { top, bottom } = (document.querySelector('.access-notice') ?? line).getBoundingClientRect() // Monster Lab's, that it has closed, says more
       const under = headers(line) + 8
       if (top < under || bottom > window.innerHeight) (pane(line) ?? window).scrollBy(0, top - under)
     }

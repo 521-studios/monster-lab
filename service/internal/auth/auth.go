@@ -55,6 +55,10 @@ type Config struct {
 	// HEAD need <APIScope>.read or <APIScope>.write, anything else
 	// <APIScope>.write. SPA tokens (Audience) aren't scope-checked.
 	APIScope string
+	// App, when non-empty, is this app's name in a token's `apps` claim, the apps its holder can use
+	// (521-architect admin-app.md §3). A token for Audience or APIAudience that lacks it is a 403
+	// not_open. Other apps' tokens, service tokens and requests without one aren't checked.
+	App string
 	// JWKSURL overrides discovery (mainly for tests). Empty = discover from Issuer.
 	JWKSURL string
 }
@@ -74,6 +78,7 @@ type Verifier struct {
 	svcScope    string
 	apiAudience string
 	apiScope    string
+	app         string
 	httpClient  *http.Client
 	cache       *jwk.Cache
 	sem         chan struct{}
@@ -116,6 +121,7 @@ func NewVerifier(ctx context.Context, cfg Config) (*Verifier, error) {
 		svcScope:    cfg.ServiceScope,
 		apiAudience: cfg.APIAudience,
 		apiScope:    cfg.APIScope,
+		app:         cfg.App,
 		httpClient:  &http.Client{Timeout: fetchTimeout},
 		cache:       jwk.NewCache(context.WithoutCancel(ctx)),
 		sem:         make(chan struct{}, 1),
@@ -418,6 +424,10 @@ func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler 
 			writeRejected(w, err, "invalid token")
 			return
 		}
+		if v.closedTo(tok) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "not_open", "error_description": "this app isn't open to your account", "app": v.app})
+			return
+		}
 		if need := v.missingScope(tok, r.Method); need != "" {
 			writeMissingScope(w, "this API token", need)
 			return
@@ -451,6 +461,16 @@ func (v *Verifier) audienceOK(tok jwt.Token) bool {
 	return !slices.ContainsFunc(aud, func(a string) bool {
 		return strings.HasSuffix(a, "-api") || strings.HasSuffix(a, "-svc")
 	})
+}
+
+// closedTo reports whether tok is one of this app's own and doesn't list the app. No list is an empty one.
+func (v *Verifier) closedTo(tok jwt.Token) bool {
+	own := func(a string) bool { return a != "" && (a == v.audience || a == v.apiAudience) }
+	if v.app == "" || !slices.ContainsFunc(tok.Audience(), own) {
+		return false
+	}
+	apps, _ := tok.PrivateClaims()["apps"].([]any)
+	return !slices.Contains(apps, any(v.app))
 }
 
 // missingScope returns the scope an API-audience token lacks for method, or ""
@@ -520,6 +540,10 @@ func writeAuthError(w http.ResponseWriter, status int, code, desc, scope string)
 	if scope != "" {
 		body["scope"] = scope
 	}
+	writeJSON(w, status, body)
+}
+
+func writeJSON(w http.ResponseWriter, status int, body map[string]string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)

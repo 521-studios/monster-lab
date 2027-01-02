@@ -9,6 +9,7 @@
     "test": "sh test/run.sh"
   },
   "dependencies": {
+    "@521studios/access": "github:521-studios/access#be7855afbb26eceb09e8df4358db735bda2cfac5",
     "@521studios/pfsrd2-display": "git+https://github.com/521-studios/pfsrd2-display.git#27962e26fc1909dfee91538cc0c04b6815d0edf6",
     "@521studios/report-a-problem": "git+https://github.com/521-studios/report-service.git#50ffc321774fd30e42026d9eca2d86ba69abc781",
     "oidc-client-ts": "^3.1.0",

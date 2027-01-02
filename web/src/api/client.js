@@ -45,6 +45,10 @@ async function parseBody(res) {
   }
 }
 
+// Told of each change that failed, and what was in it.
+let onFailed = () => {}
+export const whenChangeFails = (cb) => { onFailed = cb }
+
 // Whether a change is on its way to the API.
 let changes = 0
 export const underWay = () => changes > 0
@@ -55,6 +59,9 @@ export async function request(method, path, options) {
   changes += n
   try {
     return await send(method, path, options)
+  } catch (e) {
+    if (n) onFailed(e, options?.body)
+    throw e
   } finally {
     changes -= n
   }
