@@ -86,7 +86,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system
   .hint { display: block; margin: 0 0 8px; }
   .lab > .tools { display: flex; gap: 8px; order: -1; }
   .tools .fold { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--panel); border-color: var(--line); text-align: left; }
-  .lab:not(.unfolded) > .panel { display: none; }
+  .lab:has(> .tools):not(.unfolded) > .panel { display: none; } /* .tools has the button that unfolds it; a shared page has none */
   .columns:has(.number) { padding-bottom: 60vh; }
   .sheet { margin: 0 -16px; padding: 14px 16px 20px; box-shadow: none; }
 }
