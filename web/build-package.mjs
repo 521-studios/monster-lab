@@ -22,7 +22,7 @@ await Promise.all([
   }),
   // :where() adds no weight, so .Monster__* rules still win over the ones for plain elements.
   build({
-    stdin: { contents: `:where(.lab) { background: var(--bg); color: var(--fg); font: 16px/1.5 Roboto, system-ui, sans-serif;\n:is(h1, h2, h3, legend) { color: inherit; opacity: 1; }\n${css.replaceAll(':root', '&')} }\n${inRow}`, loader: 'css' },
+    stdin: { contents: `:where(.lab) { background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif;\n:is(h1, h2, h3, legend) { color: inherit; opacity: 1; }\n${css.replaceAll(':root', '&')} }\n${inRow}`, loader: 'css' },
     outfile: `${root}dist/lab.css`,
     target: ['chrome111', 'firefox113', 'safari16.4'], // before nesting: writes each rule out in full
   }),

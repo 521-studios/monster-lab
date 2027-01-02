@@ -64,10 +64,7 @@ jobs:
           VITE_OIDC_AUTHORITY: https://auth.${{ env.DOMAIN }}
           VITE_OIDC_CLIENT_ID: monster-lab-web-${{ env.TARGET }}
           VITE_OIDC_SSO: "1"
-          VITE_LETS_ROLL_URL: https://lets-roll.${{ env.DOMAIN }}
           VITE_EB_URL: https://encounters.${{ env.DOMAIN }}
-          VITE_PT_URL: https://party-treasure.${{ env.DOMAIN }}
-          VITE_RULES_URL: https://display.pfsrd2.${{ env.DOMAIN }}
           VITE_HOME_URL: https://${{ env.DOMAIN }}
           VITE_REPORTS: "1"
           VITE_BUILD: ${{ github.sha }}

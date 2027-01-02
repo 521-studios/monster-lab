@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { ClosedNotice, ClosedPage, createAccess, isNotOpen } from '@521studios/access'
-import '@521studios/access/style.css'
+import { BandMenu, BrandBand, ClosedNotice, ClosedPage, createAccess, isNotOpen } from '@521studios/access'
+import { ReportButton } from '@521studios/report-a-problem'
 import { checkSession, completeLogin, getAccessToken, getUser, login, logout, onRenewal, onUserChange, renewSignIn, renewedToken, signedInAs, takeSignedOut, tokenOf, trySilentLogin, userinfoEmail } from './auth/oidc.js'
 import { setTokenProvider } from './api/token.js'
 import { lab } from './api/lab.js'
+import { callReports } from './api/reports.js'
 import { underWay, whenChangeFails } from './api/client.js'
 import { errorMessage } from './api/errors.js'
 import { focusTitle } from './focus.js'
-import BrandBand from './components/BrandBand.jsx'
 import { config } from './config.js'
 import Creature from './components/Creature.jsx'
 import CreatureList from './components/CreatureList.jsx'
+import Footer from './components/Footer.jsx'
 import { CopyOffer, Kept } from './components/InBrowser.jsx'
 import LocalCreature from './components/LocalCreature.jsx'
-import Menu from './components/Menu.jsx'
 import Reports from './components/Reports.jsx'
 import SharedCreature from './components/SharedCreature.jsx'
 import Start from './components/Start.jsx'
@@ -246,6 +246,12 @@ export default function App() {
   const at = id && user ? 'mine' : localId ? 'local' : shared ? 'shared' : view.reports && user ? 'reports' : 'new'
   const name = { mine: mine?.name, local: here?.name, shared: sharedName, reports: 'Reports' }[at]
   useEffect(() => {
+    const header = document.querySelector('.h5')
+    const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${header.offsetHeight}px`)) // a long name takes two lines
+    watch.observe(header)
+    return () => watch.disconnect()
+  }, [])
+  useEffect(() => {
     document.title = name ? `${name} · Monster Lab` : 'Monster Lab'
   }, [name])
 
@@ -267,18 +273,26 @@ export default function App() {
   const page = shared ? <SharedCreature key={shared} id={shared} onName={setSharedName} onOpenOwn={open} onCopy={copyShared} onMore={() => go()} /> : null
   return (
     <>
-      <div className="top">
-        <BrandBand signedIn={Boolean(user)} email={email} can={seen.can} closed={user !== undefined && !inside} onSignIn={user === null && inside ? signIn : null} onSignOut={logout} />
-        {inside ? (
-          <div className="title-bar">
-            <Menu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
+      <BrandBand
+        app="monster-lab"
+        authority={config.authority}
+        clientId={config.clientId}
+        seen={seen}
+        user={user && { email, picture: user.profile.picture }}
+        closed={user !== undefined && !inside}
+        report={config.reports ? <ReportButton app="monster-lab" version={config.build} call={callReports} adminHref={config.ebURL && seen.can('encounter-builder') && `${config.ebURL}/?view=reports`} /> : null}
+        onSignIn={inside ? signIn : null}
+        onSignOut={logout}
+        title={inside ? (
+          <div className="h5-title h5-title--icons">
+            <BandMenu heading="h2" label={`${name || 'New creature'}. Switch creature`} trigger={name || 'New creature'}>
               {list}
-            </Menu>
-            {mine?.share?.on ? <span className="mark">{mine.share.hidden ? 'Hidden' : 'Shared'}</span> : null}
-            <div className="actions" ref={setActions} />
+            </BandMenu>
+            {mine?.share?.on ? <span className="h5-chip">{mine.share.hidden ? 'Hidden' : 'Shared'}</span> : null}
+            <div className="h5-actions" ref={setActions} />
           </div>
         ) : null}
-      </div>
+      />
       {renewing ? (
         <p className="notice renew" role="alert">
           Your sign-in has run out, so changes may not save. Renewing it reloads the page: copy anything you haven't saved first. <button type="button" onClick={() => renewSignIn()}>Renew sign-in</button>
@@ -348,13 +362,7 @@ export default function App() {
           )}
         </main>
       )}
-      {!inside ? null : (
-        <footer className="foot">
-          {config.homeURL ? <a href={`${config.homeURL}/privacy`}>Privacy policy</a> : null}
-          {!user && config.reports && config.homeURL ? <span aria-hidden="true">·</span> : null}
-          {!user && config.reports ? <button type="button" className="link" onClick={signIn}>Sign in to report a problem</button> : null}
-        </footer>
-      )}
+      {!inside ? null : <Footer homeURL={config.homeURL} authority={config.authority} report={!user && config.reports ? signIn : null} />}
     </>
   )
 }
