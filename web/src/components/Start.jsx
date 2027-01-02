@@ -85,8 +85,8 @@ function Community({ q, onOpen }) {
 }
 
 // Pick a published creature, or a road map: the Lab makes your own straight away.
-// children: goes under the first line.
-export default function Start({ onCreate, onBuild, onOpenShared, children }) {
+// features: the parts of the Lab that are open to them (../features.js). children: goes under the first line.
+export default function Start({ features, onCreate, onBuild, onOpenShared, children }) {
   const [q, setQ] = useState('')
   const [edition, setEdition] = useState(() => (localStorage.getItem(EDITION) === 'legacy' ? 'legacy' : 'remastered'))
   const [found, setFound] = useState(null)
@@ -124,7 +124,7 @@ export default function Start({ onCreate, onBuild, onOpenShared, children }) {
 
   return (
     <section className="start">
-      <p>Choose a published creature to start from, or build one from scratch. It's your own to change.</p>
+      <p>Choose a published creature to start from{features.scratch ? ', or build one from scratch' : ''}. It's your own to change.</p>
       {children}
       <div className="search-bar">
         <input type="search" maxLength="200" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search monsters and NPCs" aria-label="Search monsters and NPCs" />
@@ -132,7 +132,7 @@ export default function Start({ onCreate, onBuild, onOpenShared, children }) {
       <Editions value={edition} onChange={(e) => { setEdition(e); localStorage.setItem(EDITION, e) }} />
       {makeError ? <p className="error" role="alert">{makeError}</p> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
-      {q.trim() ? null : (
+      {q.trim() || !features.scratch ? null : (
         <>
           <h3>Build from scratch</h3>
           <p className="mute">GM Core's road maps fill in the numbers for a level</p>
@@ -149,7 +149,7 @@ export default function Start({ onCreate, onBuild, onOpenShared, children }) {
           </ul>
         </>
       )}
-      <Community q={q} onOpen={onOpenShared} />
+      {features.community ? <Community q={q} onOpen={onOpenShared} /> : null}
       {found?.core.rows.length ? (
         <>
           <h3>Good starting points {count(found.core)}</h3>

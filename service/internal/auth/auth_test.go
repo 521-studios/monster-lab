@@ -323,6 +323,54 @@ func TestClosedApp(t *testing.T) {
 	}
 }
 
+// A feature that's closed to someone is refused to the tokens that the app itself is, and to no others.
+func TestCheckFeature(t *testing.T) {
+	tp := newTestProvider(t)
+	defer tp.close()
+	v, err := NewVerifier(context.Background(), Config{
+		Issuer: tp.issuer, Audience: tp.audience, ReadAudiences: []string{"reader-web"}, APIAudience: "lab-api", APIScope: "ml", App: "monster-lab",
+		ServiceAudience: "lab-svc", ServiceScope: "ml.read",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := AllowAnonymous(v.ReadMiddleware)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var closed NotOpenError
+		if errors.As(CheckFeature(r.Context(), "community"), &closed) {
+			WriteNotOpen(w, closed)
+		}
+	}))
+	const refused = `{"app":"monster-lab","error":"not_open","error_description":"this isn't open to your account","feature":"community"}`
+	for _, c := range []struct {
+		name, header, aud string
+		apps              []string
+		want              int
+	}{
+		{"listed", "X-Access-Token", tp.audience, []string{"monster-lab", "monster-lab/community"}, 200},
+		{"another feature", "X-Access-Token", tp.audience, []string{"monster-lab", "monster-lab/scratch"}, 403},
+		{"another app's", "X-Access-Token", tp.audience, []string{"monster-lab", "encounter-builder/community"}, 403},
+		{"an API token, listed", "X-Access-Token", "lab-api", []string{"monster-lab", "monster-lab/community"}, 200},
+		{"an API token", "X-Access-Token", "lab-api", []string{"monster-lab"}, 403},
+		{"another app's page", "X-Access-Token", "reader-web", nil, 200},
+		{"another service", ServiceTokenHeader, "lab-svc", nil, 200},
+		{"no token", "", "", nil, 200},
+	} {
+		rec, req := httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil)
+		if c.header == ServiceTokenHeader {
+			req = httptest.NewRequest(http.MethodGet, "/?on_behalf_of=ann", nil)
+		}
+		if c.header != "" {
+			req.Header.Set(c.header, tp.mint(t, func(b *jwt.Builder) *jwt.Builder {
+				return b.Audience([]string{c.aud}).Claim("scope", "ml.read").Claim("apps", c.apps).Expiration(time.Now().Add(time.Minute))
+			}))
+		}
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want || (c.want == 403) != (strings.TrimSpace(rec.Body.String()) == refused) {
+			t.Errorf("%s: %d %s, want %d", c.name, rec.Code, rec.Body, c.want)
+		}
+	}
+}
+
 // Without a token a request goes through as nobody. A bad token never does.
 func TestAllowAnonymous(t *testing.T) {
 	tp := newTestProvider(t)

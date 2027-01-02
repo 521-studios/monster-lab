@@ -66,9 +66,10 @@ func TestVerifierNeedsAudienceUnlessLocal(t *testing.T) {
 	}
 }
 
-// Another app's sign-in gets into the routes that let it show creatures, and no
-// others: the rest would let it change or delete them.
-func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
+// signIn points Verifier at a sign-in service of the test's own. It returns what makes ann's tokens: for an audience, with the
+// apps and features she can use.
+func signIn(t *testing.T) func(aud string, apps ...string) string {
+	t.Helper()
 	secret, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -87,8 +88,11 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"issuer": issuer.URL, "jwks_uri": issuer.URL + "/keys"})
 	}))
-	defer issuer.Close()
-	token := func(aud string, apps ...string) string {
+	t.Cleanup(issuer.Close)
+	t.Setenv("ENV", "staging")
+	t.Setenv("OIDC_ISSUER", issuer.URL)
+	t.Setenv("OIDC_AUDIENCE", "lab-web")
+	return func(aud string, apps ...string) string {
 		tok, err := jwt.NewBuilder().Issuer(issuer.URL).Subject("ann").Audience([]string{aud}).Claim("scope", "ml:read").Claim("apps", apps).Expiration(time.Now().Add(5 * time.Minute)).Build()
 		if err != nil {
 			t.Fatal(err)
@@ -99,10 +103,12 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 		}
 		return string(b)
 	}
+}
 
-	t.Setenv("ENV", "staging")
-	t.Setenv("OIDC_ISSUER", issuer.URL)
-	t.Setenv("OIDC_AUDIENCE", "lab-web")
+// Another app's sign-in gets into the routes that let it show creatures, and no
+// others: the rest would let it change or delete them.
+func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
+	token := signIn(t)
 	open := map[string]bool{"GET /api/ml/healthz": true, "GET /api/ml/openapi.yaml": true, "POST /api/ml/replay": true}
 	shared := map[string]bool{"GET /api/ml/search": true, "GET /api/ml/creatures/{id}/ref": true}
 	admins := map[string]bool{"GET /api/ml/reports": true, "PUT /api/ml/creatures/{id}/hidden": true, "DELETE /api/ml/creatures/{id}/reports/{report}": true}
@@ -122,7 +128,7 @@ func TestOtherAppsReachOnlySharedRoutes(t *testing.T) {
 			}
 			for aud, in := range map[string]bool{"lab-web": true, "eb-web": let && shared[op], "rules-web": let && shared[op], "evil-web": false} {
 				req := httptest.NewRequest(method, strings.NewReplacer("{id}", "x", "{step}", "y").Replace(route), strings.NewReader("{}"))
-				req.Header.Set("X-Access-Token", token(aud, map[bool][]string{true: {"monster-lab"}}[aud == "lab-web"]...))
+				req.Header.Set("X-Access-Token", token(aud, map[bool][]string{true: {"monster-lab", "monster-lab/scratch"}}[aud == "lab-web"]...))
 				rec := httptest.NewRecorder()
 				router.ServeHTTP(rec, req)
 				if got := rec.Code != http.StatusUnauthorized; got != in {

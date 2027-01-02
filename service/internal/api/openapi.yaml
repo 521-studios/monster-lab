@@ -96,6 +96,9 @@ paths:
     post:
       summary: Create a creature
       description: |
+        Without a `base` it's built from scratch, which is a 403 `not_open` with `feature` `scratch` while that isn't open to
+        you. A copy, with `copy_of`, isn't refused, and nor is any change to a creature that's there.
+
         With `steps`, whole. With `copy_of` too, sending it again answers 200 with the creature the first one made, as it is now.
       x-scopes: [ml.write]
       requestBody:
@@ -264,6 +267,9 @@ paths:
     put:
       summary: Share a creature with everyone, or change its credit
       description: |
+        While the community isn't open to you, sharing one that isn't shared now is a 403 `not_open` with `feature` `community`.
+        One that's shared stays so: its credit can change, and it can be taken down.
+
         It needs a finished stat block (else 409 `no_block`). 409 `hidden`: a moderator has hidden it.
         One that mixes ORC and OGL content can be shared like any other: `json.license` has both
         licences, and says what is under which.
@@ -499,7 +505,7 @@ components:
       schema: { type: string }
   responses:
     AuthError:
-      description: "`invalid_token` (401) `insufficient_scope` (403, with the `scope` needed) `forbidden` (403: admins only) or `not_open` (403, with the `app`: Monster Lab isn't open to this account now)"
+      description: "`invalid_token` (401) `insufficient_scope` (403, with the `scope` needed) `forbidden` (403: admins only) or `not_open` (403, with the `app`: Monster Lab isn't open to this account now. With a `feature` too, only that part of it isn't: `community` or `scratch`)"
       content:
         application/json:
           schema:
@@ -510,6 +516,7 @@ components:
               error_description: { type: string }
               scope: { type: string }
               app: { type: string }
+              feature: { type: string, enum: [community, scratch] }
     Error:
       description: |
         `invalid_request` (400), `not_found` (404), `step_exists`, `busy`, `no_block`,

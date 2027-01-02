@@ -29,6 +29,7 @@ type ctxKey string
 const (
 	subjectKey ctxKey = "oidc.subject"
 	tokenKey   ctxKey = "oidc.token"
+	listKey    ctxKey = "oidc.apps"
 )
 
 // Config configures a Verifier.
@@ -58,6 +59,7 @@ type Config struct {
 	// App, when non-empty, is this app's name in a token's `apps` claim, the apps its holder can use
 	// (521-architect admin-app.md §3). A token for Audience or APIAudience that lacks it is a 403
 	// not_open. Other apps' tokens, service tokens and requests without one aren't checked.
+	// Parts of the app are in the same claim, as "app/feature"; see CheckFeature.
 	App string
 	// JWKSURL overrides discovery (mainly for tests). Empty = discover from Issuer.
 	JWKSURL string
@@ -424,8 +426,9 @@ func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler 
 			writeRejected(w, err, "invalid token")
 			return
 		}
-		if v.closedTo(tok) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "not_open", "error_description": "this app isn't open to your account", "app": v.app})
+		list := v.list(tok)
+		if list.closed("") {
+			WriteNotOpen(w, NotOpenError{App: v.app})
 			return
 		}
 		if need := v.missingScope(tok, r.Method); need != "" {
@@ -442,6 +445,7 @@ func (v *Verifier) middleware(next http.Handler, readers []string) http.Handler 
 		}
 		ctx := context.WithValue(r.Context(), subjectKey, tok.Subject())
 		ctx = context.WithValue(ctx, tokenKey, tok)
+		ctx = context.WithValue(ctx, listKey, list)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -463,14 +467,58 @@ func (v *Verifier) audienceOK(tok jwt.Token) bool {
 	})
 }
 
-// closedTo reports whether tok is one of this app's own and doesn't list the app. No list is an empty one.
-func (v *Verifier) closedTo(tok jwt.Token) bool {
+// appList is what a token's holder can use: app, and its parts as "app/feature". With no app, nothing is checked.
+type appList struct {
+	app   string
+	names []any
+}
+
+// list reads the `apps` claim of one of this app's own tokens. No claim is an empty list. Any other token isn't checked.
+func (v *Verifier) list(tok jwt.Token) appList {
 	own := func(a string) bool { return a != "" && (a == v.audience || a == v.apiAudience) }
-	if v.app == "" || !slices.ContainsFunc(tok.Audience(), own) {
-		return false
+	if !slices.ContainsFunc(tok.Audience(), own) {
+		return appList{}
 	}
-	apps, _ := tok.PrivateClaims()["apps"].([]any)
-	return !slices.Contains(apps, any(v.app))
+	names, _ := tok.PrivateClaims()["apps"].([]any)
+	return appList{v.app, names}
+}
+
+// closed reports whether the app, or a feature of it, is missing from a list that's checked.
+func (l appList) closed(feature string) bool {
+	name := l.app
+	if feature != "" {
+		name += "/" + feature
+	}
+	return l.app != "" && !slices.Contains(l.names, any(name))
+}
+
+// NotOpenError is a refusal because the person can't use the app now, or a feature of it.
+type NotOpenError struct{ App, Feature string }
+
+func (e NotOpenError) Error() string {
+	if e.Feature == "" {
+		return "this app isn't open to your account"
+	}
+	return "this isn't open to your account"
+}
+
+// CheckFeature is a NotOpenError if the request's token is this app's own and doesn't list the feature. As with the app
+// itself, other apps' tokens, service tokens and requests without one aren't checked. It's for starting something new: what was
+// made with a feature keeps working when it closes (521-architect admin-app.md §5).
+func CheckFeature(ctx context.Context, feature string) error {
+	if l, _ := ctx.Value(listKey).(appList); l.closed(feature) {
+		return NotOpenError{l.app, feature}
+	}
+	return nil
+}
+
+// WriteNotOpen answers a NotOpenError.
+func WriteNotOpen(w http.ResponseWriter, e NotOpenError) {
+	body := map[string]string{"error": "not_open", "error_description": e.Error(), "app": e.App}
+	if e.Feature != "" {
+		body["feature"] = e.Feature
+	}
+	writeJSON(w, http.StatusForbidden, body)
 }
 
 // missingScope returns the scope an API-audience token lacks for method, or ""

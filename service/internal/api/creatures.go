@@ -176,6 +176,12 @@ func (h creatures) create(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	if in.Base == nil && in.CopyOf == "" { // a copy, of one in a browser or a shared one, was made already
+		if err := auth.CheckFeature(r.Context(), "scratch"); err != nil {
+			reply(w, 0, nil, err)
+			return
+		}
+	}
 	steps, err := in.Steps.all()
 	if err == nil && in.CopyOf != "" && !ulid.Valid(in.CopyOf) {
 		err = lab.InvalidError("copy_of must be a ULID")
@@ -647,9 +653,12 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 // reply writes body, or the response err calls for.
 func reply(w http.ResponseWriter, status int, body any, err error) {
 	var bad lab.InvalidError
+	var notOpen auth.NotOpenError
 	switch {
 	case err == nil:
 		writeJSON(w, status, body)
+	case errors.As(err, &notOpen):
+		auth.WriteNotOpen(w, notOpen)
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, "invalid_request", bad.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, lab.ErrStepNotFound):

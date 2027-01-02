@@ -7,10 +7,11 @@ import { came } from '../store.js'
 import DeleteCreature from './DeleteCreature.jsx'
 import Editor from './Editor.jsx'
 import Paper from './Paper.jsx'
+import { ShareFirst } from './Sharing.jsx'
 
 // A creature kept in this browser (../local.js). onChange: it was saved, or it went. onSignIn: null when they're
-// signed in. onCopy: opens the offer to copy it, or null.
-export default function LocalCreature({ id, titleActions, onChange, onDeleted, onNew, onSignIn, onCopy }) {
+// signed in. onCopy: opens the offer to copy it, or null. community: whether that's open to them.
+export default function LocalCreature({ id, community, titleActions, onChange, onDeleted, onNew, onSignIn, onCopy }) {
   const [{ record, refusal }, setNow] = useState(() => ({ record: local.read(id) }))
   const [made, setMade] = useState(null) // what the server made of it as it is now
   const [behind, setBehind] = useState(null) // { why, status }: the server isn't answering
@@ -79,12 +80,7 @@ export default function LocalCreature({ id, titleActions, onChange, onDeleted, o
     <Editor api={store} id="" exportSoon={!local.keeps(id)} {...{ refusal, titleActions, note }}>
       {({ creature, block, settled }) => (
         <>
-          {onSignIn && !local.keepsAll() ? null : ( // signing in leaves the page, and would lose one that isn't kept
-            <section className="sharing" aria-labelledby="sharing">
-              <h3 id="sharing">Sharing</h3>
-              <p>{onSignIn ? <><button type="button" className="link" onClick={onSignIn}>Sign in</button> to share it.</> : <>{onCopy ? <button type="button" className="link" onClick={onCopy}>Copy it to your account</button> : 'Copy it to your account'} to share it.</>}</p>
-            </section>
-          )}
+          {onSignIn && !local.keepsAll() ? null : <ShareFirst community={community} onSignIn={onSignIn} onCopy={onCopy} />} {/* signing in leaves the page, and would lose one that isn't kept */}
           <Paper block={settled && made ? block : null} name={creature.name} licence={made?.json?.license} from={Boolean(creature.base)} changed={creature.steps.some((s) => s.on)} behind={Boolean(behind)} again="Try again" />
           <DeleteCreature name={creature.name} also="It's only in this browser." onDelete={() => { local.remove(id); onDeleted() }} />
         </>
