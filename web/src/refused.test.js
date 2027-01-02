@@ -32,3 +32,16 @@ test('a refused change reads as it does in the list of changes, with what the li
   const said = wordsIn({ steps: [{ kind: 'bonus', v: 1, params: ac }, strike] }).join(' | ')
   for (const w of ['AC +3', 'Hook', ': 12', '1d10+7', 'piercing']) assert.ok(said.includes(w), `${w} in ${said}`)
 })
+
+test('every kind of edit has words, though it does not say its kind', () => {
+  for (const [body, want] of [
+    [{ params: { by: 2, mode: 'move' } }, ['Level +2, numbers moved']],
+    [{ params: { road_map: 'brute', level: 5 } }, ['Brute road map, level 5']],
+    [{ params: { skill: 'stealth', rank: 'expert' } }, ['Expert in Stealth']],
+    [{ params: { target: '/stat_block/offense/x/@a/text', value: 'It bites.' } }, ['It bites.']],
+    [{ params: { game_id: 'g', name: 'Elite', selections: { a: [1] } } }, ['Elite', 'a: 1']],
+    [{ base: { entry_id: 'e', name: 'Orc' }, params: { s1: { name: 'x' } }, name: 'Old Nan' }, ['Old Nan']],
+    [{ name: 'Old Nan', base: { entry_id: 'e' }, steps: [{ kind: 'level', params: { by: 1, mode: 'keep' } }] }, ['Old Nan', 'Level +1, numbers kept']],
+    [{ on: false }, []], [{ index: 3 }, []], [undefined, []],
+  ]) assert.deepEqual(wordsIn(body), want)
+})

@@ -114,7 +114,9 @@ export default function App() {
     const off = onUserChange(setUser)
     onRenewal(unsaved, setRenewing)
     whenChangeFails((e, body) => {
-      if (isNotOpen(e.status, e.body)) setShut((was) => ({ sub: now.current, words: [...(was?.sub === now.current ? was.words : []), ...wordsIn(body)] }))
+      if (!isNotOpen(e.status, e.body)) return
+      const words = wordsIn(body)
+      setShut((was) => ({ sub: now.current, words: [...(was?.sub === now.current ? was.words : []), ...words] }))
     })
     return () => {
       window.removeEventListener('popstate', onPop)

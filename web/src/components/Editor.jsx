@@ -306,6 +306,8 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
     const show = () => {
       const line = errorLine.current
       if (!line) return
+      const notice = document.querySelector('.access-notice')?.getBoundingClientRect() // Monster Lab's, that it has closed: it says more
+      if (notice && notice.bottom > 0 && notice.top < window.innerHeight) return
       const { top, bottom } = line.getBoundingClientRect()
       const under = headers(line) + 8
       if (top < under || bottom > window.innerHeight) (pane(line) ?? window).scrollBy(0, top - under)
