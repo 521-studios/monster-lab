@@ -202,23 +202,23 @@ export const pfsrd2 = {
   },
 
   // Creatures to start from, and how many matched in all. NPC Core comes first: its people are made to be adapted.
+  // One printed in both editions is one row, found by either name, with the other edition's in alternates.
   async startingPoints(q) {
-    const find = async (params) => {
-      const r = await get(`/search?${new URLSearchParams({ ...(q ? { q } : {}), limit: '100', ...params })}`)
-      return { total: r.total, rows: r.results || [] }
+    const types = [['type', 'monsters'], ['type', 'npcs']] // always both: a few NPC Core rows, and some other editions of them, are monsters
+    const find = async (params, offset = 0) => {
+      const { total, results } = await get(`/search?${new URLSearchParams([...params, ...(q ? [['q', q]] : []), ['pairs', 'true'], ['limit', '100'], ['offset', offset]])}`)
+      // Only the GM's own filters say which edition fits, and there are none here.
+      return { total, rows: (results || []).map(({ fits, ...r }) => ({ ...r, alternates: (r.alternates || []).map(({ fits: _, ...a }) => a) })) }
     }
-    const none = { total: 0, rows: [] }
-    const [core, npcs, monsters] = await Promise.all([
-      find({ type: 'npcs', source: 'NPC Core', limit: '500' }), // all of them: 265 in 0.3 s
-      q ? find({ type: 'npcs' }) : none,
-      q ? find({ type: 'monsters' }) : none,
-    ])
+    const people = async () => { // all of them: 270, at 100 a page
+      const params = [...types, ['source', 'NPC Core']]
+      const first = await find(params)
+      const more = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / 100) - 1) }, (_, i) => find(params, 100 * (i + 1))))
+      return { total: first.total, rows: [first, ...more].flatMap((f) => f.rows) }
+    }
+    const [core, all] = await Promise.all([people(), q ? find(types) : null])
     const seen = new Set(core.rows.map(idOf))
-    return {
-      core,
-      // npcs counts the NPC Core matches too.
-      rest: { total: npcs.total + monsters.total - core.total, rows: [...npcs.rows, ...monsters.rows].filter((r) => !seen.has(idOf(r))) },
-    }
+    return { core, rest: all ? { total: all.total - core.total, rows: all.rows.filter((r) => !seen.has(idOf(r))) } : { total: 0, rows: [] } }
   },
 
   // The creature with one template applied, and the patches that did it. An option the creature prints
