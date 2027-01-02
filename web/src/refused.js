@@ -2,7 +2,7 @@ import { stepLabel } from './replay.js'
 
 // A change the API refused, in words for its person to copy: its line in the list of changes,
 // then the names, text and numbers in it that the line leaves out.
-const OURS = /^(id|v|lab_id|on|kind|type|subtype|section|target|replaces|from|links|alt|html|version|schema_version|base|copy_of|copied|credits|edition|index|mode)$|(?<!damage)_type$|_id$|^aonid$|^game-/
+const OURS = /^(id|v|lab_id|on|kind|type|subtype|section|target|replaces|from|links|alt|html|version|schema_version|base|copy_of|copied|credits|edition|index|mode|option|picks|option_indices)$|(?<!damage)_type$|_id$|^aonid$|^game-/
 function words(v, key) {
   if (typeof v === 'string') return [v.trim()]
   if (typeof v === 'number') return [`${key.replaceAll('_', ' ')}: ${v}`]

@@ -39,7 +39,7 @@ test('every kind of edit has words, though it does not say its kind', () => {
     [{ params: { road_map: 'brute', level: 5 } }, ['Brute road map, level 5']],
     [{ params: { skill: 'stealth', rank: 'expert' } }, ['Expert in Stealth']],
     [{ params: { target: '/stat_block/offense/x/@a/text', value: 'It bites.' } }, ['It bites.']],
-    [{ params: { game_id: 'g', name: 'Elite', selections: { a: [1] } } }, ['Elite', 'a: 1']],
+    [{ params: { game_id: 'g', name: 'Elite', selections: [{ option_indices: [2], record: { name: 'Shelyn' } }] } }, ['Elite', 'Shelyn']],
     [{ base: { entry_id: 'e', name: 'Orc' }, params: { s1: { name: 'x' } }, name: 'Old Nan' }, ['Old Nan']],
     [{ name: 'Old Nan', base: { entry_id: 'e' }, steps: [{ kind: 'level', params: { by: 1, mode: 'keep' } }] }, ['Old Nan', 'Level +1, numbers kept']],
     [{ on: false }, []], [{ index: 3 }, []], [undefined, []],
