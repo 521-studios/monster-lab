@@ -1,7 +1,6 @@
-import { Fragment } from 'react'
-
 // What's under the page: the links, then Paizo's notice. Each link that has an address follows the
 // one before it with a "·" that screen readers skip, so a missing one leaves no loose separator.
+// The two wrap together: a "·" never ends a line.
 // `report`: signed out, the button that signs in to report a problem (the sign-in itself).
 export default function Footer({ homeURL, authority, report }) {
   const links = [
@@ -13,10 +12,10 @@ export default function Footer({ homeURL, authority, report }) {
     <footer className="foot">
       <div className="foot-links">
         {links.map((link, i) => (
-          <Fragment key={link.key}>
+          <span key={link.key} className="foot-link">
             {i ? <span aria-hidden="true">·</span> : null}
             {link}
-          </Fragment>
+          </span>
         ))}
       </div>
       <p className="foot-note">

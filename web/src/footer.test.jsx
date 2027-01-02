@@ -15,7 +15,7 @@ const links = (html) => html.match(/<div class="foot-links">(.*?)<\/div>/)[1]
 
 test("the footer links to the sign-in service's licences page beside the privacy policy, with Paizo's notice under the links", () => {
   const html = draw({ homeURL: HOME, authority: AUTH })
-  assert.equal(links(html), `<a href="${HOME}/privacy">Privacy policy</a>${HIDDEN}<a href="${AUTH}/licenses">Licenses</a>`)
+  assert.equal(links(html), `<span class="foot-link"><a href="${HOME}/privacy">Privacy policy</a></span><span class="foot-link">${HIDDEN}<a href="${AUTH}/licenses">Licenses</a></span>`) // each "·" wraps with the link after it
   const notice = html.match(/<p class="foot-note">(.*?)<\/p>/)[1]
   assert.equal(words(notice), NOTICE)
   assert.deepEqual([...notice.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)].map((m) => [m[1], m[2]]), [
