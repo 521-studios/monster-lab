@@ -128,10 +128,10 @@ The words in quotes are Devon's. Everything from the alpha may be revisited: "si
 - Each has a rating of its effect on level, in seven steps (five if the data can't tell seven apart), calibrated from published creatures. It feeds the advice only. The GM may overrule it, and the calibrated rating stays visible. Written abilities may be shared.
 
 **Editions and licenses**
-- "we want in essence to let people use ORC to make remastered and OGL to make legacy" (2026-12-23), for creatures built from scratch. Legacy ones follow the Gamemastery Guide.
-- "we are just going to bias legacy with legacy, remastered with remastered" (2026-12-30). Pickers open on the creature's edition and never refuse the other. A mix may be shared, with both notices. The basis and its conditions are in `monster-lab.md` section 5 and bd_521Studios-0zatt: ask Devon again before any paywall, paid tier or ads.
+- A creature built from scratch is remastered under the ORC License or legacy under the OGL (2026-12-23). Legacy ones follow the Gamemastery Guide.
+- Pickers open on the creature's edition and never refuse the other. A mix may be shared, with both notices (2026-12-30). The license conditions are on bd_521Studios-0zatt: read them before changing who can use or share what.
+- Notices say what applies and nothing else (2027-01-01; bd_521Studios-9z7eo).
 - Search has a Remastered/Legacy toggle, remastered by default, one result for both, and "we should use both names" (2026-12-31). "probably we can reuse the same search code everywhere, but with specific filters."
-- On legal text: "don't tell just so stories with any of this legal stuff" (2027-01-01). State what applies, no history.
 
 **Sharing, accounts, looks**
 - Anyone may copy any shared creature; the author's credit stays, also after the author's account is deleted: "Keep it, say so" (2026-12-31). Nothing is copied or deleted without asking.
