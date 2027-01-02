@@ -23,6 +23,10 @@ export default function Paper({ block, name, licence, from, changed, author, beh
 
 const Sheet = memo(function Sheet({ block, name, licence, from, changed, author }) {
   const page = useRef(null)
+  // Only this sheet uses these fonts, and it's hidden until it prints, which is too late to fetch them.
+  useEffect(() => {
+    for (const font of ['400 1em Roboto', '700 1em Roboto', '700 1em "Roboto Condensed"']) document.fonts?.load(font, page.current.textContent).catch(() => {})
+  }, [block, licence])
   useEffect(() => {
     let title = null
     const before = () => {

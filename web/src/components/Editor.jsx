@@ -491,10 +491,11 @@ export default function Editor({ api, id, was, gear, refusal, inRow, titleAction
   const gap = reads !== null && Number.isInteger(level) && reads !== level && drift(shown.steps, shown.rows) !== 0
 
   const nameField = <NameField key={`${fails} ${creature.name}`} name={creature.name} onRename={(to) => history.run(act.rename(to))} />
+  const icon = `undo-redo ${inRow ? '' : 'h5-btn'}`
   const undoRedo = (
     <>
-      <button type="button" className="undo-redo" disabled={!history.canUndo()} onClick={() => holding(history.undo)} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
-      <button type="button" className="undo-redo" disabled={!history.canRedo()} onClick={() => holding(history.redo)} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
+      <button type="button" className={icon} disabled={!history.canUndo()} onClick={() => holding(history.undo)} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button type="button" className={icon} disabled={!history.canRedo()} onClick={() => holding(history.redo)} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
     </>
   )
   const findTemplate = async (name) => {
