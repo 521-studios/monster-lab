@@ -8,6 +8,7 @@
 // 15 min and refresh tokens are issued, so checkSession() keeps a working
 // session across a long sitting.
 import { User, UserManager, WebStorageStateStore } from 'oidc-client-ts'
+import { takeTheme } from '@521studios/access'
 import { config } from '../config.js'
 import { localStorage, persists, sessionStorage } from './storage.js'
 import { RENEWED_KEY, SSO_TRIED_KEY, createSessionCheck, isNoSession, landing, mayRenew, shouldTrySilent } from './sso.js'
@@ -71,7 +72,7 @@ async function renew(u) {
 export const checkSession = createSessionCheck({
   // Not on the callback page: the code there is about to replace a user whose token is used up.
   getUser: async () => (window.location.pathname === '/auth/callback' ? null : readUser()),
-  refresh: () => userManager.signinSilent(), // the refresh_token grant: one POST, no iframe or redirect
+  refresh: () => userManager.signinSilent().then(takeTheme), // the refresh_token grant: one POST, no iframe or redirect
   removeUser: () => userManager.removeUser(),
   renew,
   fresh: (u) => userManager.events.load(u), // another tab's tokens: move this tab's expiry timer to them
@@ -162,7 +163,8 @@ export async function completeLogin() {
   if (state?.renewing) sessionStorage.setItem(RENEWED_KEY, String(Date.now())) // now, not on leaving: a renewal cut short may try again
   if (answer instanceof Error && !isNoSession(answer)) throw answer
   const { back, stays } = landing(state, profile?.sub)
-  if (!stays) await userManager.removeUser()
+  if (stays) takeTheme(answer)
+  else await userManager.removeUser()
   return back
 }
 
