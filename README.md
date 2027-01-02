@@ -1,5 +1,7 @@
 # Monster Lab
 
+**Start with [docs/LANE.md](docs/LANE.md):** how it works, what was decided, and what to check before a merge or a release.
+
 A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or building new ones. The design is 521-architect's `docs/architecture/monster-lab.md`.
 
 - `docs/design.html`: the design page
@@ -30,7 +32,7 @@ A standalone 521 Studios app for altering Pathfinder 2e catalog creatures or bui
   - `@521studios/monster-lab/style.css`: its styles, which only touch what's inside it. Import them after the app's own and pfsrd2-display's. To change its colours, set the variables at the top of `web/src/editor.css` on `.lab`; `--top` is the height of the app's sticky headers.
   - `value.base` can be a creature of the app's own, `{ json }`, if its stat block is whole. `missingNumbers(json)` from `@521studios/monster-lab/whole` names what it lacks (`['AC', 'saves']`, or `[]`), without loading the editor. The API refuses one that lacks any, or has no name, edition or schema_version. `ref` comes back as `{ json }`, with the templates in its name.
   - `@521studios/monster-lab/engine`: the engine by itself (`apply`, `tag`, `untagItems`, `diff`). It runs in plain Node.
-- `terraform/`: Lambda, table and web bucket. The addresses (`monsterlab.staging.521studios.com`, and later `monsterlab.521studios.com`) live in infra-frontend, the deploy role in infra.
+- `terraform/`: Lambda, table and web bucket. The addresses (`monsterlab.staging.521studios.com` and `monsterlab.521studios.com`) live in infra-frontend, the deploy role in infra.
 - Merging to `main` deploys staging. Production is started by hand, from the Deploy workflow with `environment: production`, and needs an approval on GitHub.
 
 Turn on the formatting hook with `git config core.hooksPath .githooks`.
