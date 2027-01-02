@@ -66,6 +66,11 @@ func (h creatures) share(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.store.Update(r.Context(), auth.Subject(r.Context()), chi.URLParam(r, "id"), func(c *lab.Creature) error {
+		if c.Share == nil || !c.Share.On { // one that's shared stays so, and its credit can change
+			if err := auth.CheckFeature(r.Context(), "community"); err != nil {
+				return err
+			}
+		}
 		h.finish(r.Context(), c)
 		return c.ShareAs(in.Author)
 	})
